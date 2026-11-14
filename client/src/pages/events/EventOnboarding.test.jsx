@@ -1,0 +1,114 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import api from '../../utils/api'
+import IdentitySignupPage from './IdentitySignupPage'
+import EventsPage from './EventsPage'
+import EventSetupPage from './EventSetupPage'
+import ProtectedRoute from '../../components/ProtectedRoute'
+
+vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
+vi.mock('@iconify/react', () => ({ Icon: () => null }))
+const birthday = { id: 'birthday-id', type: 'birthday', setupState: 'draft', revision: 0, shared: { title: 'Robin turns ten' }, birthday: { honoreeName: 'Robin' } }
+const eventList = { events: [birthday], types: ['wedding', 'birthday'], maxDrafts: 5, legacyWedding: false }
+beforeEach(() => {
+  localStorage.setItem('token', 'synthetic-token')
+  localStorage.setItem('user', JSON.stringify({ id: 'owner', accountMode: 'events' }))
+  api.get.mockReset(); api.post.mockReset(); api.put.mockReset()
+})
+const signup = () => render(<MemoryRouter initialEntries={['/signup']}><Routes><Route path="/signup" element={<IdentitySignupPage />} /><Route path="/events" element={<p>Event selection destination</p>} /></Routes></MemoryRouter>)
+const list = () => render(<MemoryRouter initialEntries={['/events']}><Routes><Route path="/events" element={<EventsPage />} /><Route path="/events/:id/setup" element={<p>Setup destination</p>} /><Route path="/admin/login" element={<p>Sign in destination</p>} /></Routes></MemoryRouter>)
+const setup = () => render(<MemoryRouter initialEntries={['/events/birthday-id/setup']}><Routes><Route path="/events/:id/setup" element={<EventSetupPage />} /><Route path="/events/:id" element={<EventSetupPage />} /></Routes></MemoryRouter>)
+async function fillSignup(user) {
+  await user.type(screen.getByLabelText('Display name'), 'Pat Organizer')
+  await user.type(screen.getByLabelText('Email'), 'pat@example.test')
+  await user.type(screen.getByLabelText('Password', { exact: true }), 'Synthetic123!')
+  await user.type(screen.getByLabelText('Confirm password'), 'Synthetic123!')
+}
+test('identity signup requires account fields, never partner names, and routes only to event selection', async () => {
+  api.post.mockResolvedValue({ data: { accessToken: 'access', refreshToken: 'refresh', user: { id: 'owner', accountMode: 'events' } } })
+  signup(); const user = userEvent.setup(); await fillSignup(user)
+  expect(screen.queryByLabelText(/Partner/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+  await screen.findByText('Event selection destination')
+  expect(api.post).toHaveBeenCalledWith('/accounts/register', { displayName: 'Pat Organizer', email: 'pat@example.test', phone: '', password: 'Synthetic123!' })
+  expect(api.post).toHaveBeenCalledTimes(1)
+})
+test('duplicate registration errors preserve the form without creating an event', async () => {
+  api.post.mockRejectedValue({ response: { data: { message: 'An account with this email already exists.' } } })
+  signup(); const user = userEvent.setup(); await fillSignup(user); await user.click(screen.getByRole('button', { name: 'Create account' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('already exists')
+  expect(screen.getByLabelText('Display name').value).toBe('Pat Organizer')
+})
+test('creation retries reuse the persisted key and payload after interruption and remount', async () => {
+  api.get.mockResolvedValue({ data: { ...eventList, events: [] } })
+  api.post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: { event: birthday } })
+  const view = list(); const user = userEvent.setup()
+  await screen.findByLabelText('Birthday'); await user.click(screen.getByLabelText('Birthday'))
+  await user.type(screen.getByLabelText('Event title'), 'Robin turns ten')
+  await user.click(screen.getByRole('button', { name: 'Create draft' }))
+  await screen.findByRole('button', { name: 'Retry draft creation' })
+  const first = api.post.mock.calls[0]; view.unmount(); list()
+  await user.click(await screen.findByRole('button', { name: 'Retry draft creation' }))
+  await screen.findByText('Setup destination')
+  expect(api.post.mock.calls[1]).toEqual(first)
+  expect(first[2].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+})
+test('draft cap disables creation while preserving resume links and honest status', async () => {
+  api.get.mockResolvedValue({ data: { ...eventList, events: Array.from({ length: 5 }, (_, i) => ({ ...birthday, id: String(i), shared: { title: `Draft ${i}` } })) } })
+  list(); await screen.findByText('5 of 5 unfinished drafts. New events do not include paid invitation or planning tools.')
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
+  expect(screen.getByRole('button', { name: 'Create draft' }).disabled).toBe(true)
+  expect(screen.getAllByRole('link', { name: 'Resume setup' })).toHaveLength(5)
+  expect(screen.queryByRole('link', { name: /dashboard/i })).toBeNull()
+})
+test('birthday draft resumes persisted honoree, saves incomplete setup, and completes to an unpublished summary', async () => {
+  api.get.mockResolvedValue({ data: { event: birthday } })
+  api.put.mockImplementation(async (_path, payload) => ({ data: { event: { ...birthday, ...payload, setupState: payload.complete ? 'ready' : 'draft', revision: payload.revision + 1 } } }))
+  setup(); const user = userEvent.setup()
+  expect((await screen.findByLabelText('Who is the birthday for?')).value).toBe('Robin')
+  expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
+  await user.type(screen.getByLabelText('Organizer name'), 'Pat')
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  await screen.findByText('Draft saved. You can return to it later.')
+  expect(api.put.mock.calls[0][1]).toMatchObject({ revision: 0, complete: false, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } })
+  await user.type(screen.getByLabelText('Date'), '2030-05-01')
+  await user.type(screen.getByLabelText('Timezone'), 'Africa/Lagos')
+  await user.selectOptions(screen.getByLabelText('Location status'), 'to_be_announced')
+  await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+  await screen.findByRole('heading', { name: 'Setup complete' })
+  expect(screen.getByText(/This event is not published/)).not.toBeNull()
+  expect(screen.queryByRole('link', { name: /dashboard|invitations/i })).toBeNull()
+})
+test('server validation opens errors and focuses the invalid input without losing entered names', async () => {
+  api.get.mockResolvedValue({ data: { event: birthday } })
+  api.put.mockRejectedValue({ response: { status: 400, data: { message: 'Check details.', fields: [{ path: 'shared.eventDate', message: 'An event date is required.' }] } } })
+  setup(); const user = userEvent.setup(); await screen.findByLabelText('Who is the birthday for?')
+  await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+  await screen.findByText('An event date is required.')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date')))
+  expect(screen.getByLabelText('Who is the birthday for?').value).toBe('Robin')
+})
+test('wedding setup uses partner fields independently and completed events reload as summaries', async () => {
+  api.get.mockResolvedValue({ data: { event: { ...birthday, type: 'wedding', birthday: undefined, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } } } })
+  const view = setup(); expect((await screen.findByLabelText('Partner 1 name')).value).toBe('Alex')
+  expect(screen.queryByLabelText('Who is the birthday for?')).toBeNull(); view.unmount()
+  api.get.mockResolvedValue({ data: { event: { ...birthday, setupState: 'ready', shared: { ...birthday.shared, eventDate: '2030-05-01', timezone: 'Africa/Lagos', locationState: 'to_be_announced' }, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } } } })
+  setup(); await screen.findByRole('heading', { name: 'Setup complete' }); expect(screen.queryByRole('button', { name: 'Complete setup' })).toBeNull()
+})
+test('new account cannot enter the legacy dashboard through its client guard', async () => {
+  render(<MemoryRouter initialEntries={['/admin/dashboard']}><Routes><Route path="/admin/dashboard" element={<ProtectedRoute><p>Legacy tools</p></ProtectedRoute>} /><Route path="/events" element={<p>Event selection destination</p>} /></Routes></MemoryRouter>)
+  await screen.findByText('Event selection destination'); expect(screen.queryByText('Legacy tools')).toBeNull()
+})
+
+test('returning accounts see completed events before any new-event onboarding', async () => {
+  api.get.mockResolvedValue({ data: { ...eventList, events: [{ ...birthday, setupState: 'ready' }, { ...birthday, id: 'draft-id', shared: { title: 'Another occasion' } }] } })
+  list()
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(screen.getByRole('link', { name: 'Open event' }).getAttribute('href')).toBe('/events/birthday-id')
+  expect(screen.getByRole('link', { name: 'Resume setup' }).getAttribute('href')).toBe('/events/draft-id/setup')
+  expect(screen.queryByRole('button', { name: 'Create draft' })).toBeNull()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
+  expect(screen.getByRole('button', { name: 'Create draft' })).not.toBeNull()
+})

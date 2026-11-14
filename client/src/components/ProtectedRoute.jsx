@@ -5,9 +5,13 @@ const ProtectedRoute = ({ children, adminOnly = false }) => {
   if (!token) {
     return <Navigate to="/admin/login" replace />
   }
+  let storedUser
+  try { storedUser = JSON.parse(localStorage.getItem('user') || '{}') } catch { storedUser = null }
+  if (!storedUser) return <Navigate to="/admin/login" replace />
+  if (storedUser.accountMode === 'events') return <Navigate to="/events" replace />
 
   if (adminOnly) {
-    const user = JSON.parse(localStorage.getItem('user') || '{}')
+    const user = storedUser
     if (user.role !== 'admin' || user.email?.toLowerCase() !== 'nwubachukwuemelie@gmail.com') {
       return <Navigate to="/admin/dashboard" replace />
     }

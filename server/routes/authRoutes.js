@@ -147,7 +147,7 @@ const normalizeGalleryLimit = (tier) => {
 };
 
 // ── Token helpers ─────────────────────────────────────────────────────────────
-const userPayload = (user) => ({
+const userPayload = (user) => user.accountMode === "events" ? require("../utils/accountSession").identityClaims(user) : ({
   id: user._id,
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
@@ -210,7 +210,7 @@ const generateRefreshToken = (userId) =>
     expiresIn: "30d",
   });
 
-const userPublic = (user) => ({
+const userPublic = (user) => user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : ({
   id: user._id,
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
@@ -330,7 +330,9 @@ router.post("/signup", signupLimiter, async (req, res) => {
         .json({ message: "An account with this email already exists." });
 
     const hashed = await bcrypt.hash(password, 12);
-    const user = await User.create({
+    // Compatibility wedding signup remains unchanged until the Phase 2 identity-only flow.
+    const { provisionWeddingAccount } = require("../services/eventWorkspaces");
+    const user = await provisionWeddingAccount({
       partner1Name,
       partner2Name,
       couplePhone: normalizeProfilePhone(couplePhone),
@@ -357,7 +359,10 @@ router.post("/signup", signupLimiter, async (req, res) => {
       user: userPublic(user),
     });
   } catch (error) {
-    res.status(500).json({ message: "Signup failed", error: error.message });
+    if (error.code === 11000 && error.keyPattern?.email) {
+      return res.status(400).json({ message: "An account with this email already exists." });
+    }
+    res.status(500).json({ message: "Signup failed", error: "Unable to create account. Please try again." });
   }
 });
 
@@ -418,7 +423,7 @@ router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password -checkInPinHash -resetPasswordToken -resetPasswordExpires");
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.status(200).json(user);
+    res.status(200).json(user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : user);
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch profile", error: error.message });
   }

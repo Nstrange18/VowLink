@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'react-toastify'
@@ -51,7 +51,8 @@ function renderInvitation() {
 async function openRsvp(user) {
   await user.click(await screen.findByRole('button', { name: /^open$/i }))
   // Follow the real envelope transition without hard-coded sleeps.
-  await waitForElementToBeRemoved(() => screen.queryByRole('button', { name: /^open$/i }), { timeout: 2500 })
+  // Removal can finish before user.click resolves; assert the resulting state.
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^open$/i })).toBeNull(), { timeout: 2500 })
   await user.click(screen.getByRole('button', { name: /rsvp now/i }))
   expect(screen.getByRole('heading', { name: 'Your RSVP' })).not.toBeNull()
 }
@@ -88,7 +89,7 @@ describe('public invitation experience', () => {
     api.post.mockResolvedValue({ data: {} })
     const { user } = renderInvitation()
     await user.click(await screen.findByRole('button', { name: /^open$/i }))
-    await waitForElementToBeRemoved(() => screen.queryByRole('button', { name: /^open$/i }), { timeout: 2500 })
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^open$/i })).toBeNull(), { timeout: 2500 })
     await user.click(screen.getByRole('button', { name: 'Update RSVP' }))
     expect(screen.getByDisplayValue('Previous wish')).not.toBeNull()
     expect(screen.getByLabelText('How many people will attend, including you?').value).toBe('2')

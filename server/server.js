@@ -107,6 +107,9 @@ app.get("/", (req, res) => {
   res.send("Wedding invitation API is running");
 });
 
+app.use("/api/accounts", require("./routes/accountRoutes"));
+app.use("/api/events", require("./routes/eventRoutes"));
+app.use("/api", require("./middleware/legacyEventBoundary").legacyEventBoundary);
 app.use("/api/auth", authRoutes);
 app.use("/api/invitations", invitationRoutes);
 app.use("/api/rsvps", rsvpRoutes);

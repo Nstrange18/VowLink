@@ -115,6 +115,7 @@ api.interceptors.response.use(
     const isAuthPageRequest =
       original?.url?.includes('/auth/login') ||
       original?.url?.includes('/auth/signup') ||
+      original?.url?.includes('/accounts/register') ||
       original?.url?.includes('/auth/forgot-password') ||
       original?.url?.includes('/auth/reset-password')
 

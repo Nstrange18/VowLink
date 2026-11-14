@@ -29,6 +29,9 @@ const AdminNewInvitationPage = lazy(() => import('./pages/admin/AdminNewInvitati
 const AdminEditInvitationPage = lazy(() => import('./pages/admin/AdminEditInvitationPage'))
 const AdminRsvpsPage = lazy(() => import('./pages/admin/AdminRsvpsPage'))
 const SignupPage = lazy(() => import('./pages/admin/SignupPage'))
+const IdentitySignupPage = lazy(() => import('./pages/events/IdentitySignupPage'))
+const EventsPage = lazy(() => import('./pages/events/EventsPage'))
+const EventSetupPage = lazy(() => import('./pages/events/EventSetupPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const AdminTemplatesPage = lazy(() => import('./pages/admin/AdminTemplatesPage'))
 const AdminBillingPage = lazy(() => import('./pages/admin/AdminBillingPage'))
@@ -73,6 +76,7 @@ const isPrivateRoute = (pathname) => (
   pathname.startsWith('/admin') ||
   pathname.startsWith('/super-admin') ||
   pathname.startsWith('/signup') ||
+  pathname.startsWith('/events') ||
   pathname.startsWith('/rsvp-response') ||
   pathname.startsWith('/check-in/') ||
   pathname.startsWith('/invite/')
@@ -87,10 +91,11 @@ const RouteMetadata = () => {
   }
 
   if (isPrivateRoute(pathname)) {
+    const eventAccountRoute = pathname === '/signup' || pathname === '/admin/login' || pathname.startsWith('/events')
     return (
       <SEO
-        title="VowLink Private Wedding Portal"
-        description="Private VowLink wedding portal page for couples, guests, or administrators."
+        title={eventAccountRoute ? 'VowLink | Your events' : 'VowLink Private Wedding Portal'}
+        description={eventAccountRoute ? 'Your VowLink account and private event setup.' : 'Private VowLink wedding portal page for couples, guests, or administrators.'}
         path={pathname}
         noindex
       />
@@ -208,7 +213,11 @@ function AppContent() {
 
         {/* Auth */}
         <Route path="/admin/login" element={<AdminLoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/signup" element={<IdentitySignupPage />} />
+        <Route path="/signup/wedding" element={<SignupPage />} />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/events/:id/setup" element={<EventSetupPage />} />
+        <Route path="/events/:id" element={<EventSetupPage />} />
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />
         <Route path="/admin/reset-password/:token" element={<AdminResetPasswordPage />} />
 

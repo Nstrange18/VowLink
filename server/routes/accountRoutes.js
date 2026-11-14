@@ -1,0 +1,30 @@
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const rateLimit = require("express-rate-limit");
+const { protect } = require("../middleware/auth");
+const { validateIdentityRegistration } = require("../utils/eventContracts");
+const { accountPublic, accountSession } = require("../utils/accountSession");
+const router = express.Router();
+const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false });
+router.post("/register", registerLimiter, async (req, res) => {
+  try {
+    const input = await validateIdentityRegistration(req.body);
+    const User = require("../models/User");
+    await User.init();
+    if (await User.findOne({ email: input.email })) return res.status(400).json({ message: "An account with this email already exists." });
+    const user = await User.create({ ...input, password: await bcrypt.hash(input.password, 12), role: "user", accountMode: "events" });
+    return res.status(201).json({ message: "Account created successfully", ...accountSession(user) });
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.email) return res.status(400).json({ message: "An account with this email already exists." });
+    if (["ValidationError", "StrictModeError"].includes(error.name)) return res.status(400).json({ message: "Check your account details.", fields: Object.keys(error.errors || {}) });
+    return res.status(500).json({ message: "Unable to create account. Please try again." });
+  }
+});
+router.get("/session", protect, async (req, res) => {
+  try {
+    const user = await require("../models/User").findById(req.user.id);
+    if (!user) return res.status(401).json({ message: "Account no longer exists." });
+    return res.json(accountPublic(user));
+  } catch { return res.status(500).json({ message: "Could not load account." }); }
+});
+module.exports = router;

@@ -15,11 +15,30 @@ const weddingSiteSchema = new mongoose.Schema({
   },
 }, { _id: false });
 
+// Identity-only accounts omit both fields. Legacy wedding saves retain their
+// existing required-name validation, including settings edits that blank a name.
+function legacyWeddingNamesRequired() {
+  return this.partner1Name !== undefined || this.partner2Name !== undefined;
+}
+
 const userSchema = new mongoose.Schema(
   {
+    accountMode: { type: String, enum: ["events"], default: undefined, immutable: true },
+    displayName: { type: String, trim: true, maxlength: 160, required: function () { return this.accountMode === "events"; } },
+    phone: { type: String, trim: true, maxlength: 32, default: undefined },
+    eventWriteRevision: { type: Number, default: 0, select: false },
+    // Optional: existing accounts need neither a workspace nor a backfill.
+    defaultWorkspaceId: { type: mongoose.Schema.Types.ObjectId, ref: "EventWorkspace", default: undefined, select: false },
+    workspaceMigration: { type: new mongoose.Schema({
+      version: { type: Number, enum: [1], required: true },
+      state: { type: String, enum: ["legacy"], required: true },
+      revision: { type: Number, min: 0, required: true },
+    }, { _id: false, versionKey: false, strict: "throw" }), default: undefined, select: false },
     weddingSite: { type: weddingSiteSchema, default: undefined },
-    partner1Name: { type: String, required: true, trim: true },
-    partner2Name: { type: String, required: true, trim: true },
+    // Legacy wedding projection only. /signup retains its explicit name validation in Phase 1.
+    // Identity-only accounts may omit these; wedding setup validates its own details.
+    partner1Name: { type: String, required: legacyWeddingNamesRequired, trim: true },
+    partner2Name: { type: String, required: legacyWeddingNamesRequired, trim: true },
     couplePhone: { type: String, trim: true, default: "" },
     email: {
       type: String,

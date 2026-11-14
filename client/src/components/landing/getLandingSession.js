@@ -20,11 +20,11 @@ export const getStoredSession = () => {
       user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com";
 
     return {
-      dashboardPath: isSuperAdmin ? "/super-admin/dashboard" : "/admin/dashboard",
+      dashboardPath: isSuperAdmin ? "/super-admin/dashboard" : user.accountMode === "events" ? "/events" : "/admin/dashboard",
       displayName:
         partner1 && partner2
           ? `${partner1} & ${partner2}`
-          : user.email || "Your VowLink account",
+          : user.displayName || user.email || "Your VowLink account",
       initials: initials || "VL",
       dashboardLabel: isSuperAdmin ? "Return to Admin" : "Return to Dashboard",
     };

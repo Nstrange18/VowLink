@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "react-toastify";
 import api from "../../utils/api";
 import { loginSchema } from "../../utils/schemas";
-import { Icon } from "@iconify/react";
+import EventShell from "../events/EventShell";
 
 const EyeIcon = ({ open }) => (
   <svg
@@ -36,6 +36,7 @@ const EyeIcon = ({ open }) => (
 const AdminLoginPage = () => {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const navigate = useNavigate();
 
   const {
@@ -48,6 +49,7 @@ const AdminLoginPage = () => {
 
   const onSubmit = async (data) => {
     setLoading(true);
+    setLoginError("");
     try {
       const res = await api.post("/auth/login", data);
       localStorage.setItem("token", res.data.accessToken);
@@ -60,9 +62,10 @@ const AdminLoginPage = () => {
       ) {
         navigate("/super-admin/dashboard");
       } else {
-        navigate("/admin/dashboard");
+        navigate(res.data.user?.accountMode === "events" ? "/events" : "/admin/dashboard");
       }
     } catch (err) {
+      setLoginError(err.response?.data?.message || "Login failed. Please try again.");
       toast.error(
         err.response?.data?.message || "Login failed. Please try again.",
       );
@@ -70,101 +73,23 @@ const AdminLoginPage = () => {
     }
   };
 
-  const inputBase =
-    "w-full rounded-xl border bg-white/5 px-4 py-3 text-sm text-white placeholder-white/30 outline-none transition";
-  const inputOk =
-    "border-white/10 focus:border-[#D8B76A]/60 focus:ring-1 focus:ring-[#D8B76A]/30";
-  const inputErr = "border-red-400/50 focus:border-red-400/70";
-
   return (
-    <section className="auth-shell flex min-h-screen items-center justify-center bg-[#070A13] bg-[url('/hero-bg2.webp')] bg-cover bg-top bg-no-repeat px-6">
-      <div className="w-full max-w-sm rounded-3xl border border-[#D8B76A]/40 bg-[#070A13]/85 px-8 py-12 shadow-2xl backdrop-blur-md">
-        <Link
-          to="/"
-          className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-[#D8B76A]"
-        >
-          <Icon icon="lucide:arrow-left" className="h-4 w-4" />
-          Back to VowLink
-        </Link>
-        <p className="mb-2 text-center text-xs uppercase tracking-[0.35em] text-[#D8B76A]">
-          Couple Portal
-        </p>
-        <h1 className="mb-8 text-center font-serif text-3xl text-white">
-          Welcome Back
-        </h1>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          <div>
-            <label className="mb-2 block text-xs uppercase tracking-widest text-white/50">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              placeholder="your@email.com"
-              {...register("email")}
-              className={`${inputBase} ${errors.email ? inputErr : inputOk}`}
-            />
-            {errors.email && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-2 block text-xs uppercase tracking-widest text-white/50">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                id="login-password"
-                type={showPw ? "text" : "password"}
-                placeholder="••••••••"
-                {...register("password")}
-                className={`${inputBase} ${errors.password ? inputErr : inputOk} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPw((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition"
-              >
-                <EyeIcon open={showPw} />
-              </button>
-            </div>
-            {errors.password && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            id="login-submit-btn"
-            className="w-full rounded-full bg-linear-to-r from-[#D8B76A] to-[#F2D894] py-3 text-sm font-semibold uppercase tracking-widest text-[#070A13] transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(216,183,106,0.3)] disabled:opacity-60"
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
+    <EventShell eyebrow="Welcome back" title="Your next occasion is waiting." description="Sign in to return to your events and saved plans.">
+      <div className="event-signup-layout">
+        <aside className="event-welcome"><span className="event-monogram" aria-hidden="true">V</span><h2>A little closer<br />to a day to remember.</h2><p>Your occasions, your people, your plans. Pick up where you left off.</p></aside>
+        <form className="event-panel event-form" onSubmit={handleSubmit(onSubmit)}>
+          <div className="event-form-heading"><h2>Sign in</h2><p>New to VowLink? <Link to="/signup">Create your account</Link></p></div>
+          {loginError && <p className="event-error" role="alert">{loginError}</p>}
+          <div><label htmlFor="login-email">Email</label><input id="login-email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'login-email-error' : undefined} />
+            {errors.email && <p id="login-email-error" className="event-field-error">{errors.email.message}</p>}</div>
+          <div><label htmlFor="login-password">Password</label><div className="event-password"><input id="login-password" type={showPw ? "text" : "password"} autoComplete="current-password" {...register("password")} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'login-password-error' : undefined} /><button type="button" onClick={() => setShowPw(s => !s)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}><EyeIcon open={showPw} /></button></div>
+            {errors.password && <p id="login-password-error" className="event-field-error">{errors.password.message}</p>}</div>
+          <Link to="/admin/forgot-password" className="event-forgot">Forgot password?</Link>
+          <button type="submit" disabled={loading} id="login-submit-btn" className="event-primary">{loading ? "Signing in…" : "Sign in"}</button>
+          <p className="event-muted">Existing wedding account? Your wedding dashboard and purchases are still here.</p>
         </form>
-
-        <div className="mt-5 text-center">
-          <Link
-            to="/admin/forgot-password"
-            className="text-xs text-white/40 hover:text-[#D8B76A] transition"
-          >
-            Forgot password?
-          </Link>
-        </div>
-        <p className="mt-4 text-center text-sm text-white/40">
-          New couple?{" "}
-          <Link to="/signup" className="text-[#D8B76A] hover:underline">
-            Create your account
-          </Link>
-        </p>
       </div>
-    </section>
+    </EventShell>
   );
 };
 
