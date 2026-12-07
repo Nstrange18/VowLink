@@ -33,6 +33,7 @@ const getInvitedGuestCount = (invitation, plusOnePolicy) => {
 
 // PUBLIC: Submit RSVP (guests don't need to be logged in)
 router.post("/", rsvpLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { invitationId, guestName, guestEmail, phone, attending, mealPreference, message } = req.body;
 
@@ -148,10 +149,13 @@ router.post("/", rsvpLimiter, async (req, res) => {
       }
     }
 
-    res.status(201).json({ message: "RSVP submitted successfully", data: rsvp });
+    res.status(201).json({ message: "RSVP submitted successfully", data: {
+      guestName: rsvp.guestName, attending: rsvp.attending,
+      numberOfGuests: rsvp.numberOfGuests, headcountConfirmed: rsvp.headcountConfirmed,
+    } });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
-    res.status(500).json({ message: "Failed to submit RSVP", error: error.message });
+    res.status(500).json({ message: "Failed to submit RSVP" });
   }
 });
 

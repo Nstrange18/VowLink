@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { matchPrice } = require("./paystackAmount");
 // Current prices for new purchases. Never use these to rewrite historical amounts.
 const PLAN_PRICES_NGN = Object.freeze({ free: 1500, plus: 2000, pro: 5000 });
 const PREVIOUS_SIGNED_PRICES_NGN = Object.freeze({ free: 1500, plus: 2000, pro: 3000 });
@@ -25,15 +26,16 @@ function planPaymentMatches(transaction, { tier, userId, email, secret }) {
     // initialization only issues the current version and its current amount.
     const prices = metadata.pricingVersion === PRICING_VERSION ? PLAN_PRICES_NGN :
       metadata.pricingVersion === "2026-11-23" ? PREVIOUS_SIGNED_PRICES_NGN : null;
-    if (!prices || transaction.amount !== prices[tier] * 100) return false;
-    const expected = quoteSignature(secret, { tier, userId, email, reference: transaction.reference, amount: transaction.amount, pricingVersion: metadata.pricingVersion });
+    // The signed price must match; a Paystack-reported customer-paid fee on top is allowed.
+    if (!prices || matchPrice(transaction, prices[tier] * 100) !== "match") return false;
+    const expected = quoteSignature(secret, { tier, userId, email, reference: transaction.reference, amount: prices[tier] * 100, pricingVersion: metadata.pricingVersion });
     const signature = metadata.priceSignature;
     return typeof signature === "string" && /^[a-f0-9]{64}$/.test(signature) &&
       crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
   }
   const created = new Date(transaction.created_at || transaction.createdAt).getTime();
   return Number.isFinite(created) && created < Date.parse(PRICING_CUTOVER_AT) &&
-    transaction.amount === LEGACY_PLAN_PRICES_NGN[tier] * 100;
+    matchPrice(transaction, LEGACY_PLAN_PRICES_NGN[tier] * 100) === "match";
 }
 
 module.exports = { PLAN_PRICES_NGN, LEGACY_PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier };

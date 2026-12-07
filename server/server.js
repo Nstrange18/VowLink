@@ -6,6 +6,9 @@ dns.setDefaultResultOrder("ipv4first");
 const dotenv = require("dotenv");
 dotenv.config();
 
+// Stop early if a non-production server holds live payment keys.
+require("./utils/runtimeSafety").assertSafeRuntime();
+
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -107,6 +110,10 @@ app.get("/", (req, res) => {
   res.send("Wedding invitation API is running");
 });
 
+app.use("/api/accounts", require("./routes/accountRoutes"));
+app.use("/api/events", require("./routes/eventRoutes"));
+app.use("/api/public-events", require("./routes/publicEventRoutes"));
+app.use("/api", require("./middleware/legacyEventBoundary").legacyEventBoundary);
 app.use("/api/auth", authRoutes);
 app.use("/api/invitations", invitationRoutes);
 app.use("/api/rsvps", rsvpRoutes);
@@ -118,27 +125,31 @@ app.use("/api/analytics", analyticsRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-const { checkWeddingDaysToday } = require("./services/weddingDayEmails");
+const { startWeddingDayScheduler } = require("./services/weddingDayEmails");
+const { isProduction, isLocalMongoUri } = require("./utils/runtimeSafety");
 
 app.listen(PORT, async () => {
   console.log(`Server running on port ${PORT}`);
 
   try {
     await mongoose.connect(process.env.MONGO_URI);
-    console.log("MongoDB connected successfully (Atlas/Configured)");
+    console.log(`MongoDB connected successfully (${isLocalMongoUri(process.env.MONGO_URI) ? "local database" : "remote database"})`);
 
-    // Run wedding day scheduler check immediately and every 12 hours
-    checkWeddingDaysToday();
-    setInterval(checkWeddingDaysToday, 12 * 60 * 60 * 1000);
+    // Wedding-day emails run only where scheduled emails are switched on (production by default).
+    startWeddingDayScheduler();
   } catch (error) {
     console.log("MongoDB Atlas connection failed:", error.message);
+    // Production never falls back to another database; it reports the outage instead.
+    if (isProduction()) {
+      console.log("Server is running but database connection is offline!");
+      return;
+    }
     try {
       console.log("Attempting local MongoDB fallback...");
       await mongoose.connect("mongodb://127.0.0.1:27017/vowlink");
       console.log("MongoDB connected successfully (Local Fallback)");
 
-      checkWeddingDaysToday();
-      setInterval(checkWeddingDaysToday, 12 * 60 * 60 * 1000);
+      startWeddingDayScheduler();
     } catch (localError) {
       console.log("Local MongoDB fallback failed:", localError.message);
       console.log("Server is running but database connection is offline!");

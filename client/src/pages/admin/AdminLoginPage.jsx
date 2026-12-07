@@ -1,42 +1,29 @@
-import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "react-toastify";
 import api from "../../utils/api";
 import { loginSchema } from "../../utils/schemas";
-import { Icon } from "@iconify/react";
-
-const EyeIcon = ({ open }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="h-4 w-4"
-  >
-    {open ? (
-      <>
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-        <circle cx="12" cy="12" r="3" />
-      </>
-    ) : (
-      <>
-        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-        <line x1="1" y1="1" x2="23" y2="23" />
-      </>
-    )}
-  </svg>
-);
+import AuthLayout from "../../components/auth/AuthLayout";
+import PasswordInput from "../../components/auth/PasswordInput";
+import { eventSessionVersion, notifyEventSessionChange } from "../../utils/eventSession";
+import { authDestination } from "../../utils/authDestination";
 
 const AdminLoginPage = () => {
-  const [showPw, setShowPw] = useState(false);
+  const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.eventSignOut !== true) return;
+    ['token', 'refreshToken', 'user'].forEach(key => localStorage.removeItem(key));
+    notifyEventSessionChange();
+    navigate('/admin/login', { replace: true, state: null });
+  }, [location.state, navigate]);
 
   const {
     register,
@@ -47,12 +34,18 @@ const AdminLoginPage = () => {
   });
 
   const onSubmit = async (data) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    const session = eventSessionVersion();
     setLoading(true);
+    setLoginError("");
     try {
       const res = await api.post("/auth/login", data);
+      if (!mounted.current || eventSessionVersion() !== session) return;
       localStorage.setItem("token", res.data.accessToken);
       localStorage.setItem("refreshToken", res.data.refreshToken);
       localStorage.setItem("user", JSON.stringify(res.data.user));
+      notifyEventSessionChange();
       toast.success("Welcome back!");
       if (
         res.data.user?.role === "admin" &&
@@ -60,111 +53,32 @@ const AdminLoginPage = () => {
       ) {
         navigate("/super-admin/dashboard");
       } else {
-        navigate("/admin/dashboard");
+        const intended = authDestination(location.state?.returnTo || new URLSearchParams(location.search).get('returnTo'));
+        navigate(res.data.user?.accountMode === 'events' && intended.startsWith('/admin/') ? '/events' : intended, { replace: true });
       }
     } catch (err) {
+      if (!mounted.current || eventSessionVersion() !== session) return;
+      setLoginError(err.response?.data?.message || "Login failed. Please try again.");
       toast.error(
         err.response?.data?.message || "Login failed. Please try again.",
       );
       setLoading(false);
+    } finally {
+      submitting.current = false;
     }
   };
 
-  const inputBase =
-    "w-full rounded-xl border bg-white/5 px-4 py-3 text-sm text-white placeholder-white/30 outline-none transition";
-  const inputOk =
-    "border-white/10 focus:border-[#D8B76A]/60 focus:ring-1 focus:ring-[#D8B76A]/30";
-  const inputErr = "border-red-400/50 focus:border-red-400/70";
-
   return (
-    <section className="auth-shell flex min-h-screen items-center justify-center bg-[#070A13] bg-[url('/hero-bg2.webp')] bg-cover bg-top bg-no-repeat px-6">
-      <div className="w-full max-w-sm rounded-3xl border border-[#D8B76A]/40 bg-[#070A13]/85 px-8 py-12 shadow-2xl backdrop-blur-md">
-        <Link
-          to="/"
-          className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-[#D8B76A]"
-        >
-          <Icon icon="lucide:arrow-left" className="h-4 w-4" />
-          Back to VowLink
-        </Link>
-        <p className="mb-2 text-center text-xs uppercase tracking-[0.35em] text-[#D8B76A]">
-          Couple Portal
-        </p>
-        <h1 className="mb-8 text-center font-serif text-3xl text-white">
-          Welcome Back
-        </h1>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          <div>
-            <label className="mb-2 block text-xs uppercase tracking-widest text-white/50">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              placeholder="your@email.com"
-              {...register("email")}
-              className={`${inputBase} ${errors.email ? inputErr : inputOk}`}
-            />
-            {errors.email && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-2 block text-xs uppercase tracking-widest text-white/50">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                id="login-password"
-                type={showPw ? "text" : "password"}
-                placeholder="••••••••"
-                {...register("password")}
-                className={`${inputBase} ${errors.password ? inputErr : inputOk} pr-11`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPw((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition"
-              >
-                <EyeIcon open={showPw} />
-              </button>
-            </div>
-            {errors.password && (
-              <p className="mt-1 text-xs text-red-400">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            id="login-submit-btn"
-            className="w-full rounded-full bg-linear-to-r from-[#D8B76A] to-[#F2D894] py-3 text-sm font-semibold uppercase tracking-widest text-[#070A13] transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(216,183,106,0.3)] disabled:opacity-60"
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
+    <AuthLayout title="Welcome back" description="Sign in to your VowLink account." footer={<>New to VowLink? <Link to="/signup">Create an account</Link><p className="auth-reassurance">Existing wedding accounts keep their dashboard.</p></>}>
+        <form className="auth-form" onSubmit={event => handleSubmit(onSubmit)(event)} aria-busy={loading} noValidate>
+          {loginError && <p className="auth-error" role="alert">{loginError}</p>}
+          <div className="auth-field"><label htmlFor="login-email">Email</label><input id="login-email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'login-email-error' : undefined} />
+            {errors.email && <p id="login-email-error" className="auth-field-error">{errors.email.message}</p>}</div>
+          <div className="auth-field"><div className="auth-password-heading"><label htmlFor="login-password">Password</label><Link to="/admin/forgot-password">Forgot password?</Link></div><PasswordInput id="login-password" autoComplete="current-password" {...register("password")} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'login-password-error' : undefined} />
+            {errors.password && <p id="login-password-error" className="auth-field-error">{errors.password.message}</p>}</div>
+          <button type="submit" disabled={loading} id="login-submit-btn" className="auth-primary">{loading ? "Signing in…" : "Sign in"}</button>
         </form>
-
-        <div className="mt-5 text-center">
-          <Link
-            to="/admin/forgot-password"
-            className="text-xs text-white/40 hover:text-[#D8B76A] transition"
-          >
-            Forgot password?
-          </Link>
-        </div>
-        <p className="mt-4 text-center text-sm text-white/40">
-          New couple?{" "}
-          <Link to="/signup" className="text-[#D8B76A] hover:underline">
-            Create your account
-          </Link>
-        </p>
-      </div>
-    </section>
+    </AuthLayout>
   );
 };
 

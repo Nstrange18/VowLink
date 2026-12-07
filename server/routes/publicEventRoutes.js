@@ -1,0 +1,29 @@
+const express = require("express");
+const rateLimit = require("express-rate-limit");
+const service = require("../services/workspaceInvitations");
+const router = express.Router();
+router.use((req, res, next) => { res.set("Cache-Control", "no-store"); res.set("Referrer-Policy", "no-referrer"); next(); });
+const readLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
+const writeLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { message: "Too many responses. Please try again later." } });
+function failure(error, res) { res.status(error.status || 500).json({ message: error.status ? error.message : "Could not save your response. Please retry." }); }
+router.get("/invitations/:token", readLimit, async (req, res) => {
+  try { res.json(await service.publicView(req.params.token)); } catch (error) { failure(error, res); }
+});
+router.post("/invitations/:token/rsvp", writeLimit, async (req, res) => {
+  try { res.json({ response: await service.respond(req.params.token, req.body) }); } catch (error) { failure(error, res); }
+});
+// Event-day entry. QR tokens are guest capabilities; acting requires the
+// owner's session or an usher PIN token for this event.
+const checkIn = require("../services/workspaceCheckIn");
+const pinLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { message: "Too many PIN attempts. Please wait and try again." } });
+const scanLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
+const checkInFailure = (error, res) => res.status(error.status || 500).json({ message: error.status ? error.message : "Check-in failed. Please retry." });
+const entry = (work) => async (req, res) => { try { res.json(await work(req)); } catch (error) { checkInFailure(error, res); } };
+router.get("/check-in/:token", scanLimit, entry(req => checkIn.preview(req.params.token)));
+router.post("/check-in/:token/access", pinLimit, entry(req => checkIn.access(req.params.token, req.body?.pin)));
+router.post("/check-in/:token", scanLimit, entry(req => checkIn.scanCheckIn(req.params.token, { authorization: req.get("Authorization"), accessToken: req.body?.accessToken })));
+router.post("/check-in-staff/access", pinLimit, entry(req => checkIn.accessByEvent(req.body?.event, req.body?.pin)));
+router.post("/check-in-staff/search", scanLimit, entry(req => checkIn.staffSearch(req.body || {})));
+router.post("/check-in-staff/:guestId", scanLimit, entry(req => checkIn.staffChange(req.params.guestId, req.body?.accessToken, "checked_in")));
+router.post("/check-in-staff/:guestId/undo", scanLimit, entry(req => checkIn.staffChange(req.params.guestId, req.body?.accessToken, "reset")));
+module.exports = router;

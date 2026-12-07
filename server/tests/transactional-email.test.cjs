@@ -1,7 +1,7 @@
 const { inspect } = require("node:util");
 jest.mock("../models/User", () => ({ find: jest.fn() }));
 const { sendTransactionalEmail } = require("../services/transactionalEmail");
-const envNames = ["BREVO_API_KEY", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "EMAIL_REPLY_TO"];
+const envNames = ["BREVO_API_KEY", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "EMAIL_REPLY_TO", "EMAIL_DELIVERY", "EMAIL_ALLOWLIST"];
 let prior;
 let log;
 const privateValues = ["synthetic-private-key", "guest@example.test", "reset-private-token"];
@@ -11,6 +11,7 @@ beforeEach(() => {
   envNames.forEach(key => delete process.env[key]);
   process.env.BREVO_API_KEY = privateValues[0];
   process.env.EMAIL_FROM_ADDRESS = "sender@example.test";
+  process.env.EMAIL_DELIVERY = "live";
   global.fetch.mockReset();
   log = jest.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -79,4 +80,27 @@ test("application code and dependency manifest no longer initialize the previous
   for (const file of ["routes/authRoutes.js", "utils/email.js", "package.json"]) {
     expect(fs.readFileSync(path.join(__dirname, "..", file), "utf8").toLowerCase()).not.toContain(oldProvider);
   }
+});
+
+describe("delivery safety modes", () => {
+  test("outside production the default is log only: nothing is sent", async () => {
+    delete process.env.EMAIL_DELIVERY;
+    const info = jest.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await expect(sendTransactionalEmail(message)).rejects.toMatchObject({ code: "EMAIL_DELIVERY_OFF" });
+      expect(global.fetch).not.toHaveBeenCalled();
+      const output = inspect(info.mock.calls);
+      privateValues.forEach(value => expect(output).not.toContain(value));
+    } finally { info.mockRestore(); }
+  });
+  test("allowlist mode sends only to listed addresses or domains", async () => {
+    process.env.EMAIL_DELIVERY = "allowlist";
+    process.env.EMAIL_ALLOWLIST = "team@example.test, @qa.example.test";
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({ messageId: "id" }) });
+    await expect(sendTransactionalEmail(message)).rejects.toMatchObject({ code: "EMAIL_RECIPIENT_NOT_ALLOWLISTED" });
+    expect(global.fetch).not.toHaveBeenCalled();
+    await expect(sendTransactionalEmail({ ...message, to: "Team@Example.test" })).resolves.toMatchObject({ accepted: true });
+    await expect(sendTransactionalEmail({ ...message, to: "anyone@qa.example.test" })).resolves.toMatchObject({ accepted: true });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
 });

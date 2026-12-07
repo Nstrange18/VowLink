@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Icon } from '@iconify/react'
+import api from '../../utils/api'
+import EventShell from './EventShell'
+import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
+import { useEventScope } from './eventScope'
+import EventArt from './EventArt'
+import { formatEventDate, daysUntil, countdownLabel, placeLabel, eventNames } from './eventFormat'
+
+export default function EventsPage() {
+  return <AuthenticatedEventBoundary><AccountEvents /></AuthenticatedEventBoundary>
+}
+
+function AccountEvents() {
+  const isCurrent = useEventScope()
+  const navigate = useNavigate()
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [attemptKey] = useState(() => {
+    const owner = JSON.parse(localStorage.getItem('user'))
+    return `event-creation-attempt:${owner.id || owner._id}`
+  })
+  const [attempt, setAttempt] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(attemptKey) || 'null') } catch { return null }
+  })
+  const [type, setType] = useState(attempt?.input?.type || '')
+  const [title, setTitle] = useState(attempt?.input?.shared?.title || '')
+  const [reload, setReload] = useState(0)
+  const [creating, setCreating] = useState(false)
+  useEffect(() => {
+    let active = true
+    api.get('/events').then(response => { if (active && isCurrent()) { setData(response.data); setError('') } })
+      .catch(err => { if (active && isCurrent()) setError(err.response?.data?.message || 'Could not load your events.') })
+    return () => { active = false }
+  }, [isCurrent, reload])
+  const draftCount = data?.events.filter(item => item.setupState === 'draft').length || 0
+  async function create(event) {
+    event.preventDefault(); setError(''); setBusy(true)
+    const input = attempt?.input || { type, shared: { title: title.trim() } }
+    const pending = attempt || { key: crypto.randomUUID(), input }
+    sessionStorage.setItem(attemptKey, JSON.stringify(pending)); setAttempt(pending)
+    try {
+      const response = await api.post('/events', pending.input, { headers: { 'Idempotency-Key': pending.key } })
+      if (!isCurrent()) return
+      sessionStorage.removeItem(attemptKey); setAttempt(null)
+      navigate(`/events/${response.data.event.id}/setup`)
+    } catch (err) {
+      if (!isCurrent()) return
+      setError(err.response?.data?.message || 'Connection interrupted. Retry to safely recover this draft.')
+      if (err.response && err.response.status < 500) {
+        sessionStorage.removeItem(attemptKey); setAttempt(null)
+      }
+    } finally { if (isCurrent()) setBusy(false) }
+  }
+  const hasEvents = Boolean(data?.events.length || data?.legacyWedding)
+  const showCreation = !hasEvents || creating || Boolean(attempt)
+  const ready = (data?.events || []).filter(item => item.setupState === 'ready')
+  const drafts = (data?.events || []).filter(item => item.setupState !== 'ready')
+  // Feature the next upcoming event; past and undated events follow in order.
+  const upcoming = ready.filter(item => (daysUntil(item.shared.eventDate) ?? -1) >= 0).sort((a, b) => a.shared.eventDate.localeCompare(b.shared.eventDate))
+  const featured = upcoming[0] || null
+  const others = ready.filter(item => item !== featured)
+  const owner = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
+  const firstName = (owner?.displayName || '').split(' ')[0]
+  const creationForm = data && <form onSubmit={create} className="event-panel event-form event-create-form">
+        <div className="event-form-heading"><h2>{hasEvents ? 'Start another occasion' : 'Your first event'}</h2><p>Start small. Your draft will be saved to your account.</p></div>
+        <fieldset disabled={busy || Boolean(attempt)}><legend>Event type</legend><div className="event-types">
+          {data.types.map(value => <label key={value} className={type === value ? 'event-type selected' : 'event-type'}>
+            <input type="radio" name="eventType" value={value} required checked={type === value} aria-label={value === 'wedding' ? 'Wedding' : 'Birthday'} onChange={() => setType(value)} />
+            <Icon icon={value === 'wedding' ? 'lucide:heart' : 'lucide:cake'} aria-hidden="true" />
+            <span className="event-type-copy"><strong>{value === 'wedding' ? 'Wedding' : 'Birthday'}</strong><span>{value === 'wedding' ? 'A day to begin your next chapter.' : 'For you, or someone worth celebrating.'}</span></span>
+          </label>)}
+        </div></fieldset>
+        <label>Event title<input value={title} onChange={event => setTitle(event.target.value)} required maxLength={200} disabled={busy || Boolean(attempt)} placeholder="Give your event a name" /></label>
+        <p className="event-muted">You can change the title during setup.</p>
+        <button className="event-primary" disabled={busy || (!attempt && draftCount >= data.maxDrafts)}>{busy ? 'Creating draft…' : attempt ? 'Retry draft creation' : 'Create draft'}</button>
+      </form>
+  if (hasEvents) return <EventShell bare title="Your events">
+    <section className="portfolio-hero rise">
+      <h1 className="eyebrow">Your events{firstName ? <span aria-hidden="true"> · {firstName}</span> : null}</h1>
+      <p className="display">{featured ? 'Every celebration, beautifully in hand.' : 'Your celebrations, all in one place.'}</p>
+      <p>Each occasion has its own guests, invitation and plan. Pick up where you left off, or start something new.</p>
+      <div className="portfolio-actions"><button type="button" className="btn is-primary" onClick={() => setCreating(value => !value)} aria-expanded={showCreation}><Icon icon={creating ? 'lucide:x' : 'lucide:plus'} aria-hidden="true" />{creating ? 'Close new event' : 'Create an event'}</button></div>
+    </section>
+    {error && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
+    {showCreation && creationForm}
+    {featured && <FeaturedEvent item={featured} />}
+    {(others.length > 0 || data.legacyWedding) && <section aria-labelledby="occasions-heading">
+      <div className="section-head"><h2 id="occasions-heading">{featured ? 'More occasions' : 'Your occasions'}<span className="count">{others.length + (data.legacyWedding ? 1 : 0)}</span></h2></div>
+      <ul className="portfolio-list">
+        {data.legacyWedding && <li className="event-tile persona-wedding"><div className="tile-art"><div className="event-art is-wedding" aria-hidden="true" /><div className="tile-chips"><span className="chip is-accent">Existing wedding</span></div></div>
+          <div className="tile-body"><p className="eyebrow">Wedding</p><h3>Your wedding</h3><p className="tile-date">Your original tools, purchases and guest details.</p><Link className="tile-link" to="/admin/dashboard">Open wedding dashboard<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link></div></li>}
+        {others.map(item => <EventTile key={item.id} item={item} />)}
+      </ul>
+    </section>}
+    {drafts.length > 0 && <section aria-labelledby="drafts-heading">
+      <div className="section-head"><h2 id="drafts-heading">Drafts<span className="count">{drafts.length} of {data.maxDrafts}</span></h2></div>
+      <ul className="portfolio-list">{drafts.map(item => <EventTile key={item.id} item={item} />)}</ul>
+    </section>}
+    <p className="draft-note"><Icon icon="lucide:info" aria-hidden="true" />{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
+  </EventShell>
+  return <EventShell step={data && !hasEvents ? 2 : undefined} eyebrow="A new occasion" title="What are you celebrating?" description="Choose an occasion and give it a name. The rest can come together later.">
+    {error && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
+    {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading your events"><span /><span /><span /></div>}
+    {data && <>
+      {showCreation && creationForm}
+      <p className="event-footnote">{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
+    </>}
+  </EventShell>
+}
+
+function StatusChips({ item }) {
+  if (item.setupState !== 'ready') return <span className="chip is-quiet"><Icon icon="lucide:pencil" aria-hidden="true" />Draft</span>
+  return <>
+    <span className={`chip ${item.summary?.plan ? 'is-accent' : 'is-quiet'}`}>{item.summary?.plan ? `${item.summary.plan.label} plan` : 'Free preparation'}</span>
+    <span className={`chip ${item.published ? 'is-success' : 'is-quiet'}`}><span className="chip-dot" aria-hidden="true" />{item.published ? 'Live' : 'Not published'}</span>
+  </>
+}
+const typeLabel = item => item.type === 'wedding' ? 'Wedding' : 'Birthday'
+const subtitle = item => item.type === 'wedding' ? eventNames(item).join(' & ') : eventNames(item)[0] ? `For ${eventNames(item)[0]}` : ''
+function FeaturedEvent({ item }) {
+  const days = daysUntil(item.shared.eventDate)
+  const summary = item.summary || {}
+  return <article className={`feature-event persona-${item.type} rise-2`} aria-labelledby={`feature-${item.id}`}>
+    <div className="feature-art"><EventArt event={item} monogram /><p className="countdown-badge"><strong>{days === 0 ? 'Today' : days.toLocaleString()}</strong><span>{countdownLabel(days)}</span></p></div>
+    <div className="feature-copy">
+      <div className="hero-facts"><span className="eyebrow">Next up · {typeLabel(item)}</span></div>
+      <h2 id={`feature-${item.id}`}>{item.shared.title}</h2>
+      {subtitle(item) && <p className="feature-names">{subtitle(item)}</p>}
+      <p className="muted">{formatEventDate(item.shared.eventDate, 'full')} · {placeLabel(item.shared)}</p>
+      <dl className="feature-facts">
+        <div><dt>Invitations</dt><dd>{summary.guests ?? 0}</dd></div>
+        <div><dt>Replied</dt><dd>{summary.replied ?? 0}</dd></div>
+        <div><dt>Attending</dt><dd>{summary.attending ?? 0}</dd></div>
+      </dl>
+      <div className="hero-facts"><StatusChips item={item} /></div>
+      <div className="portfolio-actions"><Link className="btn is-primary" to={`/events/${item.id}`}>Open event<Icon icon="lucide:arrow-right" aria-hidden="true" /></Link><Link className="btn" to={`/events/${item.id}/invitation`}>Invitation</Link></div>
+    </div>
+  </article>
+}
+function EventTile({ item }) {
+  const summary = item.summary || {}
+  const ready = item.setupState === 'ready'
+  const replied = summary.guests ? Math.round((summary.replied / summary.guests) * 100) : 0
+  return <li className={`event-tile persona-${item.type}${ready ? '' : ' is-draft'}`}>
+    <div className="tile-art"><EventArt event={item} /><div className="tile-chips"><StatusChips item={item} /></div></div>
+    <div className="tile-body">
+      <p className="eyebrow">{typeLabel(item)}</p>
+      <h3>{item.shared.title}</h3>
+      <p className="tile-date">{item.shared.eventDate ? formatEventDate(item.shared.eventDate) : 'Date to be decided'}{subtitle(item) ? ` · ${subtitle(item)}` : ''}</p>
+      {ready && <><p className="tile-stats"><span><strong>{summary.guests ?? 0}</strong> invitations</span><span><strong>{summary.attending ?? 0}</strong> attending</span></p>
+        <div className="tile-progress" role="img" aria-label={`${replied}% of invitations replied`}><span style={{ width: `${replied}%` }} /></div></>}
+      <Link className="tile-link" to={`/events/${item.id}${ready ? '' : '/setup'}`}>{ready ? 'Open event' : 'Resume setup'}<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link>
+    </div>
+  </li>
+}

@@ -164,3 +164,44 @@ test.each(["free", "plus", "pro"])("honors pre-change %s checkouts at their exac
   expect((await request(server).post("/api/auth/upgrade/verify").send({ tier, reference: data.reference })).status).toBe(400);
   await webhook(data); expect(user.save).not.toHaveBeenCalled();
 });
+
+// Paystack can pass its fee to the customer: amount = price + fee, requested_amount = price.
+const fee = (kobo) => Math.ceil(kobo / 0.985) - kobo;
+const withFee = (tier, overrides = {}) => { const price = PLAN_PRICES_NGN[tier] * 100;
+  return { ...transaction(tier, price + fee(price)), requested_amount: price, fees: fee(price), ...overrides }; };
+test.each(["free", "plus", "pro"])("customer-paid Paystack fee activates %s through callback, webhook and repeats, once per tier", async tier => {
+  user.tier = "unpaid";
+  axios.get.mockResolvedValue({ data: { status: true, data: withFee(tier) } });
+  expect((await request(server).post("/api/auth/upgrade/verify").send({ tier, reference: "synthetic-reference" })).status).toBe(200);
+  expect(user.tier).toBe(tier);
+  expect((await webhook(withFee(tier))).status).toBe(200);
+  expect((await webhook(withFee(tier))).status).toBe(200);
+  expect(user.tier).toBe(tier);
+});
+test("real Paystack test numbers for Classic are accepted (152285 paid, 150000 requested, 2285 fee)", async () => {
+  user.tier = "unpaid";
+  axios.get.mockResolvedValue({ data: { status: true, data: { ...transaction("free", 152285), requested_amount: 150000, fees: 2285 } } });
+  expect((await request(server).post("/api/auth/upgrade/verify").send({ tier: "free", reference: "synthetic-reference" })).status).toBe(200);
+  expect(user.tier).toBe("free");
+});
+test("business-paid fee (requested_amount equals amount) still activates", async () => {
+  user.tier = "unpaid";
+  expect((await webhook({ ...transaction("pro", 500000), requested_amount: 500000, fees: 8500 })).status).toBe(200);
+  expect(user.tier).toBe("pro");
+});
+test.each([
+  ["underpaid requested amount", { requested_amount: 499000 }],
+  ["requested above the amount paid", { amount: 500000, requested_amount: 510000, fees: 0 }],
+  ["excess not explained by the fee", { fees: 100 }],
+  ["missing fee", { fees: undefined }],
+  ["fee larger than any Paystack fee", { amount: 600000, fees: 100000 }],
+  ["fee details missing", { requested_amount: undefined, fees: undefined }],
+  ["non-integer requested amount", { requested_amount: "500000" }],
+  ["failed status", { status: "failed" }],
+])("Pro with %s never activates in callback or webhook", async (_label, overrides) => {
+  const data = withFee("pro", overrides);
+  axios.get.mockResolvedValue({ data: { status: true, data } });
+  expect((await request(server).post("/api/auth/upgrade/verify").send({ tier: "pro", reference: "synthetic-reference" })).status).toBe(400);
+  await webhook(data);
+  expect(user.tier).toBe("plus"); expect(user.save).not.toHaveBeenCalled();
+});

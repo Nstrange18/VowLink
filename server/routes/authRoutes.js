@@ -9,8 +9,11 @@ const { protect } = require("../middleware/auth");
 const { sendTransactionalEmail, isEmailConfigured } = require("../services/transactionalEmail");
 const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
 const axios = require("axios");
+const { splitCharge } = require("../utils/paystackAmount");
 const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier } = require("../utils/planPricing");
 const cloudinary = require("cloudinary").v2;
+const mongoose = require("mongoose");
+const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
 const {
   applyWhatsAppSendPackPurchase,
   getWhatsAppSendPack,
@@ -147,7 +150,7 @@ const normalizeGalleryLimit = (tier) => {
 };
 
 // ── Token helpers ─────────────────────────────────────────────────────────────
-const userPayload = (user) => ({
+const userPayload = (user) => user.accountMode === "events" ? require("../utils/accountSession").identityClaims(user) : ({
   id: user._id,
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
@@ -210,7 +213,7 @@ const generateRefreshToken = (userId) =>
     expiresIn: "30d",
   });
 
-const userPublic = (user) => ({
+const userPublic = (user) => user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : ({
   id: user._id,
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
@@ -330,7 +333,9 @@ router.post("/signup", signupLimiter, async (req, res) => {
         .json({ message: "An account with this email already exists." });
 
     const hashed = await bcrypt.hash(password, 12);
-    const user = await User.create({
+    // Compatibility wedding signup remains unchanged until the Phase 2 identity-only flow.
+    const { provisionWeddingAccount } = require("../services/eventWorkspaces");
+    const user = await provisionWeddingAccount({
       partner1Name,
       partner2Name,
       couplePhone: normalizeProfilePhone(couplePhone),
@@ -357,7 +362,10 @@ router.post("/signup", signupLimiter, async (req, res) => {
       user: userPublic(user),
     });
   } catch (error) {
-    res.status(500).json({ message: "Signup failed", error: error.message });
+    if (error.code === 11000 && error.keyPattern?.email) {
+      return res.status(400).json({ message: "An account with this email already exists." });
+    }
+    res.status(500).json({ message: "Signup failed", error: "Unable to create account. Please try again." });
   }
 });
 
@@ -418,7 +426,7 @@ router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password -checkInPinHash -resetPasswordToken -resetPasswordExpires");
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.status(200).json(user);
+    res.status(200).json(user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : user);
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch profile", error: error.message });
   }
@@ -772,8 +780,9 @@ router.put("/me", protect, async (req, res) => {
 
 // ── POST /api/auth/upgrade — mock tier upgrade ─────────────────────────────────
 router.post("/upgrade", protect, async (req, res) => {
-  if (process.env.NODE_ENV === "production") {
-    return res.status(403).json({ message: "Bypass upgrades are disabled in production." });
+  // Free plan changes are a local-development shortcut only; see utils/runtimeSafety.js.
+  if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+    return res.status(403).json({ message: "Bypass upgrades are disabled in this environment." });
   }
   try {
     const { tier } = req.body;
@@ -1022,8 +1031,8 @@ router.post("/upgrade/verify", protect, async (req, res) => {
 
     // Dev bypass for local testing
     if (reference && reference.startsWith("MOCK-")) {
-      if (process.env.NODE_ENV === "production") {
-        return res.status(403).json({ message: "Test payments are disabled in production." });
+      if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+        return res.status(403).json({ message: "Test payments are disabled in this environment." });
       }
       const user = await User.findById(req.user.id);
       if (!user) return res.status(404).json({ message: "User not found." });
@@ -1112,12 +1121,14 @@ router.post("/registry/verify", async (req, res) => {
     ) {
       return res.status(400).json({ message: "Payment details do not match this gift." });
     }
-    const paystackAmount = paystackData.amount; // in kobo
+    // The gift is the price portion only; a Paystack-reported customer-paid fee is not credited.
+    const charge = splitCharge(paystackData);
+    const paystackAmount = charge.status === "invalid" ? -1 : charge.baseKobo; // in kobo
     const paystackCurrency = paystackData.currency;
 
     // verify that amount matches paystackAmount (with some tolerance)
     const expectedKobo = Number(amount) * 100;
-    if (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100) {
+    if (paystackAmount <= 0 || (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100)) {
       return res.status(400).json({ message: "Payment amount mismatch." });
     }
 
@@ -1197,6 +1208,12 @@ router.post("/paystack/webhook", async (req, res) => {
         return res.status(400).json({ message: "Payment mode mismatch." });
       }
       
+      // Event-specific activations (Phase 4C) have their own idempotent handler and
+      // never touch account tiers, credits or gifts.
+      if (metadata?.paymentType === "event_activation") {
+        await require("../services/eventPayments").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       const paymentType = metadata?.paymentType || "couple_upgrade";
       const targetTier = metadata?.tier;
       
@@ -1219,7 +1236,10 @@ router.post("/paystack/webhook", async (req, res) => {
 
         if (pack && user && (user.tier || "unpaid") === "pro") {
           const expectedAmount = pack.priceInNgn * 100;
-          if (event.data.currency === "NGN" && event.data.amount >= expectedAmount * 0.95 && event.data.amount <= expectedAmount * 1.05) {
+          // Tolerance applies to the price portion; a Paystack-reported customer-paid fee is excluded.
+          const charge = splitCharge(event.data);
+          const paidBase = charge.status === "invalid" ? -1 : charge.baseKobo;
+          if (event.data.currency === "NGN" && paidBase >= expectedAmount * 0.95 && paidBase <= expectedAmount * 1.05) {
             const { alreadyApplied } = await applyWhatsAppSendPackPurchase({
               userId: user._id,
               reference,
@@ -1235,10 +1255,12 @@ router.post("/paystack/webhook", async (req, res) => {
       } else if (paymentType === "registry_gift") {
         const Gift = require("../models/Gift");
         const existing = await Gift.findOne({ paymentReference: reference });
-        if (!existing) {
+        const charge = splitCharge(event.data);
+        if (!existing && charge.status !== "invalid") {
           const coupleId = metadata?.coupleId;
           const guestName = metadata?.guestName || "Anonymous Guest";
-          const amount = event.data.amount / 100; // kobo to NGN
+          // Credit the gift itself, not a Paystack fee the guest paid on top.
+          const amount = charge.baseKobo / 100; // kobo to NGN
           const message = metadata?.message || "";
           
           if (coupleId) {
