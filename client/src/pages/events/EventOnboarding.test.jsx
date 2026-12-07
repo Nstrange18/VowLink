@@ -94,7 +94,11 @@ test('birthday draft resumes persisted honoree, saves incomplete setup, and comp
   await screen.findByText('Draft saved. You can return to it later.')
   expect(api.put.mock.calls[0][1]).toMatchObject({ revision: 0, complete: false, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } })
   await user.type(screen.getByLabelText('Date'), '2030-05-01')
-  await user.type(screen.getByLabelText('Timezone'), 'Africa/Lagos')
+  // The timezone is a genuine choice: empty until picked, with a visible requirement.
+  expect(screen.getByLabelText('Timezone').value).toBe('')
+  expect(screen.getByRole('option', { name: 'Choose a timezone' }).selected).toBe(true)
+  expect(document.getElementById(screen.getByLabelText('Timezone').getAttribute('aria-describedby')).textContent).toBe('Required to complete setup. Event times are shown in this timezone.')
+  await user.selectOptions(screen.getByLabelText('Timezone'), 'Africa/Lagos')
   await user.selectOptions(screen.getByLabelText('Location status'), 'to_be_announced')
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
   await screen.findByRole('heading', { name: 'Setup complete' })

@@ -189,6 +189,65 @@ test("failed, wrong-amount, wrong-currency, tampered and unsigned payments never
   assert.equal((await verify(token, event, forged)).body.plan.tier, "pro");
 });
 
+test("customer-paid Paystack fees activate exactly once; underpaid, unexplained or manipulated amounts never do", async () => {
+  const { user, token } = await owner("fees@example.test");
+  // Business pays the fee: Paystack reports requested_amount equal to amount.
+  const merchant = await readyEvent(user, "wedding");
+  const merchantRef = (await checkout(token, merchant, "free")).body.reference;
+  outcomes.set(merchantRef, { requested_amount: 150000, fees: 2250 });
+  assert.equal((await verify(token, merchant, merchantRef)).body.purchase.status, "success");
+  assert.equal((await Purchase.findOne({ reference: merchantRef })).customerFeeKobo, 0);
+
+  // Customer pays the fee: the real Paystack test-mode numbers for Classic.
+  const event = await readyEvent(user, "wedding");
+  const reference = (await checkout(token, event, "free")).body.reference;
+  assert.equal(checkouts.get(reference).amount, 150000, "checkout is created at the server price");
+  const paid = transactionFor(reference, { amount: 152285, requested_amount: 150000, fees: 2285 });
+  outcomes.set(reference, paid);
+  const deliveries = await Promise.all([webhook(paid), webhook(paid), verify(token, event, reference), verify(token, event, reference)]);
+  assert.ok(deliveries.every((response) => response.status === 200), JSON.stringify(deliveries.map((r) => r.body)));
+  assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 1);
+  const purchase = await Purchase.findOne({ reference });
+  assert.equal(purchase.status, "success"); assert.equal(purchase.amountKobo, 150000);
+  assert.equal(purchase.paidAmountKobo, 152285); assert.equal(purchase.customerFeeKobo, 2285);
+  assert.equal((await webhook(paid)).status, 200); assert.equal((await verify(token, event, reference)).body.plan.tier, "free");
+  assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 1, "retries never add a second entitlement");
+
+  // A webhook that omits fee details is confirmed through Paystack's verify API first.
+  const late = await readyEvent(user, "birthday");
+  const lateRef = (await checkout(token, late, "plus")).body.reference;
+  outcomes.set(lateRef, { amount: 203045, requested_amount: 200000, fees: 3045 });
+  assert.equal((await webhook(transactionFor(lateRef, { amount: 203045 }))).status, 200);
+  assert.equal((await Purchase.findOne({ reference: lateRef })).status, "success");
+  assert.equal(await Entitlement.countDocuments({ workspaceId: late._id }), 1);
+
+  const bad = await readyEvent(user, "birthday");
+  const cases = [
+    { amount: 149000, requested_amount: 150000, fees: 0 },        // underpaid
+    { amount: 148000, requested_amount: 148000, fees: 2200 },     // underpaid, business-paid fee
+    { amount: 152285, requested_amount: 149000, fees: 3285 },     // manipulated requested amount
+    { amount: 160000, requested_amount: 150000, fees: 2285 },     // excess not explained by the fee
+    { amount: 200000, requested_amount: 150000, fees: 50000 },    // "fee" larger than any Paystack fee
+    { amount: 152285, requested_amount: "150000", fees: 2285 },   // malformed
+    { amount: 152285, requested_amount: 150000 },                 // fee missing
+    { amount: 152285 },                                           // fee details missing on verify
+    { amount: 152285, requested_amount: 150000, fees: 2285, currency: "USD" },
+    { amount: 152285, requested_amount: 150000, fees: 2285, status: "failed" },
+  ];
+  for (const override of cases) {
+    const ref = (await checkout(token, bad, "free")).body.reference;
+    outcomes.set(ref, override);
+    const status = (await verify(token, bad, ref)).body.purchase.status;
+    assert.ok(["rejected", "failed"].includes(status), `${JSON.stringify(override)} -> ${status}`);
+  }
+  // A webhook without fee details, where verify also lacks them, is rejected.
+  const bare = (await checkout(token, bad, "free")).body.reference;
+  outcomes.set(bare, { amount: 152285 });
+  assert.equal((await webhook(transactionFor(bare, { amount: 152285 }))).status, 200);
+  assert.equal((await Purchase.findOne({ reference: bare })).status, "rejected");
+  assert.equal(await Entitlement.countDocuments({ workspaceId: bad._id }), 0);
+});
+
 test("payments cannot be moved between events or accounts, and a second paid checkout is held for review", async () => {
   const a = await owner("cross-a@example.test"), b = await owner("cross-b@example.test");
   const eventA = await readyEvent(a.user, "wedding"), eventA2 = await readyEvent(a.user, "birthday"), eventB = await readyEvent(b.user, "wedding");

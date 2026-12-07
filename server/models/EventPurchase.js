@@ -18,6 +18,9 @@ const schema = new mongoose.Schema({
   providerStatus: { type: String, default: "" },
   providerTransactionId: { type: String },
   paidAt: { type: Date },
+  // What the customer actually paid. Above amountKobo only by a Paystack-reported, customer-paid fee.
+  paidAmountKobo: { type: Number },
+  customerFeeKobo: { type: Number },
   activatedVia: { type: String, enum: ["verify", "webhook"] },
   failureReason: { type: String, default: "" },
   lastCheckedAt: { type: Date },

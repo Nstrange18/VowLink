@@ -9,6 +9,7 @@ const { EVENT_PLAN_TIERS, planFor, catalog, PLAN_PRICES_NGN, PRICING_VERSION } =
 const { entitlementOf } = require("../utils/workspaceFeatures");
 const { invitationsEnabled } = require("../utils/eventInvitationContracts");
 const { paystack } = require("./paystackClient");
+const { matchPrice, splitCharge } = require("../utils/paystackAmount");
 
 // Event-specific activation: one verified Paystack payment activates one event.
 // Activation happens only after server-side verification of reference, amount,
@@ -84,7 +85,12 @@ function assess(purchase, transaction, secret, expectedMode) {
   if (status === "failed") return { outcome: "failed", reason: transaction.gateway_response || "The payment was not completed." };
   if (status === "reversed") return { outcome: "rejected", reason: "The payment was reversed." };
   if (status !== "success") return { outcome: PENDING.has(status) || !status ? "pending" : "rejected", reason: status ? `Provider status: ${status}.` : "" };
-  if (transaction.currency !== "NGN" || transaction.amount !== purchase.amountKobo) return { outcome: "rejected", reason: "Amount or currency mismatch." };
+  if (transaction.currency !== "NGN") return { outcome: "rejected", reason: "Amount or currency mismatch." };
+  // The price must equal the server-set amount. A customer-paid Paystack fee on top is
+  // accepted only when Paystack itself reports it (requested_amount + fees = amount).
+  const price = matchPrice(transaction, purchase.amountKobo);
+  if (price === "incomplete") return { outcome: "incomplete", reason: "Fee details missing from the provider event." };
+  if (price !== "match") return { outcome: "rejected", reason: "Amount or currency mismatch." };
   if (String(transaction.customer?.email || "").toLowerCase() !== purchase.email) return { outcome: "rejected", reason: "Customer mismatch." };
   return { outcome: "success" };
 }
@@ -92,7 +98,13 @@ function assess(purchase, transaction, secret, expectedMode) {
 async function settle(purchase, transaction, via) {
   if (purchase.status !== "initialized") return purchase;
   const client = paystack();
-  const verdict = assess(purchase, transaction, client.secret(), client.mode());
+  let verdict = assess(purchase, transaction, client.secret(), client.mode());
+  // A webhook without fee details is confirmed against Paystack's verify API before deciding.
+  if (verdict.outcome === "incomplete" && via === "webhook") {
+    transaction = await client.verify(purchase.reference);
+    verdict = assess(purchase, transaction, client.secret(), client.mode());
+  }
+  if (verdict.outcome === "incomplete") verdict = { outcome: "rejected", reason: "Amount or currency mismatch." };
   const now = new Date();
   if (verdict.outcome === "pending") {
     return (await EventPurchase.findOneAndUpdate({ _id: purchase._id, status: "initialized" },
@@ -116,6 +128,9 @@ async function settle(purchase, transaction, via) {
     current.providerStatus = "success";
     current.providerTransactionId = transaction.id ? String(transaction.id) : undefined;
     current.activatedVia = via;
+    const charge = splitCharge(transaction);
+    current.paidAmountKobo = transaction.amount;
+    current.customerFeeKobo = charge.status === "ok" ? charge.feeKobo : 0;
     current.lastCheckedAt = now;
     if (!workspace || !owner || existing) {
       // Paid, but this event is already active (or gone). Never move it to

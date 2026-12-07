@@ -1,4 +1,5 @@
 const express = require("express");
+const { splitCharge } = require("../utils/paystackAmount");
 const axios = require("axios");
 const crypto = require("crypto");
 const { getSendDiagnostics } = require("../utils/whatsappSendDiagnostics");
@@ -291,7 +292,10 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     const expectedAmount = pack.priceInNgn * 100;
     const minAllowed = expectedAmount * 0.95;
     const maxAllowed = expectedAmount * 1.05;
-    if (paystackData.amount < minAllowed || paystackData.amount > maxAllowed) {
+    // Tolerance applies to the price portion; a Paystack-reported customer-paid fee is excluded.
+    const charge = splitCharge(paystackData);
+    const paidBase = charge.status === "invalid" ? -1 : charge.baseKobo;
+    if (paidBase < minAllowed || paidBase > maxAllowed) {
       return res.status(400).json({ message: "Payment amount mismatch for this WhatsApp send pack." });
     }
 

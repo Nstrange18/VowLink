@@ -105,6 +105,8 @@ html.vowlink-light .event-form input, html.vowlink-light .event-form select { co
 .event-type-copy strong { font-size:20px; font-weight:500; color:var(--event-text); }
 .event-type-copy > span { color:var(--event-muted); font-size:13px; font-weight:400; }
 .event-actions, .event-field-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.event-field-stack { display:grid; gap:6px; min-width:0; }
+.event-field-hint { margin:0; font-size:13px; }
 .event-actions { padding-top:24px; border-top:1px solid var(--event-border); }
 .event-notice, .event-error { padding:18px 22px; border:1px solid var(--event-border); border-radius:10px; margin:20px 0; background:var(--event-panel); font-size:14px; }
 .event-error { border-color:var(--event-danger); color:var(--event-danger); overflow-wrap:anywhere; }

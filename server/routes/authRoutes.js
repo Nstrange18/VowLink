@@ -9,6 +9,7 @@ const { protect } = require("../middleware/auth");
 const { sendTransactionalEmail, isEmailConfigured } = require("../services/transactionalEmail");
 const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
 const axios = require("axios");
+const { splitCharge } = require("../utils/paystackAmount");
 const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier } = require("../utils/planPricing");
 const cloudinary = require("cloudinary").v2;
 const mongoose = require("mongoose");
@@ -1120,12 +1121,14 @@ router.post("/registry/verify", async (req, res) => {
     ) {
       return res.status(400).json({ message: "Payment details do not match this gift." });
     }
-    const paystackAmount = paystackData.amount; // in kobo
+    // The gift is the price portion only; a Paystack-reported customer-paid fee is not credited.
+    const charge = splitCharge(paystackData);
+    const paystackAmount = charge.status === "invalid" ? -1 : charge.baseKobo; // in kobo
     const paystackCurrency = paystackData.currency;
 
     // verify that amount matches paystackAmount (with some tolerance)
     const expectedKobo = Number(amount) * 100;
-    if (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100) {
+    if (paystackAmount <= 0 || (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100)) {
       return res.status(400).json({ message: "Payment amount mismatch." });
     }
 
@@ -1233,7 +1236,10 @@ router.post("/paystack/webhook", async (req, res) => {
 
         if (pack && user && (user.tier || "unpaid") === "pro") {
           const expectedAmount = pack.priceInNgn * 100;
-          if (event.data.currency === "NGN" && event.data.amount >= expectedAmount * 0.95 && event.data.amount <= expectedAmount * 1.05) {
+          // Tolerance applies to the price portion; a Paystack-reported customer-paid fee is excluded.
+          const charge = splitCharge(event.data);
+          const paidBase = charge.status === "invalid" ? -1 : charge.baseKobo;
+          if (event.data.currency === "NGN" && paidBase >= expectedAmount * 0.95 && paidBase <= expectedAmount * 1.05) {
             const { alreadyApplied } = await applyWhatsAppSendPackPurchase({
               userId: user._id,
               reference,
@@ -1249,10 +1255,12 @@ router.post("/paystack/webhook", async (req, res) => {
       } else if (paymentType === "registry_gift") {
         const Gift = require("../models/Gift");
         const existing = await Gift.findOne({ paymentReference: reference });
-        if (!existing) {
+        const charge = splitCharge(event.data);
+        if (!existing && charge.status !== "invalid") {
           const coupleId = metadata?.coupleId;
           const guestName = metadata?.guestName || "Anonymous Guest";
-          const amount = event.data.amount / 100; // kobo to NGN
+          // Credit the gift itself, not a Paystack fee the guest paid on top.
+          const amount = charge.baseKobo / 100; // kobo to NGN
           const message = metadata?.message || "";
           
           if (coupleId) {

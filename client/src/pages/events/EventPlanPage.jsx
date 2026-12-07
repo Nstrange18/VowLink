@@ -34,6 +34,9 @@ export default function EventPlanPage({ id, dashboard, onActivated }) {
   const reference = params.get('reference') || params.get('trxref')
   const [overview, setOverview] = useState(null)
   const [error, setError] = useState('')
+  const errorRef = useRef(null)
+  // Checkout is started from lower on the page; bring any error into view so it is not missed.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) }, [error])
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState('')
   const [publishState, setPublishState] = useState('')
@@ -83,7 +86,7 @@ export default function EventPlanPage({ id, dashboard, onActivated }) {
   const recommended = plans.find(item => item.guests >= usage.guests)?.tier
   const outcome = result && RESULT_COPY[result.status]
   return <div className="event-plan">
-    {error && <p role="alert" className="event-error">{error}</p>}
+    {error && <p ref={errorRef} role="alert" className="event-error">{error}</p>}
     {busy === 'verify' && <p role="status" className="event-notice event-plan-verifying"><Icon icon="lucide:loader-circle" aria-hidden="true" />Confirming your payment with Paystack…</p>}
     {outcome && busy !== 'verify' && <section className={`event-panel event-plan-result is-${result.status}`} aria-live="polite">
       <span className="event-icon" aria-hidden="true"><Icon icon={outcome[0]} /></span>

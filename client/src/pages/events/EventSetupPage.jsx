@@ -7,6 +7,7 @@ import { EventNavGroups } from './EventNavigation'
 import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
+import EventTimezoneSelect from './EventTimezoneSelect'
 
 export default function EventSetupPage() {
   const { id } = useParams()
@@ -125,7 +126,7 @@ function WorkspaceSetup({ id }) {
       <section className="event-form-section"><div className="event-section-label"><span>01</span><div><h3>The occasion</h3><p>A name, a date, and a timezone.</p></div></div><div className="event-section-fields">
       <label>Event title<input name="title" defaultValue={event.shared.title} required maxLength={200} aria-invalid={invalid('title')} /></label>
       <div className="event-field-grid"><label>Date<input name="eventDate" type="date" defaultValue={event.shared.eventDate || ''} aria-invalid={invalid('eventDate')} /></label>
-        <label>Timezone<input name="timezone" defaultValue={event.shared.timezone || ''} placeholder="Africa/Lagos" list="event-timezones" aria-invalid={invalid('timezone')} /><datalist id="event-timezones"><option value="Africa/Lagos" /><option value="Europe/London" /><option value="America/New_York" /><option value="UTC" /></datalist></label></div>
+        <EventTimezoneSelect defaultValue={event.shared.timezone || ''} invalid={invalid('timezone')} /></div>
       </div></section>
       <section className="event-form-section"><div className="event-section-label"><span>02</span><div><h3>{event.type === 'wedding' ? 'The two of you' : 'The people'}</h3><p>{event.type === 'wedding' ? 'Who are we celebrating?' : 'Yourself, or someone you love.'}</p></div></div><div className="event-section-fields">
       {event.type === 'wedding' ? <div className="event-field-grid"><label>Partner 1 name<input name="partner1Name" maxLength={160} defaultValue={event.wedding?.partner1Name || ''} aria-invalid={invalid('partner1Name')} /></label><label>Partner 2 name<input name="partner2Name" maxLength={160} defaultValue={event.wedding?.partner2Name || ''} aria-invalid={invalid('partner2Name')} /></label></div> : <><label>Who is the birthday for?<input name="honoreeName" maxLength={160} defaultValue={event.birthday?.honoreeName || ''} aria-invalid={invalid('honoreeName')} /></label><label>Organizer name<input name="organizerName" maxLength={160} defaultValue={event.birthday?.organizerName || ''} aria-invalid={invalid('organizerName')} /></label><p className="event-muted">You can organize a birthday for yourself or someone else. No birth date or age is needed.</p></>}

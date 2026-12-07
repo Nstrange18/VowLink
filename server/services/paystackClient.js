@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 // HMAC-SHA512 webhook signature as the existing legacy checkout in
 // routes/authRoutes.js. Tests and the synthetic QA harness replace the
 // adapter so no request ever leaves the machine.
-const fail = (status, message) => Object.assign(new Error(message), { status });
+const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 function secretKey() {
   const key = process.env.PAYSTACK_SECRET_KEY?.trim();
   if (!key || !/^sk_(test|live)_/.test(key)) throw fail(503, "Payments are temporarily unavailable. Nothing has been charged.");
@@ -18,9 +18,19 @@ const realAdapter = {
   secret: secretKey,
   async initialize({ email, amount, reference, metadata, callbackUrl }) {
     const key = secretKey();
-    const response = await axios.post("https://api.paystack.co/transaction/initialize",
-      { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl },
-      { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    let response;
+    try {
+      response = await axios.post("https://api.paystack.co/transaction/initialize",
+        { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl },
+        { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    } catch (error) {
+      // Paystack refuses some addresses (for example reserved domains such as .test).
+      const message = String(error.response?.data?.message || "");
+      if (error.response?.status === 400 && /email/i.test(message)) {
+        throw fail(400, "Paystack could not accept the email address on your account. Update it in your account settings to a regular email address, then try again. Nothing has been charged.", "CHECKOUT_EMAIL_INVALID");
+      }
+      throw fail(502, "Could not start checkout. Nothing has been charged. Please retry.");
+    }
     const data = response.data?.data;
     if (response.data?.status !== true || data?.reference !== reference || !data.access_code ||
         !/^https:\/\/checkout\.paystack\.com\/[a-zA-Z0-9_-]+$/.test(data.authorization_url || "")) {
@@ -30,8 +40,13 @@ const realAdapter = {
   },
   async verify(reference) {
     const key = secretKey();
-    const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-      { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    let response;
+    try {
+      response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+        { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    } catch {
+      throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
+    }
     if (response.data?.status !== true || !response.data.data) throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
     return response.data.data;
   },
