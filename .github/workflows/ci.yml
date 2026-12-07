@@ -36,6 +36,53 @@ jobs:
       - name: Run backend tests
         run: npm test -- --testTimeout=15000
 
+  integration:
+    name: Integration (local MongoDB replica set)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    # Synthetic data only: each suite starts a throwaway mongod on 127.0.0.1,
+    # clears its environment, fakes Paystack and fails on any external call.
+    # No secrets are available to this job.
+    env:
+      MONGODB_VERSION: "8.0.16"
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Cache MongoDB server binary
+        id: mongo-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/mongodb
+          key: mongodb-${{ env.MONGODB_VERSION }}-ubuntu2404
+      - name: Download MongoDB server (checksum verified)
+        if: steps.mongo-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          name="mongodb-linux-x86_64-ubuntu2404-${MONGODB_VERSION}"
+          curl -fsSLO "https://fastdl.mongodb.org/linux/${name}.tgz"
+          curl -fsSLO "https://fastdl.mongodb.org/linux/${name}.tgz.sha256"
+          sha256sum -c "${name}.tgz.sha256"
+          mkdir -p ~/mongodb && tar -xzf "${name}.tgz" --strip-components=1 -C ~/mongodb
+      - run: echo "$HOME/mongodb/bin" >> "$GITHUB_PATH"
+      - run: mongod --version
+      - run: npm ci
+      - name: Run integration suites one at a time
+        run: |
+          for suite in integration/*.test.cjs; do
+            echo "::group::$suite"
+            node --test "$suite"
+            echo "::endgroup::"
+          done
+
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest

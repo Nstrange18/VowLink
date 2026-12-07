@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const mongoose = require("mongoose");
 const { PLAN_PRICES_NGN, LEGACY_PLAN_PRICES_NGN, PRICING_VERSION } = require("../utils/planPricing");
 const { splitCharge } = require("../utils/paystackAmount");
-const { isLocalMongoUri } = require("../utils/runtimeSafety");
+const { assertReadOnlyUser, readOnly, CONNECT_OPTIONS } = require("./lib/readOnlyDb.cjs");
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const key = String(process.env.PAYSTACK_SECRET_KEY || "").trim();
@@ -42,28 +42,6 @@ async function paystackPage(page) {
   }
 }
 
-// Refuse to audit a remote database with a user that can write. Locally (no auth) it is allowed.
-async function assertReadOnlyUser(db) {
-  if (isLocalMongoUri(process.env.MONGO_URI)) return;
-  const status = await db.admin().command({ connectionStatus: 1, showPrivileges: true });
-  const users = status.authInfo?.authenticatedUsers || [];
-  const writes = new Set(["insert", "update", "remove", "dropCollection", "createIndex", "dropDatabase", "createCollection"]);
-  const canWrite = (status.authInfo?.authenticatedUserPrivileges || []).some((privilege) => (privilege.actions || []).some((action) => writes.has(action)));
-  if (!users.length || canWrite) {
-    throw new Error("Use a dedicated read-only database user (role: read on the VowLink database). This user can write, or is not authenticated.");
-  }
-}
-// Only read operations are reachable from the audit code.
-const READS = new Set(["find", "findOne", "countDocuments", "estimatedDocumentCount", "aggregate", "distinct"]);
-const readOnly = (db) => ({ collection: (name) => new Proxy(db.collection(name), {
-  get(target, prop) {
-    if (typeof target[prop] === "function" && !READS.has(prop)) throw new Error(`Write-capable operation ${String(prop)} is not allowed in the audit.`);
-    if (prop === "aggregate") return (pipeline, options) => {
-      if (pipeline.some((stage) => "$out" in stage || "$merge" in stage)) throw new Error("Aggregation output stages are not allowed in the audit.");
-      return target.aggregate(pipeline, options);
-    };
-    return typeof target[prop] === "function" ? target[prop].bind(target) : target[prop];
-  } }) });
 // Paystack's list endpoint can return metadata as a JSON string.
 const normalize = (tx) => {
   if (typeof tx.metadata === "string") { try { tx.metadata = JSON.parse(tx.metadata); } catch { tx.metadata = {}; } }
@@ -72,8 +50,8 @@ const normalize = (tx) => {
 };
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI, { readPreference: "secondaryPreferred", serverSelectionTimeoutMS: 15000, autoIndex: false, autoCreate: false });
-  await assertReadOnlyUser(mongoose.connection.db);
+  await mongoose.connect(process.env.MONGO_URI, CONNECT_OPTIONS);
+  await assertReadOnlyUser(mongoose.connection.db, process.env.MONGO_URI);
   const db = readOnly(mongoose.connection.db);
   const users = db.collection("users"), eventPurchases = db.collection("eventpurchases"), entitlements = db.collection("evententitlements");
   const gifts = db.collection("gifts"), packs = db.collection("whatsappsendpackpurchases");
