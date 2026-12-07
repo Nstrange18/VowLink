@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import api from '../../utils/api'
 import IdentitySignupPage from './IdentitySignupPage'
 import EventsPage from './EventsPage'
@@ -19,7 +19,10 @@ beforeEach(() => {
 })
 const signup = () => render(<MemoryRouter initialEntries={['/signup']}><Routes><Route path="/signup" element={<IdentitySignupPage />} /><Route path="/events" element={<p>Event selection destination</p>} /></Routes></MemoryRouter>)
 const list = () => render(<MemoryRouter initialEntries={['/events']}><Routes><Route path="/events" element={<EventsPage />} /><Route path="/events/:id/setup" element={<p>Setup destination</p>} /><Route path="/admin/login" element={<p>Sign in destination</p>} /></Routes></MemoryRouter>)
-const setup = () => render(<MemoryRouter initialEntries={['/events/birthday-id/setup']}><Routes><Route path="/events/:id/setup" element={<EventSetupPage />} /><Route path="/events/:id" element={<EventSetupPage />} /></Routes></MemoryRouter>)
+const setup = () => render(<RouterProvider router={createMemoryRouter([
+  { path: '/events/:id/setup', element: <EventSetupPage /> },
+  { path: '/events/:id', element: <EventSetupPage /> },
+], { initialEntries: ['/events/birthday-id/setup'] })} />)
 async function fillSignup(user) {
   await user.type(screen.getByLabelText('Display name'), 'Pat Organizer')
   await user.type(screen.getByLabelText('Email'), 'pat@example.test')
@@ -57,15 +60,32 @@ test('creation retries reuse the persisted key and payload after interruption an
 })
 test('draft cap disables creation while preserving resume links and honest status', async () => {
   api.get.mockResolvedValue({ data: { ...eventList, events: Array.from({ length: 5 }, (_, i) => ({ ...birthday, id: String(i), shared: { title: `Draft ${i}` } })) } })
-  list(); await screen.findByText('5 of 5 unfinished drafts. New events do not include paid invitation or planning tools.')
+  list(); await screen.findByText('5 of 5 unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.')
   await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
   expect(screen.getByRole('button', { name: 'Create draft' }).disabled).toBe(true)
   expect(screen.getAllByRole('link', { name: 'Resume setup' })).toHaveLength(5)
   expect(screen.queryByRole('link', { name: /dashboard/i })).toBeNull()
 })
+
+test('unmapped legacy owner returns to an existing wedding card rather than first-event onboarding', async () => {
+  localStorage.setItem('user', JSON.stringify({ id: 'legacy-owner' }))
+  api.get.mockResolvedValue({ data: { ...eventList, events: [], legacyWedding: true } })
+  list()
+  await screen.findByRole('heading', { name: 'Your events', exact: true })
+  expect(screen.getByRole('link', { name: 'Open wedding dashboard' }).getAttribute('href')).toBe('/admin/dashboard')
+  expect(screen.queryByRole('heading', { name: 'Your first event' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Create draft' })).toBeNull()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
+  expect(screen.getByRole('heading', { name: 'Start another occasion' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Create draft' })).toBeTruthy()
+})
 test('birthday draft resumes persisted honoree, saves incomplete setup, and completes to an unpublished summary', async () => {
-  api.get.mockResolvedValue({ data: { event: birthday } })
-  api.put.mockImplementation(async (_path, payload) => ({ data: { event: { ...birthday, ...payload, setupState: payload.complete ? 'ready' : 'draft', revision: payload.revision + 1 } } }))
+  let stored = birthday
+  api.get.mockImplementation(async () => ({ data: { event: stored } }))
+  api.put.mockImplementation(async (_path, payload) => {
+    stored = { ...stored, ...payload, setupState: payload.complete ? 'ready' : 'draft', revision: payload.revision + 1 }
+    return { data: { event: stored } }
+  })
   setup(); const user = userEvent.setup()
   expect((await screen.findByLabelText('Who is the birthday for?')).value).toBe('Robin')
   expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
@@ -78,7 +98,7 @@ test('birthday draft resumes persisted honoree, saves incomplete setup, and comp
   await user.selectOptions(screen.getByLabelText('Location status'), 'to_be_announced')
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
   await screen.findByRole('heading', { name: 'Setup complete' })
-  expect(screen.getByText(/This event is not published/)).not.toBeNull()
+  expect(screen.getByText(/No paid plan has been applied/)).not.toBeNull()
   expect(screen.queryByRole('link', { name: /dashboard|invitations/i })).toBeNull()
 })
 test('server validation opens errors and focuses the invalid input without losing entered names', async () => {
@@ -90,12 +110,12 @@ test('server validation opens errors and focuses the invalid input without losin
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date')))
   expect(screen.getByLabelText('Who is the birthday for?').value).toBe('Robin')
 })
-test('wedding setup uses partner fields independently and completed events reload as summaries', async () => {
+test('wedding setup uses partner fields independently and completed setup URLs remain editable', async () => {
   api.get.mockResolvedValue({ data: { event: { ...birthday, type: 'wedding', birthday: undefined, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } } } })
   const view = setup(); expect((await screen.findByLabelText('Partner 1 name')).value).toBe('Alex')
   expect(screen.queryByLabelText('Who is the birthday for?')).toBeNull(); view.unmount()
   api.get.mockResolvedValue({ data: { event: { ...birthday, setupState: 'ready', shared: { ...birthday.shared, eventDate: '2030-05-01', timezone: 'Africa/Lagos', locationState: 'to_be_announced' }, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } } } })
-  setup(); await screen.findByRole('heading', { name: 'Setup complete' }); expect(screen.queryByRole('button', { name: 'Complete setup' })).toBeNull()
+  setup(); await screen.findByRole('button', { name: 'Save changes' }); expect(screen.queryByRole('button', { name: 'Complete setup' })).toBeNull()
 })
 test('new account cannot enter the legacy dashboard through its client guard', async () => {
   render(<MemoryRouter initialEntries={['/admin/dashboard']}><Routes><Route path="/admin/dashboard" element={<ProtectedRoute><p>Legacy tools</p></ProtectedRoute>} /><Route path="/events" element={<p>Event selection destination</p>} /></Routes></MemoryRouter>)

@@ -251,6 +251,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Set while one server is sending the wedding-day email, so a second server skips it.
+    weddingEmailClaimedAt: {
+      type: Date,
+      default: null,
+    },
     timeline: [
       {
         time: { type: String, required: true },

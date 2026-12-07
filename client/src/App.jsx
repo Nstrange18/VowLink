@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { ToastContainer } from 'react-toastify'
@@ -8,6 +8,7 @@ import 'react-toastify/dist/ReactToastify.css'
 import ScrollToTop from './components/ScrollToTop'
 import ProtectedRoute from './components/ProtectedRoute'
 import ThemeToggle from './components/ThemeToggle'
+import { ThemeControlContext } from './utils/themeControl'
 import SEO from './components/SEO'
 import VowLinkLoader from './components/VowLinkLoader'
 import NetworkStatusBanner from './components/NetworkStatusBanner'
@@ -32,6 +33,10 @@ const SignupPage = lazy(() => import('./pages/admin/SignupPage'))
 const IdentitySignupPage = lazy(() => import('./pages/events/IdentitySignupPage'))
 const EventsPage = lazy(() => import('./pages/events/EventsPage'))
 const EventSetupPage = lazy(() => import('./pages/events/EventSetupPage'))
+const EventManagementPage = lazy(() => import('./pages/events/EventManagementPage'))
+const PublicEventInvitationPage = lazy(() => import('./pages/events/PublicEventInvitationPage'))
+const EventCheckInScanPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInScanPage })))
+const EventCheckInStaffPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInStaffPage })))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const AdminTemplatesPage = lazy(() => import('./pages/admin/AdminTemplatesPage'))
 const AdminBillingPage = lazy(() => import('./pages/admin/AdminBillingPage'))
@@ -78,8 +83,8 @@ const isPrivateRoute = (pathname) => (
   pathname.startsWith('/signup') ||
   pathname.startsWith('/events') ||
   pathname.startsWith('/rsvp-response') ||
-  pathname.startsWith('/check-in/') ||
-  pathname.startsWith('/invite/')
+  pathname.startsWith('/check-in/') || pathname.startsWith('/event-check-in/') ||
+  pathname.startsWith('/invite/') || pathname.startsWith('/event-invite/')
 )
 
 const RouteMetadata = () => {
@@ -91,11 +96,11 @@ const RouteMetadata = () => {
   }
 
   if (isPrivateRoute(pathname)) {
-    const eventAccountRoute = pathname === '/signup' || pathname === '/admin/login' || pathname.startsWith('/events')
+    const eventAccountRoute = pathname === '/signup' || pathname === '/admin/login' || pathname.startsWith('/events') || pathname.startsWith('/event-invite/') || pathname.startsWith('/event-check-in/')
     return (
       <SEO
-        title={eventAccountRoute ? 'VowLink | Your events' : 'VowLink Private Wedding Portal'}
-        description={eventAccountRoute ? 'Your VowLink account and private event setup.' : 'Private VowLink wedding portal page for couples, guests, or administrators.'}
+        title={pathname.startsWith('/event-invite/') ? 'VowLink | You are invited' : eventAccountRoute ? 'VowLink | Your events' : 'VowLink Private Wedding Portal'}
+        description={pathname.startsWith('/event-invite/') ? 'Your personal event invitation and RSVP.' : eventAccountRoute ? 'Your VowLink account and private event setup.' : 'Private VowLink wedding portal page for couples, guests, or administrators.'}
         path={pathname}
         noindex
       />
@@ -113,7 +118,7 @@ const RouteMetadata = () => {
 }
 
 const getInviteThemeKey = (pathname) => {
-  const slug = pathname.match(/^\/invite\/([^/?#]+)/)?.[1]
+  const slug = pathname.match(/^\/(?:invite|event-invite)\/([^/?#]+)/)?.[1]
   return slug ? `${GUEST_THEME_PREFIX}${slug}` : null
 }
 
@@ -127,7 +132,7 @@ const RouteFallback = () => <VowLinkLoader />
 
 function AppContent() {
   const location = useLocation()
-  const isInviteRoute = location.pathname.startsWith('/invite/')
+  const isInviteRoute = location.pathname.startsWith('/invite/') || location.pathname.startsWith('/event-invite/')
   const activeThemeKey = isInviteRoute ? getInviteThemeKey(location.pathname) : APP_THEME_KEY
   const [theme, setTheme] = useState(() => readStoredTheme(APP_THEME_KEY) || 'dark')
 
@@ -188,12 +193,13 @@ function AppContent() {
           fontSize: '14px',
         }}
       />
-      <ThemeToggle theme={theme} onToggle={toggleTheme} />
+      {/* Event workspace pages place the theme switch in their own header. */}
+      {!location.pathname.startsWith('/events') && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />
-      <Analytics />
-      <SpeedInsights />
+      {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
       <RouteMetadata />
       <ScrollToTop />
+      <ThemeControlContext.Provider value={{ theme, toggleTheme }}>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* Default route */}
@@ -207,6 +213,9 @@ function AppContent() {
 
         {/* Guest routes */}
         <Route path="/invite/:slug" element={<InvitePage setThemePreference={setThemePreference} />} />
+        <Route path="/event-invite/:token" element={<PublicEventInvitationPage />} />
+        <Route path="/event-check-in/staff" element={<EventCheckInStaffPage />} />
+        <Route path="/event-check-in/:token" element={<EventCheckInScanPage />} />
         <Route path="/check-in/staff" element={<CheckInStaffPage />} />
         <Route path="/check-in/:token" element={<CheckInPage />} />
         <Route path="/rsvp-response" element={<RsvpResponsePage />} />
@@ -217,7 +226,10 @@ function AppContent() {
         <Route path="/signup/wedding" element={<SignupPage />} />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/events/:id/setup" element={<EventSetupPage />} />
-        <Route path="/events/:id" element={<EventSetupPage />} />
+        <Route path="/events/:id" element={<EventManagementPage />} />
+        <Route path="/events/:id/guests" element={<EventManagementPage view="guests" />} />
+        <Route path="/events/:id/invitation" element={<EventManagementPage view="invitation" />} />
+        {['plan', 'schedule', 'faq', 'gallery', 'wishes', 'seating', 'gifts', 'check-in'].map(view => <Route key={view} path={`/events/:id/${view}`} element={<EventManagementPage view={view} />} />)}
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />
         <Route path="/admin/reset-password/:token" element={<AdminResetPasswordPage />} />
 
@@ -258,16 +270,14 @@ function AppContent() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      </ThemeControlContext.Provider>
     </>
   )
 }
 
-function App() {
-  return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
-  )
-}
+// Data-router context supplies supported blockers for setup edits and browser Back.
+// The existing route tree and URLs remain inside AppContent.
+const router = createBrowserRouter([{ path: '*', element: <AppContent /> }])
+function App() { return <RouterProvider router={router} /> }
 
 export default App

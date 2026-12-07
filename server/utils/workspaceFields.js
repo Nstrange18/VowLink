@@ -18,7 +18,8 @@ const ACCOUNT_BILLING_FIELDS = Object.freeze([
   "tier", "honeymoonFundCurrent", "aiCreditsUsed", "aiImageCreditsUsed",
   "whatsappCloudIncludedSends", "whatsappCloudExtraSends", "whatsappCloudSendsUsed",
 ]);
-const ACCOUNT_INTERNAL_FIELDS = Object.freeze(["defaultWorkspaceId", "workspaceMigration", "eventWriteRevision"]);
+// weddingEmailClaimedAt is a send lock for the scheduler, not wedding content, so it is never copied into workspaces.
+const ACCOUNT_INTERNAL_FIELDS = Object.freeze(["defaultWorkspaceId", "workspaceMigration", "eventWriteRevision", "weddingEmailClaimedAt"]);
 function weddingContentFromAccount(account) {
   const source = typeof account.toObject === "function" ? account.toObject() : account;
   return Object.fromEntries(WEDDING_FIELDS.filter((key) => Object.hasOwn(source, key)).map((key) => [key, source[key]]));

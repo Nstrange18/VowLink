@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
+const { invitationSettingsSchema } = require("../utils/eventInvitationContracts");
 const User = require("./User");
 const { WEDDING_FIELDS } = require("../utils/workspaceFields");
+const { scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema } = require("../utils/eventContent");
 const { EVENT_TYPES, sharedEventSchema, weddingDetailsSchema, birthdayDetailsSchema, validateTypeDetails } = require("../utils/eventContracts");
 
 // Preserve existing validators/defaults without moving any User fields.
@@ -26,6 +28,19 @@ const schema = new mongoose.Schema({
   shared: { type: sharedEventSchema, default: undefined },
   wedding: { type: weddingDetailsSchema, default: undefined },
   birthday: { type: birthdayDetailsSchema, default: undefined },
+  invitationSettings: { type: invitationSettingsSchema, default: undefined },
+  // Phase 4B guest-facing content. Absent on legacy compatibility records.
+  schedule: { type: [scheduleItemSchema], default: undefined },
+  faq: { type: faqSchema, default: undefined },
+  wishes: { type: wishesSchema, default: undefined },
+  gallery: { type: gallerySchema, default: undefined },
+  gifts: { type: giftsSchema, default: undefined },
+  // Event-specific usher PIN. Never returned by default queries or public payloads.
+  checkInPinHash: { type: String, select: false },
+  checkInPinUpdatedAt: { type: Date },
+  responseRevision: { type: Number, default: 0, select: false },
+  // Serializes guest creation so concurrent requests cannot exceed plan limits.
+  guestWriteRevision: { type: Number, default: 0, select: false },
   schemaVersion: { type: Number, enum: [1], default: 1, required: true },
   // Internal snapshot for the compatibility signup ONLY. Never render from it.
   content: { type: contentSchema, default: undefined },
@@ -38,7 +53,8 @@ schema.pre("validate", function () {
     if (this.type !== "wedding" || !this.isDefault || !this.content || this.entitlementPolicy !== "legacy_account") {
       this.invalidate("dataSource", "Legacy compatibility requires a default wedding snapshot and legacy account policy.");
     }
-    if (this.shared !== undefined || this.wedding !== undefined || this.birthday !== undefined || this.setupState !== "draft") {
+    if (this.shared !== undefined || this.wedding !== undefined || this.birthday !== undefined || this.setupState !== "draft" ||
+        ["schedule", "faq", "wishes", "gallery", "gifts", "checkInPinUpdatedAt"].some((path) => this[path] !== undefined && !(Array.isArray(this[path]) && !this[path].length))) {
       this.invalidate("content", "Legacy wedding setup remains on User; do not mix workspace-owned details.");
     }
   } else {

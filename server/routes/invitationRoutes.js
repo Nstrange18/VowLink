@@ -211,13 +211,15 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite";
 router.get("/slug/:slug", async (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
     const invitation = await Invitation.findOne({
       slug: req.params.slug,
     }).populate(
       "userId",
-      "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled email weddingSite",
+      publicWeddingFields,
     );
 
     if (!invitation) {
@@ -231,25 +233,39 @@ router.get("/slug/:slug", async (req, res) => {
     await ensureInvitationCheckInToken(invitation);
 
     const rsvp = await findCurrentRsvp(invitation._id);
-    const publicInvitation = invitation.toObject();
+    // This is a capability URL, not an authenticated owner response. Preserve
+    // the entry QR capability, but never serialize contacts/provider/history.
+    const source = invitation.toObject();
+    const publicInvitation = Object.fromEntries(
+      ["_id", "guestName", "slug", "greeting", "customMessage", "allowedGuests", "category", "checkInToken"]
+        .filter(key => source[key] !== undefined).map(key => [key, source[key]]),
+    );
+    publicInvitation.userId = source.userId && Object.fromEntries(
+      ["_id", ...publicWeddingFields.split(" ")].filter(key => source.userId[key] !== undefined)
+        .map(key => [key, source.userId[key]]),
+    );
     if (publicInvitation.userId) {
       const site = publicWeddingSite(publicInvitation.userId.weddingSite);
       delete publicInvitation.userId.weddingSite;
       if (site) publicInvitation.userId.weddingSite = site;
+      if (!publicInvitation.userId.registryEnabled) {
+        for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber", "registryNotes", "honeymoonFundTarget", "honeymoonFundCurrent"]) delete publicInvitation.userId[field];
+      }
     }
     res.status(200).json({ ...publicInvitation, hasRSVPed: Boolean(rsvp),
-      rsvp: rsvp ? { guestName: rsvp.guestName, guestEmail: rsvp.guestEmail, phone: rsvp.phone,
+      rsvp: rsvp ? { guestName: rsvp.guestName,
         attending: rsvp.attending, numberOfGuests: rsvp.numberOfGuests, headcountConfirmed: rsvp.headcountConfirmed,
         mealPreference: rsvp.mealPreference, message: rsvp.message } : null });
   } catch (error) {
     res
       .status(500)
-      .json({ message: "Failed to fetch invitation", error: error.message });
+      .json({ message: "Failed to fetch invitation" });
   }
 });
 
 // GET /api/invitations/slug/:slug/wishes — public endpoint to fetch wedding guest wishes
 router.get("/slug/:slug/wishes", async (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
     const invitation = await Invitation.findOne({ slug: req.params.slug });
     if (!invitation) {
@@ -269,7 +285,7 @@ router.get("/slug/:slug/wishes", async (req, res) => {
     res.status(200).json(currentRsvps(wishes).filter((rsvp) => rsvp.attending === "Yes" && rsvp.message)
       .map((rsvp) => ({ guestName: rsvp.guestName, message: rsvp.message, createdAt: rsvp.createdAt })));
   } catch (error) {
-    res.status(500).json({ message: "Failed to fetch wishes", error: error.message });
+    res.status(500).json({ message: "Failed to fetch wishes" });
   }
 });
 

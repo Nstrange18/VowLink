@@ -98,7 +98,36 @@ test("public endpoint explicitly projects only published valid FAQ", async () =>
   expect(response.status).toBe(200);
   expect(response.body.userId.weddingSite).toEqual({ faq: { enabled: true, items: [item] } });
 });
+
+test("public invitation omits account and guest contacts, provider data and internal history", async () => {
+  const { findCurrentRsvp } = require("../utils/rsvpState");
+  findCurrentRsvp.mockResolvedValueOnce({ guestName: "Guest", guestEmail: "private@example.test", phone: "2348000000001", attending: "Yes", numberOfGuests: 2, headcountConfirmed: true });
+  Invitation.findOne.mockReturnValue({ populate: async () => ({ checkInToken: "synthetic-entry-capability", userId: user,
+    toObject: () => ({ _id: "invitation", guestName: "Guest", allowedGuests: 3, checkInToken: "synthetic-entry-capability", userId: user.toObject(),
+      phoneNumber: "2348000000002", createdBy: "private-staff", whatsappMessageId: "private-provider", checkInHistory: [{ note: "private-history" }], __v: 9 }) }) });
+  const response = await request(server).get("/invitations/slug/test");
+  expect(response.status).toBe(200);
+  expect(response.body).toMatchObject({ _id: "invitation", allowedGuests: 3, checkInToken: "synthetic-entry-capability", rsvp: { attending: "Yes", numberOfGuests: 2 } });
+  for (const key of ["phoneNumber", "createdBy", "whatsappMessageId", "checkInHistory", "__v"]) expect(response.body).not.toHaveProperty(key);
+  for (const key of ["email", "password", "role", "accountMode", "whatsappCloudExtraSends", "defaultWorkspaceId", "workspaceMigration", "__v"]) expect(response.body.userId).not.toHaveProperty(key);
+  for (const key of ["guestEmail", "phone"]) expect(response.body.rsvp).not.toHaveProperty(key);
+  expect(JSON.stringify(response.body)).not.toMatch(/private-|private@|234800000000/);
+});
 test("defensive public projection rejects malformed legacy content and unrelated private fields", () => {
   expect(publicWeddingSite({ faq: { enabled: "true", items: [item] } })).toBeUndefined();
   expect(publicWeddingSite({ private: "secret", faq: { enabled: true, items: [null, item] } })).toEqual({ faq: { enabled: true, items: [item] } });
+});
+
+test.each([false, true])("registry gift instructions are public only while enabled (%s)", async enabled => {
+  user.registryEnabled = enabled;
+  user.registryBankName = "Synthetic bank";
+  user.registryAccountNumber = "0000000000";
+  const response = await request(server).get("/invitations/slug/test");
+  expect(response.status).toBe(200);
+  expect(response.headers["cache-control"]).toBe("no-store");
+  if (enabled) expect(response.body.userId.registryAccountNumber).toBe("0000000000");
+  else {
+    expect(response.body.userId).not.toHaveProperty("registryBankName");
+    expect(response.body.userId).not.toHaveProperty("registryAccountNumber");
+  }
 });

@@ -7,6 +7,8 @@ const Invitation = require("../models/Invitation");
 const User = require("../models/User");
 const WhatsAppSendLedger = require("../models/WhatsAppSendLedger");
 const { protect } = require("../middleware/auth");
+const mongoose = require("mongoose");
+const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
 const {
   getWhatsAppConfigStatus,
   isWhatsAppCloudConfigured,
@@ -248,8 +250,8 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     }
 
     if (String(reference).startsWith("MOCK-")) {
-      if (process.env.NODE_ENV === "production") {
-        return res.status(403).json({ message: "Test payments are disabled in production." });
+      if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+        return res.status(403).json({ message: "Test payments are disabled in this environment." });
       }
       const { alreadyApplied, user } = await applyWhatsAppSendPackPurchase({
         userId: req.user.id,

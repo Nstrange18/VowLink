@@ -54,6 +54,8 @@ before(async () => {
   const app = express(); app.use(express.json());
   app.use("/accounts", require("../routes/accountRoutes"));
   app.use("/events", require("../routes/eventRoutes"));
+  process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED = "true";
+  app.use("/public-events", require("../routes/publicEventRoutes"));
   app.use(require("../middleware/legacyEventBoundary").legacyEventBoundary);
   app.use("/auth", require("../routes/authRoutes"));
   app.use("/invitations", require("../routes/invitationRoutes"));
@@ -321,4 +323,183 @@ test("authorization, stale updates and legacy boundaries fail closed without cha
   const guestRead = await eventRequest("get", "/invitations/slug/legacy-test-guest");
   assert.equal(guestRead.status, 200, "A signed-in new account must still be able to open a legacy guest invitation.");
   const list = await eventRequest("get", "/events"); assert.equal(list.body.events.length, 2); assert.equal(list.body.legacyWedding, false);
+});
+
+for (const type of ["wedding", "birthday"]) test(`completed ${type} editing preserves ready state, validates fully and enforces ownership/revisions`, async () => {
+  const created = await eventRequest("post", "/events").set("Idempotency-Key", crypto.randomUUID()).send({ type, shared: { title: `Editable ${type}` } });
+  assert.equal(created.status, 201);
+  const path = `/events/${created.body.event.id}/setup`;
+  const details = type === "wedding" ? { partner1Name: "Alex", partner2Name: "Sam" } : { honoreeName: "Robin", organizerName: "Pat" };
+  const valid = { complete: true, revision: 0, shared: { title: `Editable ${type}`, eventDate: "2027-06-01", timezone: "Africa/Lagos", locationState: "to_be_announced" }, [type]: details };
+  const ready = await eventRequest("put", path).send(valid);
+  assert.equal(ready.status, 200);
+  const updated = await eventRequest("put", path).send({ ...valid, complete: false, revision: 1, shared: { ...valid.shared, title: `Updated ${type}` } });
+  assert.equal(updated.status, 200); assert.equal(updated.body.event.setupState, "ready"); assert.equal(updated.body.event.revision, 2);
+  assert.equal(updated.body.event.type, type);
+  for (const changes of [
+    { shared: { title: "Incomplete" } },
+    { shared: { ...valid.shared, eventDate: "" } },
+    { shared: { ...valid.shared, timezone: "bad/timezone" } },
+    { shared: { ...valid.shared, locationState: "specified", locationName: "" } },
+    { [type]: {} }, { type: type === "wedding" ? "birthday" : "wedding" },
+    { [type === "wedding" ? "birthday" : "wedding"]: details },
+  ]) {
+    const invalid = await eventRequest("put", path).send({ ...valid, revision: 2, complete: false, ...changes });
+    assert.equal(invalid.status, 400, JSON.stringify(invalid.body));
+    const persisted = await eventRequest("get", `/events/${created.body.event.id}`);
+    assert.deepEqual(persisted.body.event, updated.body.event, "Invalid edits must not change the saved event");
+  }
+  assert.equal((await eventRequest("put", path, otherOwner).send({ ...valid, revision: 2 })).status, 404);
+  const races = await Promise.all(["First", "Second"].map(title => eventRequest("put", path).send({ ...valid, revision: 2, shared: { ...valid.shared, title } })));
+  assert.deepEqual(races.map(response => response.status).sort(), [200, 409]);
+  const winner = races.find(response => response.status === 200).body.event;
+  assert.deepEqual((await eventRequest("get", `/events/${created.body.event.id}`)).body.event, winner);
+  assert.equal(winner.setupState, "ready"); assert.equal(winner.revision, 3);
+  const stored = await Workspace.findById(created.body.event.id);
+  assert.equal(stored.entitlementPolicy, "none"); assert.equal(stored.type, type);
+});
+
+const journeyEvents = [];
+// Phase 4C: publishing needs the event's own plan. Same records a verified payment creates.
+async function grantPlan(workspaceId, tier = "free") {
+  const workspace = await Workspace.findById(workspaceId);
+  const reference = `vowlink-event-${crypto.randomUUID()}`;
+  const purchase = await require("../models/EventPurchase").create({ workspaceId, userId: workspace.ownerUserId, tier, amountKobo: 150000, pricingVersion: "synthetic", reference, email: "synthetic@example.test", currency: "NGN", status: "success" });
+  await require("../models/EventEntitlement").create({ workspaceId, userId: workspace.ownerUserId, tier, purchaseId: purchase._id, reference, pricingVersion: "synthetic", activatedAt: new Date() });
+}
+for (const type of ["wedding", "birthday"]) test(`${type}: create, customize, invite, RSVP and scoped headcounts without legacy entitlements`, async () => {
+  const WI = require("../models/WorkspaceInvitation");
+  const Rsvp = require("../models/RSVP");
+  const beforeLegacy = await Invitation.countDocuments();
+  const created = await eventRequest("post", "/events").set("Idempotency-Key", crypto.randomUUID()).send({ type, shared: { title: `Journey ${type}` } });
+  assert.equal(created.status, 201);
+  const id = created.body.event.id;
+  const details = type === "wedding" ? { partner1Name: "Alex", partner2Name: "Sam" } : { honoreeName: "Robin", organizerName: "Pat" };
+  assert.equal((await eventRequest("get", `/events/${id}/dashboard`)).status, 409);
+  const setup = await eventRequest("put", `/events/${id}/setup`).send({ revision: 0, complete: true, shared: { title: `Journey ${type}`, eventDate: "2031-06-01", timezone: "UTC", locationState: "to_be_announced" }, [type]: details });
+  assert.equal(setup.status, 200);
+  const config = { revision: setup.body.event.revision, template: "floral", accent: "#96702e", message: "A synthetic celebration", published: true, rsvpDeadline: null };
+  // Legacy paid tiers never apply: an unpaid event cannot publish until its own plan is active.
+  assert.equal((await eventRequest("put", `/events/${id}/invitation`).send(config)).status, 402);
+  await grantPlan(id, "free");
+  const customized = await eventRequest("put", `/events/${id}/invitation`).send(config);
+  assert.equal(customized.status, 200, JSON.stringify(customized.body));
+  assert.equal((await eventRequest("put", `/events/${id}/invitation`).send(config)).status, 409);
+  const key = crypto.randomUUID();
+  const payload = { guestName: `Guest ${type}`, allowedGuests: 3, category: "Friend" };
+  const races = await Promise.all([1, 2].map(() => eventRequest("post", `/events/${id}/guests`).set("Idempotency-Key", key).send(payload)));
+  assert.deepEqual(races.map(response => response.status), [201, 201], JSON.stringify(races.map(response => response.body)));
+  assert.equal(races[0].body.guest.id, races[1].body.guest.id);
+  const guest = races[0].body.guest;
+  assert.equal(await WI.countDocuments({ workspaceId: id }), 1);
+  assert.equal((await eventRequest("post", `/events/${id}/guests`).set("Idempotency-Key", key).send({ ...payload, guestName: "Changed" })).status, 409);
+  assert.equal((await eventRequest("post", `/events/${id}/guests`).set("Idempotency-Key", crypto.randomUUID()).send({ ...payload, workspaceId: createdDraft.id })).status, 400);
+  const url = `/public-events/invitations/${guest.token}`;
+  const publicRead = await request(server).get(url);
+  assert.equal(publicRead.status, 200); assert.equal(publicRead.body.event.type, type);
+  assert.equal(publicRead.body.event[type].partner1Name || publicRead.body.event[type].honoreeName, type === "wedding" ? "Alex" : "Robin");
+  for (const field of ["userId", "ownerUserId", "entitlementPolicy", "tier", "creationKey", "phone", "email"]) assert.ok(!JSON.stringify(publicRead.body).includes(`"${field}"`));
+  const response = { guestName: payload.guestName, phone: "07000000001", attending: "Yes", numberOfGuests: 2, message: "See you" };
+  const saved = await request(server).post(`${url}/rsvp`).send(response);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const afterResponse = await request(server).get(url);
+  assert.deepEqual(afterResponse.body.response, { attending: "Yes", numberOfGuests: 2 });
+  assert.deepEqual(Object.keys(afterResponse.body.guest).sort(), ["allowedGuests", "guestName"]);
+  for (const field of ["_id", "__v", "ownerUserId", "workspaceId", "creationKey", "creationFingerprint", "responseRevision", "guestEmail", "phone", "token", "slug", "currentKey", "password", "email"]) {
+    assert.ok(!JSON.stringify(afterResponse.body).includes(`"${field}"`), `Public payload leaked ${field}`);
+  }
+  assert.equal(afterResponse.headers["cache-control"], "no-store");
+  const dashboard = await eventRequest("get", `/events/${id}/dashboard`);
+  assert.equal(dashboard.headers["cache-control"], "no-store");
+  assert.equal(dashboard.headers.vary, "Authorization");
+  assert.deepEqual(dashboard.body.counts, { invitations: 1, invited: 3, accepted: 1, declined: 0, awaiting: 0, attending: 2, checkedIn: 0, checkedInPeople: 0 });
+  const guests = await eventRequest("get", `/events/${id}/guests`);
+  assert.equal(guests.body.guests[0].response.numberOfGuests, 2);
+  assert.equal((await eventRequest("put", `/events/${id}/guests/${guest.id}`).send({ ...payload, allowedGuests: 1, revision: 0 })).status, 409);
+  const edits = await Promise.all(["One", "Two"].map(guestName => eventRequest("put", `/events/${id}/guests/${guest.id}`).send({ ...payload, guestName, revision: 0 })));
+  assert.deepEqual(edits.map(result => result.status).sort(), [200, 409]);
+  assert.equal(await Rsvp.countDocuments({ workspaceId: id, invitationId: guest.id }), 1);
+  assert.equal(await Invitation.countDocuments(), beforeLegacy);
+  assert.equal((await Workspace.findById(id)).entitlementPolicy, "none");
+  journeyEvents.push({ id, guest, payload, config, response });
+});
+
+test("workspace operations reject foreign accounts and sibling-event guest IDs; legacy data stays separate", async () => {
+  const [a1, a2] = journeyEvents;
+  for (const event of [a1, a2]) {
+    for (const suffix of ["dashboard", "guests"]) assert.equal((await eventRequest("get", `/events/${event.id}/${suffix}`, otherOwner)).status, 404);
+    assert.equal((await eventRequest("put", `/events/${event.id}/invitation`, otherOwner).send(event.config)).status, 404);
+    assert.equal((await eventRequest("post", `/events/${event.id}/guests`, otherOwner).set("Idempotency-Key", crypto.randomUUID()).send(event.payload)).status, 404);
+    assert.equal((await eventRequest("delete", `/events/${event.id}/guests/${event.guest.id}`, otherOwner).send({ revision: 1 })).status, 404);
+  }
+  for (const method of ["put", "delete"]) assert.equal((await eventRequest(method, `/events/${a2.id}/guests/${a1.guest.id}`).send(method === "put" ? { ...a1.payload, revision: 1 } : { revision: 1 })).status, 404);
+  const service = require("../services/workspaceInvitations");
+  const url = a1.guest.token;
+  await assert.rejects(service.respond(url, { ...a1.response, workspaceId: a2.id }), error => error.status === 400);
+  await assert.rejects(service.respond(url, { ...a1.response, numberOfGuests: 4 }), error => error.status === 400);
+  await Promise.all([1, 2].map(() => service.respond(url, { ...a1.response, numberOfGuests: 3 })));
+  assert.equal(await require("../models/RSVP").countDocuments({ workspaceId: a1.id }), 1);
+  assert.equal((await eventRequest("get", `/events/${a1.id}/dashboard`)).body.counts.attending, 3);
+  assert.equal((await eventRequest("get", `/events/${a2.id}/dashboard`)).body.counts.attending, 2);
+  await service.respond(url, { ...a1.response, attending: "No", numberOfGuests: 9 });
+  assert.equal((await eventRequest("get", `/events/${a1.id}/dashboard`)).body.counts.attending, 0);
+  const legacy = await auth(request(server).get("/rsvps"), signedUp.accessToken);
+  assert.equal(legacy.status, 200); assert.ok(!JSON.stringify(legacy.body).includes(a1.guest.id));
+});
+
+test("unpublishing, deadline, revocation and default-closed commercial gate prevent guest access", async () => {
+  const event = journeyEvents[0];
+  const config = (await eventRequest("get", `/events/${event.id}/dashboard`)).body;
+  const service = require("../services/workspaceInvitations");
+  const save = patch => eventRequest("put", `/events/${event.id}/invitation`).send({ ...event.config, revision: config.event.revision, ...patch });
+  assert.equal((await save({ rsvpDeadline: "2020-01-01T00:00:00.000Z" })).status, 200);
+  const persisted = (await eventRequest("get", `/events/${event.id}`)).body.event;
+  const { rsvpDeadline, ...detailsWithoutDeadline } = persisted.shared;
+  assert.equal(rsvpDeadline, "2020-01-01T00:00:00.000Z");
+  const edited = await eventRequest("put", `/events/${event.id}/setup`).send({ revision: persisted.revision, complete: true, shared: detailsWithoutDeadline, wedding: persisted.wedding });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.event.shared.rsvpDeadline, rsvpDeadline, "Editing details must preserve the saved RSVP deadline");
+  await assert.rejects(service.respond(event.guest.token, event.response), error => error.status === 403);
+  config.event.revision = edited.body.event.revision;
+  assert.equal((await save({ published: false })).status, 200);
+  await assert.rejects(service.publicView(event.guest.token), error => error.status === 404);
+  config.event.revision++;
+  process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED = "false";
+  try {
+    assert.equal((await save({ published: true })).status, 403);
+    await assert.rejects(service.publicView(journeyEvents[1].guest.token), error => error.status === 404);
+    assert.equal((await eventRequest("get", `/events/${event.id}/dashboard`)).body.publicationEnabled, false);
+  } finally { process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED = "true"; }
+  assert.equal((await eventRequest("delete", `/events/${journeyEvents[1].id}/guests/${journeyEvents[1].guest.id}`).send({ revision: 1 })).status, 204);
+  await assert.rejects(service.respond(journeyEvents[1].guest.token, journeyEvents[1].response), error => error.status === 404);
+  assert.equal((await eventRequest("get", `/events/${journeyEvents[1].id}/dashboard`)).body.counts.invitations, 0);
+});
+
+test("public workspace RSVP endpoint enforces its write rate limit without accepting forged ownership", async () => {
+  const event = journeyEvents[0];
+  // Two real submissions earlier; malformed requests consume the same IP budget.
+  const url = `/public-events/invitations/${event.guest.token}/rsvp`;
+  for (let attempt = 0; attempt < 3; attempt++) assert.equal((await request(server).post(url).send({ workspaceId: journeyEvents[1].id })).status, 400);
+  assert.equal((await request(server).post(url).send(event.response)).status, 429);
+});
+
+test("deleted owners cannot leave public workspace capabilities active", async () => {
+  const registered = await request(server).post("/accounts/register").send({ displayName: "Disposable synthetic owner", email: "deleted-event-owner@example.test", password });
+  assert.equal(registered.status, 201);
+  const owner = registered.body;
+  const created = await eventRequest("post", "/events", owner).set("Idempotency-Key", crypto.randomUUID()).send({ type: "birthday", shared: { title: "Disposable birthday" } });
+  const id = created.body.event.id;
+  const completed = await eventRequest("put", `/events/${id}/setup`, owner).send({ revision: 0, complete: true, shared: { title: "Disposable birthday", eventDate: "2031-07-01", timezone: "UTC", locationState: "to_be_announced" }, birthday: { honoreeName: "Robin", organizerName: "Pat" } });
+  assert.equal(completed.status, 200);
+  await grantPlan(id, "free");
+  const published = await eventRequest("put", `/events/${id}/invitation`, owner).send({ revision: 1, template: "minimalist", accent: "#96702e", message: "Synthetic", published: true, rsvpDeadline: null });
+  assert.equal(published.status, 200);
+  const createdGuest = await eventRequest("post", `/events/${id}/guests`, owner).set("Idempotency-Key", crypto.randomUUID()).send({ guestName: "Synthetic guest", allowedGuests: 1, category: "Guest" });
+  assert.equal(createdGuest.status, 201);
+  const service = require("../services/workspaceInvitations");
+  await service.publicView(createdGuest.body.guest.token);
+  await User.deleteOne({ _id: owner.user.id || owner.user._id });
+  await assert.rejects(service.publicView(createdGuest.body.guest.token), error => error.status === 404);
+  await assert.rejects(service.respond(createdGuest.body.guest.token, { guestName: "Synthetic guest", phone: "07000000001", attending: "Yes", numberOfGuests: 1 }), error => error.status === 404);
+  assert.equal((await eventRequest("get", `/events/${id}/dashboard`, owner)).status, 401);
 });

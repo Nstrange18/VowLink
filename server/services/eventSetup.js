@@ -31,7 +31,7 @@ async function createEventDraft({ accountId, retryKey, input }) {
   await eventAccount(accountId);
   const User = require("../models/User"), Workspace = require("../models/EventWorkspace");
   const limit = draftLimit();
-  await Promise.all([User.init(), Workspace.init()]);
+  await Promise.all([User, Workspace].map(require("../utils/ensureIndexes").ensureIndexes));
   return mongoose.connection.transaction(async (session) => {
     // Serialize creation per owner so distinct concurrent keys cannot overrun the cap.
     const owner = await User.findOneAndUpdate({ _id: accountId, role: "user" }, { $inc: { eventWriteRevision: 1 } },
@@ -63,13 +63,16 @@ async function saveEventSetup({ accountId, workspaceId, input }) {
   }
   const workspace = await editableEvent(accountId, workspaceId);
   if (workspace.__v !== input.revision) throw failure(409, "SETUP_CONFLICT", "This event changed elsewhere. Reload before saving.");
-  if (workspace.setupState === "ready") throw failure(409, "SETUP_COMPLETE", "Setup is already complete.");
+  // Completed events always undergo full completion validation, even if an old
+  // client submits complete:false. Never downgrade them to an unfinished draft.
+  const complete = workspace.setupState === "ready" || input.complete;
   const values = await validateEventCreation({ type: workspace.type, shared: input.shared,
     ...(input.wedding !== undefined ? { wedding: input.wedding } : {}), ...(input.birthday !== undefined ? { birthday: input.birthday } : {}) });
+  if (!Object.hasOwn(input.shared || {}, "rsvpDeadline") && workspace.shared?.rsvpDeadline) values.shared.rsvpDeadline = workspace.shared.rsvpDeadline;
   workspace.shared = values.shared;
   workspace.wedding = values.wedding;
   workspace.birthday = values.birthday;
-  workspace.setupState = input.complete ? "ready" : "draft";
+  workspace.setupState = complete ? "ready" : "draft";
   try { await workspace.save(); }
   catch (error) {
     if (error.name === "VersionError") throw failure(409, "SETUP_CONFLICT", "This event changed elsewhere. Reload before saving.");

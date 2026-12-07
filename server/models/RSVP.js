@@ -4,6 +4,7 @@ const rsvpSchema = new mongoose.Schema(
   {
     // Legacy records omit this key and remain untouched. New writes claim one current response.
     currentKey: { type: String },
+    workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: "EventWorkspace" },
     invitationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Invitation",
@@ -21,6 +22,8 @@ const rsvpSchema = new mongoose.Schema(
       default: "No Preference",
     },
     message: { type: String, trim: true },
+    // Event-workspace wish moderation only. Legacy wedding records omit it.
+    wishStatus: { type: String, enum: ["pending", "approved", "hidden"] },
   },
   { timestamps: true }
 );

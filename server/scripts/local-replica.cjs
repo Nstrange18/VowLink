@@ -19,7 +19,10 @@ async function startLocalReplica({ binary, port = 0, database = "vowlink_local" 
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "vowlink-replica-"));
   const replicaSet = `vowlink-local-${port}`;
   const child = spawn(binary, ["--bind_ip", "127.0.0.1", "--port", String(port), "--replSet", replicaSet,
-    "--dbpath", directory, "--logpath", path.join(directory, "mongo.log")], { windowsHide: true, stdio: "ignore" });
+    "--dbpath", directory, "--logpath", path.join(directory, "mongo.log")], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  let diagnostics = "";
+  const capture = chunk => { diagnostics = (diagnostics + chunk.toString()).slice(-4000); };
+  child.stdout.on("data", capture); child.stderr.on("data", capture);
   let launchError;
   child.once("error", (error) => { launchError = error; });
   let client;
@@ -35,10 +38,10 @@ async function startLocalReplica({ binary, port = 0, database = "vowlink_local" 
   try {
     const deadline = Date.now() + 45000;
     while (true) {
-      if (launchError || child.exitCode !== null) throw new Error("Local mongod failed to start; inspect its temporary log.");
+      if (launchError || child.exitCode !== null) throw new Error(`Local mongod failed to start (${launchError?.code || child.exitCode}); log: ${path.join(directory, "mongo.log")}. ${diagnostics}`);
       client = new MongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`, { serverSelectionTimeoutMS: 700 });
       try { await client.connect(); break; }
-      catch { await client.close(); if (Date.now() >= deadline) throw new Error("Local mongod startup timed out."); await delay(100); }
+      catch (error) { await client.close(); if (Date.now() >= deadline) throw new Error(`Local mongod startup timed out: ${error.message}. Log: ${path.join(directory, "mongo.log")}. ${diagnostics}`); await delay(100); }
     }
     await client.db("admin").command({ replSetInitiate: { _id: replicaSet, members: [{ _id: 0, host: `127.0.0.1:${port}` }] } });
     while (!(await client.db("admin").command({ hello: 1 })).isWritablePrimary) {

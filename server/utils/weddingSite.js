@@ -31,4 +31,14 @@ function publicWeddingSite(site) {
   return items.length ? { faq: { enabled: true, items } } : undefined;
 }
 
-module.exports = { FAQ_LIMITS, parseWeddingSitePatch, publicWeddingSite };
+// Event workspaces reuse the wedding FAQ rules but save the whole section at once.
+function parseEventFaq(value) {
+  const fail = () => { throw Object.assign(new Error("Invalid FAQ. Use up to 10 questions (200 characters) and answers (1500 characters), with no blank items."), { status: 400 }); };
+  if (!isObject(value) || Object.keys(value).some((key) => !["enabled", "items"].includes(key)) || typeof value.enabled !== "boolean" ||
+      !Array.isArray(value.items) || value.items.length > FAQ_LIMITS.items ||
+      value.items.some((item) => !validItem(item) || Object.keys(item).some((key) => !["question", "answer"].includes(key)))) fail();
+  if (value.enabled && !value.items.length) fail();
+  return { enabled: value.enabled, items: value.items.map(({ question, answer }) => ({ question: question.trim(), answer: answer.trim() })) };
+}
+
+module.exports = { FAQ_LIMITS, parseWeddingSitePatch, publicWeddingSite, parseEventFaq, validFaqItem: validItem };

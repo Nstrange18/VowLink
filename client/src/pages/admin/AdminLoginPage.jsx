@@ -1,43 +1,29 @@
-import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "react-toastify";
 import api from "../../utils/api";
 import { loginSchema } from "../../utils/schemas";
-import EventShell from "../events/EventShell";
-
-const EyeIcon = ({ open }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="h-4 w-4"
-  >
-    {open ? (
-      <>
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-        <circle cx="12" cy="12" r="3" />
-      </>
-    ) : (
-      <>
-        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-        <line x1="1" y1="1" x2="23" y2="23" />
-      </>
-    )}
-  </svg>
-);
+import AuthLayout from "../../components/auth/AuthLayout";
+import PasswordInput from "../../components/auth/PasswordInput";
+import { eventSessionVersion, notifyEventSessionChange } from "../../utils/eventSession";
+import { authDestination } from "../../utils/authDestination";
 
 const AdminLoginPage = () => {
-  const [showPw, setShowPw] = useState(false);
+  const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.eventSignOut !== true) return;
+    ['token', 'refreshToken', 'user'].forEach(key => localStorage.removeItem(key));
+    notifyEventSessionChange();
+    navigate('/admin/login', { replace: true, state: null });
+  }, [location.state, navigate]);
 
   const {
     register,
@@ -48,13 +34,18 @@ const AdminLoginPage = () => {
   });
 
   const onSubmit = async (data) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    const session = eventSessionVersion();
     setLoading(true);
     setLoginError("");
     try {
       const res = await api.post("/auth/login", data);
+      if (!mounted.current || eventSessionVersion() !== session) return;
       localStorage.setItem("token", res.data.accessToken);
       localStorage.setItem("refreshToken", res.data.refreshToken);
       localStorage.setItem("user", JSON.stringify(res.data.user));
+      notifyEventSessionChange();
       toast.success("Welcome back!");
       if (
         res.data.user?.role === "admin" &&
@@ -62,34 +53,32 @@ const AdminLoginPage = () => {
       ) {
         navigate("/super-admin/dashboard");
       } else {
-        navigate(res.data.user?.accountMode === "events" ? "/events" : "/admin/dashboard");
+        const intended = authDestination(location.state?.returnTo || new URLSearchParams(location.search).get('returnTo'));
+        navigate(res.data.user?.accountMode === 'events' && intended.startsWith('/admin/') ? '/events' : intended, { replace: true });
       }
     } catch (err) {
+      if (!mounted.current || eventSessionVersion() !== session) return;
       setLoginError(err.response?.data?.message || "Login failed. Please try again.");
       toast.error(
         err.response?.data?.message || "Login failed. Please try again.",
       );
       setLoading(false);
+    } finally {
+      submitting.current = false;
     }
   };
 
   return (
-    <EventShell eyebrow="Welcome back" title="Your next occasion is waiting." description="Sign in to return to your events and saved plans.">
-      <div className="event-signup-layout">
-        <aside className="event-welcome"><span className="event-monogram" aria-hidden="true">V</span><h2>A little closer<br />to a day to remember.</h2><p>Your occasions, your people, your plans. Pick up where you left off.</p></aside>
-        <form className="event-panel event-form" onSubmit={handleSubmit(onSubmit)}>
-          <div className="event-form-heading"><h2>Sign in</h2><p>New to VowLink? <Link to="/signup">Create your account</Link></p></div>
-          {loginError && <p className="event-error" role="alert">{loginError}</p>}
-          <div><label htmlFor="login-email">Email</label><input id="login-email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'login-email-error' : undefined} />
-            {errors.email && <p id="login-email-error" className="event-field-error">{errors.email.message}</p>}</div>
-          <div><label htmlFor="login-password">Password</label><div className="event-password"><input id="login-password" type={showPw ? "text" : "password"} autoComplete="current-password" {...register("password")} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'login-password-error' : undefined} /><button type="button" onClick={() => setShowPw(s => !s)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}><EyeIcon open={showPw} /></button></div>
-            {errors.password && <p id="login-password-error" className="event-field-error">{errors.password.message}</p>}</div>
-          <Link to="/admin/forgot-password" className="event-forgot">Forgot password?</Link>
-          <button type="submit" disabled={loading} id="login-submit-btn" className="event-primary">{loading ? "Signing in…" : "Sign in"}</button>
-          <p className="event-muted">Existing wedding account? Your wedding dashboard and purchases are still here.</p>
+    <AuthLayout title="Welcome back" description="Sign in to your VowLink account." footer={<>New to VowLink? <Link to="/signup">Create an account</Link><p className="auth-reassurance">Existing wedding accounts keep their dashboard.</p></>}>
+        <form className="auth-form" onSubmit={event => handleSubmit(onSubmit)(event)} aria-busy={loading} noValidate>
+          {loginError && <p className="auth-error" role="alert">{loginError}</p>}
+          <div className="auth-field"><label htmlFor="login-email">Email</label><input id="login-email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'login-email-error' : undefined} />
+            {errors.email && <p id="login-email-error" className="auth-field-error">{errors.email.message}</p>}</div>
+          <div className="auth-field"><div className="auth-password-heading"><label htmlFor="login-password">Password</label><Link to="/admin/forgot-password">Forgot password?</Link></div><PasswordInput id="login-password" autoComplete="current-password" {...register("password")} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'login-password-error' : undefined} />
+            {errors.password && <p id="login-password-error" className="auth-field-error">{errors.password.message}</p>}</div>
+          <button type="submit" disabled={loading} id="login-submit-btn" className="auth-primary">{loading ? "Signing in…" : "Sign in"}</button>
         </form>
-      </div>
-    </EventShell>
+    </AuthLayout>
   );
 };
 
