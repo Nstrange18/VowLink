@@ -13,6 +13,16 @@ const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require(
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
 const TRANSACTION = { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, readPreference: "primary" };
 // Owner-visible plan summary. null tier = unpaid (free preparation).
+// People admitted across active invitations (party sizes), the unit plan limits count.
+async function admittedPeople(workspaceId, session, excludeGuestId) {
+  const match = { workspaceId: new mongoose.Types.ObjectId(String(workspaceId)), revokedAt: null };
+  if (excludeGuestId) match._id = { $ne: new mongoose.Types.ObjectId(String(excludeGuestId)) };
+  const [total] = await WorkspaceInvitation.aggregate([{ $match: match }, { $group: { _id: null, people: { $sum: "$allowedGuests" } } }]).session(session || null);
+  return total?.people || 0;
+}
+const limitMessage = (tier, limit, people) => tier
+  ? `This event's ${planFor(tier).label} plan includes up to ${limit} guests (people, including party sizes). This change would make ${people}. Upgrade the plan or reduce party sizes.`
+  : `Unpaid events can prepare up to ${limit} guests (people, including party sizes). This change would make ${people}.`;
 function planSummary(event) {
   const entitlement = entitlementOf(event);
   const plan = planFor(entitlement?.tier);
@@ -106,9 +116,8 @@ async function createGuest(accountId, id, key, input) {
         await attachEntitlement(event, session);
         const tier = entitlementOf(event)?.tier;
         const limit = guestLimit(tier);
-        if (await WorkspaceInvitation.countDocuments({ workspaceId: id, revokedAt: null }).session(session) >= limit) {
-          throw Object.assign(fail(409, tier ? `This event's ${planFor(tier).label} plan includes up to ${limit} guest invitations.` : `Unpaid events can prepare up to ${PREPARATION_GUEST_LIMIT} guest invitations.`), { code: "GUEST_LIMIT_REACHED" });
-        }
+        const people = await admittedPeople(id, session) + values.allowedGuests;
+        if (people > limit) throw Object.assign(fail(409, limitMessage(tier, limit, people)), { code: "GUEST_LIMIT_REACHED" });
         const [created] = await WorkspaceInvitation.create([{ ...values, workspaceId: id, userId: accountId, greeting: "You’re invited", customMessage: "Celebrate with us.", slug: crypto.randomBytes(24).toString("hex"), creationKey: key, creationFingerprint: fingerprint }], { session });
         return created;
       }, TRANSACTION);
@@ -130,6 +139,16 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
     if ((guest.__v || 0) !== input.revision) throw fail(409, "This guest changed in another tab. Reload before editing.");
     const response = await RSVP.findOne({ workspaceId: id, invitationId: guestId }).sort(currentSort).session(session);
     if (!revoke && response?.attending === "Yes" && values.allowedGuests < response.numberOfGuests) throw fail(409, "The allowance cannot be lower than the confirmed attendance.");
+    if (!revoke && values.allowedGuests > guest.allowedGuests) {
+      // A larger party counts against the plan. Lock the event so concurrent
+      // creations and edits cannot overrun the limit together.
+      await EventWorkspace.updateOne({ _id: id }, { $inc: { guestWriteRevision: 1 } }, { session });
+      const event = await attachEntitlement(await EventWorkspace.findById(id).session(session), session);
+      const tier = entitlementOf(event)?.tier;
+      const limit = guestLimit(tier);
+      const people = await admittedPeople(id, session, guestId) + values.allowedGuests;
+      if (people > limit) throw Object.assign(fail(409, limitMessage(tier, limit, people)), { code: "GUEST_LIMIT_REACHED" });
+    }
     Object.assign(guest, values);
     if (revoke) guest.revokedAt = new Date();
     guest.rsvpRevision += 1;
@@ -148,12 +167,14 @@ async function saveSettings(accountId, id, input) {
     // Publishing needs this event's own plan, covering its current guest list.
     const tier = entitlementOf(event)?.tier;
     if (!tier) throw Object.assign(fail(402, "Activate a plan for this event before publishing."), { code: "PLAN_REQUIRED" });
-    const active = await WorkspaceInvitation.countDocuments({ workspaceId: id, revokedAt: null });
-    if (active > planFor(tier).guests) throw Object.assign(fail(409, `This event has ${active} guest invitations; its ${planFor(tier).label} plan includes ${planFor(tier).guests}. Remove guests before publishing.`), { code: "GUEST_LIMIT_REACHED" });
+    const people = await admittedPeople(id);
+    if (people > planFor(tier).guests) throw Object.assign(fail(409, `This event invites ${people} guests (people, including party sizes); its ${planFor(tier).label} plan includes ${planFor(tier).guests}. Upgrade the plan or reduce the guest list before publishing.`), { code: "GUEST_LIMIT_REACHED" });
   }
   const deadline = input.rsvpDeadline === null ? null : new Date(input.rsvpDeadline);
   if (deadline && (!Number.isFinite(deadline.getTime()) || typeof input.rsvpDeadline !== "string")) throw fail(400, "Check the RSVP deadline.");
   event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), published: input.published };
+  // Refund eligibility depends on whether the event was ever published.
+  if (input.published && !event.firstPublishedAt) event.firstPublishedAt = new Date();
   event.shared.rsvpDeadline = deadline;
   try { await event.save(); } catch (error) { if (error.name === "VersionError") throw fail(409, "This event changed in another tab. Reload before saving."); throw error; }
   return { event: workspacePublic(event), settings: settings(event), publicationEnabled: invitationsEnabled(), plan: planSummary(event) };
@@ -215,4 +236,4 @@ async function respond(token, input) {
     }); } catch (error) { if (error.code !== 11000 || attempt === 1) throw error; }
   }
 }
-module.exports = { planSummary, dashboard, listGuests, createGuest, editGuest, saveSettings, publicView, respond, ready, currentResponses, publicInvitation };
+module.exports = { planSummary, admittedPeople, dashboard, listGuests, createGuest, editGuest, saveSettings, publicView, respond, ready, currentResponses, publicInvitation };

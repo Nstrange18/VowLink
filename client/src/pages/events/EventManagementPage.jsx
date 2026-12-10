@@ -138,8 +138,8 @@ function Dashboard({ data, refresh }) {
               <div><dt>Awaiting reply</dt><dd>{counts.awaiting}</dd></div>
               <div><dt>Accepted invitations</dt><dd>{counts.accepted}</dd></div>
               <div><dt>Declined invitations</dt><dd>{counts.declined}</dd></div>
-              <div><dt>Invitations</dt><dd>{counts.invitations}{plan && <small>of {plan.guests}</small>}</dd></div>
-              <div><dt>People invited</dt><dd>{counts.invited}</dd></div>
+              <div><dt>Invitations</dt><dd>{counts.invitations}</dd></div>
+              <div><dt>People invited</dt><dd>{counts.invited}{plan && <small>of {plan.guests} on your plan</small>}</dd></div>
               {data.features?.checkIn?.available && <div><dt>Checked in</dt><dd>{counts.checkedIn}<small>{counts.checkedInPeople} people</small></dd></div>}
             </dl>
           </div>}

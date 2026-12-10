@@ -21,9 +21,9 @@ const locked = reason => ({ available: false, reason })
 beforeEach(() => {
   vi.resetAllMocks()
   localStorage.setItem('token', 'owner-token'); localStorage.setItem('user', JSON.stringify({ id: 'A', role: 'user', accountMode: 'events' }))
-  state = { plan: null, guests: 3, published: false, purchases: [] }
+  state = { plan: null, guests: 3, invitations: 2, published: false, purchases: [], upgrades: [], upgradeNeedsSupport: false }
   api.get.mockImplementation(async path => {
-    if (path.endsWith('/plan')) return { data: { plans, pricingVersion: '2026-11-23-pro-5000', currency: 'NGN', plan: state.plan, usage: { guests: state.guests, galleryPhotos: 0 }, purchases: state.purchases, checkoutConfigured: true, publicationEnabled: true, published: state.published } }
+    if (path.endsWith('/plan')) return { data: { plans, pricingVersion: '2026-11-23-pro-5000', currency: 'NGN', plan: state.plan, usage: { guests: state.guests, invitations: state.invitations, galleryPhotos: 0 }, upgrades: state.upgrades, upgradeNeedsSupport: state.upgradeNeedsSupport, purchases: state.purchases, checkoutConfigured: true, publicationEnabled: true, published: state.published } }
     return { data: { event, settings: { ...settings, published: state.published }, publicationEnabled: true, plan: state.plan, guestLimit: state.plan ? state.plan.guests : 500,
       features: { gallery: locked(state.plan ? 'plan' : 'plan_required'), checkIn: locked('plan_required'), seating: locked('plan_required') }, counts: { invitations: state.guests, invited: 6, attending: 0, accepted: 0, declined: 0, awaiting: 3, checkedIn: 0, checkedInPeople: 0 } } }
   })
@@ -62,7 +62,8 @@ test('plans that cannot hold the prepared guest list are disabled with a reason'
   mount('/events/E1/plan')
   await screen.findByRole('heading', { name: 'Choose the plan for this event' })
   expect(screen.getByRole('button', { name: /checkout for Classic/ }).disabled).toBe(true)
-  expect(screen.getByText('You have 42 invitations; Classic covers 20.')).toBeTruthy()
+  expect(screen.getByText('You have invited 42 guests; Classic covers 20.')).toBeTruthy()
+  expect(screen.getByText(/42 guests across 2 invitations/)).toBeTruthy()
   expect(screen.getByRole('button', { name: /checkout for Plus/ }).disabled).toBe(false)
 })
 
@@ -114,4 +115,48 @@ test('locked seating for an unpaid event names the plan that includes it', async
   mount('/events/E1/seating')
   expect(await screen.findByRole('heading', { name: 'Seating chart is included in Pro' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Compare plans' })).toBeTruthy()
+})
+
+test('pricing discloses that Paystack may add a processing fee before payment', async () => {
+  mount('/events/E1/plan')
+  await screen.findByRole('heading', { name: 'Choose the plan for this event' })
+  expect(screen.getByText(/Paystack may add a processing fee to this price/)).toBeTruthy()
+  expect(screen.getByText(/final amount on Paystack’s checkout before you pay/)).toBeTruthy()
+  expect(screen.getAllByText(/Up to 20 invited guests/).length).toBeGreaterThan(0)
+})
+
+test('an active plan offers upgrades for the price difference only, with the fee disclosure', async () => {
+  const user = userEvent.setup()
+  const assign = vi.fn()
+  vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign, origin: 'http://localhost' })
+  state.plan = { tier: 'free', ...plans[0], activatedAt: '2030-01-01T12:00:00Z' }
+  state.upgrades = [{ ...plans[1], priceNgn: 500, amountKobo: 50000 }, { ...plans[2], priceNgn: 3500, amountKobo: 350000 }]
+  state.purchases = [{ reference: 'vowlink-event-u1', label: 'Upgrade to Plus', amountNgn: 500, status: 'refunded', createdAt: '2030-01-02T12:00:00Z' }]
+  api.post.mockResolvedValue({ data: { reference: 'vowlink-event-u2', authorizationUrl: 'https://checkout.paystack.com/up' } })
+  mount('/events/E1/plan')
+  const section = (await screen.findByRole('heading', { name: 'Upgrade this event' })).closest('section')
+  expect(within(section).getByText(/Pay only the difference/)).toBeTruthy()
+  expect(within(section).getByText(/Paystack may add a processing fee/)).toBeTruthy()
+  expect(within(section).queryByText('Classic')).toBeNull()
+  expect(screen.getByText('Refunded')).toBeTruthy()
+  await user.click(within(section).getByRole('button', { name: /Upgrade to Plus for ₦500/ }))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.paystack.com/up'))
+  expect(api.post).toHaveBeenCalledWith('/events/E1/payments', { tier: 'plus' })
+})
+
+test('an event over its plan keeps its guests and is told to upgrade; older-price plans go to support', async () => {
+  state.plan = { tier: 'free', ...plans[0], activatedAt: '2030-01-01T12:00:00Z' }
+  state.guests = 25; state.invitations = 4
+  state.upgradeNeedsSupport = true
+  mount('/events/E1/plan')
+  expect(await screen.findByText(/You have invited 25 guests, more than Classic covers/)).toBeTruthy()
+  expect(screen.getByText(/25/, { selector: 'strong' })).toBeTruthy()
+  expect(screen.getByText(/bought at earlier prices/)).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Upgrade this event' })).toBeNull()
+})
+
+test('the dashboard measures the plan in people, not invitations', async () => {
+  state.plan = activePlan
+  mount('/events/E1')
+  expect(await screen.findByText('of 100 on your plan')).toBeTruthy()
 })

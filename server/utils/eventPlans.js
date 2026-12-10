@@ -16,5 +16,13 @@ const EVENT_PLAN_LIMITS = Object.freeze({
 const PREPARATION_GUEST_LIMIT = EVENT_PLAN_LIMITS.pro.guests;
 const planFor = (tier) => (tier && EVENT_PLAN_LIMITS[tier]) || null;
 const guestLimit = (tier) => planFor(tier)?.guests ?? PREPARATION_GUEST_LIMIT;
+// Guest limits count people: the total admission allowance (party sizes) across
+// active invitations, not the number of invitation links.
+const TIER_RANK = Object.freeze({ free: 1, plus: 2, pro: 3 });
+// Upgrades pay the difference between current plan prices. No downgrades.
+const upgradePriceNgn = (fromTier, toTier) => (TIER_RANK[fromTier] && TIER_RANK[toTier] > TIER_RANK[fromTier])
+  ? PLAN_PRICES_NGN[toTier] - PLAN_PRICES_NGN[fromTier] : null;
+const upgradeOptions = (fromTier) => EVENT_PLAN_TIERS.filter((tier) => upgradePriceNgn(fromTier, tier) !== null)
+  .map((tier) => ({ tier, ...EVENT_PLAN_LIMITS[tier], priceNgn: upgradePriceNgn(fromTier, tier), amountKobo: upgradePriceNgn(fromTier, tier) * 100 }));
 const catalog = () => EVENT_PLAN_TIERS.map((tier) => ({ tier, ...EVENT_PLAN_LIMITS[tier], priceNgn: PLAN_PRICES_NGN[tier], amountKobo: PLAN_PRICES_NGN[tier] * 100 }));
-module.exports = { EVENT_PLAN_TIERS, EVENT_PLAN_LIMITS, PREPARATION_GUEST_LIMIT, planFor, guestLimit, catalog, PLAN_PRICES_NGN, PRICING_VERSION };
+module.exports = { EVENT_PLAN_TIERS, EVENT_PLAN_LIMITS, PREPARATION_GUEST_LIMIT, TIER_RANK, planFor, guestLimit, upgradePriceNgn, upgradeOptions, catalog, PLAN_PRICES_NGN, PRICING_VERSION };

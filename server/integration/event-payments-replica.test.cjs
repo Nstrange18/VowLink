@@ -316,3 +316,204 @@ test("the activated amount is the one signed at checkout; legacy upgrades still 
   assert.equal((await User.findById(legacy._id)).tier, "plus");
   assert.equal(await Entitlement.countDocuments({ userId: legacy._id }), 0);
 });
+
+// ---- Commercial policies: people-based limits, upgrades, duplicates and refunds ----
+const Invitation = () => require("../models/WorkspaceInvitation");
+const party = (user, event, sizes, prefix = "Party") => Promise.all(sizes.map((allowedGuests, index) =>
+  invitations.createGuest(String(user._id), String(event._id), crypto.randomUUID(), { guestName: `${prefix} ${index + 1}`, allowedGuests, category: "Family" })));
+const resize = async (user, event, guestId, allowedGuests) => {
+  const guest = await Invitation().findById(guestId);
+  return invitations.editGuest(String(user._id), String(event._id), String(guestId), { revision: guest.__v || 0, guestName: guest.guestName, allowedGuests, category: guest.category });
+};
+const activate = async (token, event, tier) => {
+  const { reference } = (await checkout(token, event, tier)).body;
+  outcomes.set(reference, {});
+  assert.equal((await verify(token, event, reference)).body.plan.tier, tier);
+  return reference;
+};
+const overview = async (token, event) => (await as(request(server).get(`/events/${event._id}/plan`), token)).body;
+
+test("guest limits count invited people, including party sizes, across active invitations", async () => {
+  const { user, token } = await owner("people@example.test");
+  const event = await readyEvent(user, "wedding");
+  await activate(token, event, "free");
+  const [a, b, c] = await party(user, event, [10, 4, 4]);
+  assert.equal((await overview(token, event)).usage.guests, 18);
+  assert.equal((await overview(token, event)).usage.invitations, 3);
+  // Three more people do not fit Classic's 20, even as one invitation.
+  const add = await as(request(server).post(`/events/${event._id}/guests`), token).set("Idempotency-Key", crypto.randomUUID())
+    .send({ guestName: "Too many", allowedGuests: 3, category: "Guest" });
+  assert.equal(add.status, 409); assert.equal(add.body.code, "GUEST_LIMIT_REACHED");
+  // Concurrent party-size increases: only one of two +2 edits fits.
+  const results = await Promise.allSettled([resize(user, event, b.id, 6), resize(user, event, c.id, 6)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(results.find((r) => r.status === "rejected").reason.code, "GUEST_LIMIT_REACHED");
+  assert.equal((await overview(token, event)).usage.guests, 20);
+  // Reducing a party, or revoking an invitation, frees places.
+  await resize(user, event, a.id, 8);
+  assert.equal((await overview(token, event)).usage.guests, 18);
+  const revoked = await Invitation().findById(a.id);
+  await invitations.editGuest(String(user._id), String(event._id), String(a.id), { revision: revoked.__v || 0 }, true);
+  await party(user, event, [10], "After revoke");
+  assert.equal((await overview(token, event)).usage.guests, 20);
+  // Unpaid: Classic is too small for 21 people across 3 invitations.
+  const unpaid = await readyEvent(user, "birthday");
+  await party(user, unpaid, [10, 10, 1]);
+  const small = await checkout(token, unpaid, "free");
+  assert.equal(small.status, 409); assert.equal(small.body.code, "PLAN_TOO_SMALL");
+});
+
+test("an event over its limit keeps its data but cannot publish until it is upgraded", async () => {
+  const { user, token } = await owner("over-limit@example.test");
+  const event = await readyEvent(user, "wedding");
+  await party(user, event, [10, 10, 5]); // 25 people while unpaid (preparation allows more)
+  // Simulate an event activated under the old invitation-count rule.
+  const reference = (await checkout(token, event, "plus")).body.reference;
+  outcomes.set(reference, {}); await verify(token, event, reference);
+  await Entitlement.updateOne({ workspaceId: event._id }, { $set: { tier: "free" } });
+  const blocked = await publish(token, event);
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
+  assert.equal(await Invitation().countDocuments({ workspaceId: event._id, revokedAt: null }), 3, "nothing is deleted");
+});
+
+test("upgrades charge the current price difference, keep event data and apply exactly once", async () => {
+  const { user, token } = await owner("upgrade@example.test");
+  const event = await readyEvent(user, "wedding");
+  await activate(token, event, "free");
+  await party(user, event, [2, 3]);
+  assert.equal((await publish(token, event)).status, 200);
+  const before = await overview(token, event);
+  assert.deepEqual(before.upgrades.map(({ tier, priceNgn, amountKobo }) => [tier, priceNgn, amountKobo]), [["plus", 500, 50000], ["pro", 3500, 350000]]);
+  assert.equal(before.upgradeNeedsSupport, false);
+  // Same tier and downgrades are refused.
+  assert.equal((await checkout(token, event, "free")).body.code, "PLAN_ACTIVE");
+  const started = await checkout(token, event, "plus");
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  const sent = checkouts.get(started.body.reference);
+  assert.equal(sent.amount, 50000); assert.equal(sent.metadata.kind, "upgrade"); assert.equal(sent.metadata.fromTier, "free");
+  // Customer-paid fee on the ₦500 difference, delivered by verify and webhooks at once.
+  const paid = transactionFor(started.body.reference, { amount: 50750, requested_amount: 50000, fees: 750 });
+  outcomes.set(started.body.reference, paid);
+  const deliveries = await Promise.all([webhook(paid), webhook(paid), verify(token, event, started.body.reference)]);
+  assert.ok(deliveries.every((r) => r.status === 200), JSON.stringify(deliveries.map((r) => r.body)));
+  const entitlement = await Entitlement.findOne({ workspaceId: event._id });
+  assert.equal(entitlement.tier, "plus"); assert.equal(entitlement.upgrades.length, 1);
+  assert.equal(entitlement.upgrades[0].reference, started.body.reference);
+  assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 1);
+  assert.equal((await Purchase.findOne({ reference: started.body.reference })).customerFeeKobo, 750);
+  const after = await overview(token, event);
+  assert.equal(after.plan.tier, "plus"); assert.equal(after.usage.guests, 5); assert.equal(after.published, true, "data and publication are kept");
+  assert.deepEqual(after.upgrades.map(({ tier, priceNgn }) => [tier, priceNgn]), [["pro", 3000]]);
+  assert.equal(after.purchases[0].label, "Upgrade to Plus");
+  assert.equal((await checkout(token, event, "free")).body.code, "PLAN_ACTIVE", "no downgrade");
+  assert.equal((await checkout(token, event, "plus")).body.code, "PLAN_ACTIVE");
+  // Plus -> Pro is ₦3,000; a tampered fromTier is rejected.
+  const pro = (await checkout(token, event, "pro")).body.reference;
+  assert.equal(checkouts.get(pro).amount, 300000);
+  outcomes.set(pro, { metadata: { ...checkouts.get(pro).metadata, fromTier: "free" } });
+  assert.equal((await verify(token, event, pro)).body.purchase.status, "rejected");
+  assert.equal((await Entitlement.findOne({ workspaceId: event._id })).tier, "plus");
+  const pro2 = (await checkout(token, event, "pro")).body.reference;
+  outcomes.set(pro2, {});
+  assert.equal((await verify(token, event, pro2)).body.plan.tier, "pro");
+  assert.equal((await overview(token, event)).upgrades.length, 0);
+});
+
+test("two upgrades paid for the same plan state apply once; the other is held for review", async () => {
+  const { user, token } = await owner("upgrade-race@example.test");
+  const event = await readyEvent(user, "birthday");
+  await activate(token, event, "free");
+  const toPlus = (await checkout(token, event, "plus")).body.reference;
+  const toPro = (await checkout(token, event, "pro")).body.reference;
+  outcomes.set(toPlus, {}); outcomes.set(toPro, {});
+  await Promise.all([webhook(transactionFor(toPlus)), webhook(transactionFor(toPro))]);
+  const purchases = await Purchase.find({ reference: { $in: [toPlus, toPro] } });
+  assert.deepEqual(purchases.map((p) => p.status).sort(), ["duplicate", "success"]);
+  const held = purchases.find((p) => p.status === "duplicate");
+  assert.equal(held.review.state, "open"); assert.equal(held.review.entries[0].action, "flagged");
+  const entitlement = await Entitlement.findOne({ workspaceId: event._id });
+  assert.equal(entitlement.upgrades.length, 1);
+  assert.equal(entitlement.tier, purchases.find((p) => p.status === "success").tier);
+});
+
+test("plans bought at earlier prices are sent to support instead of upgrading", async () => {
+  const { user, token } = await owner("historical@example.test");
+  const event = await readyEvent(user, "wedding");
+  await activate(token, event, "free");
+  await Entitlement.collection.updateOne({ workspaceId: event._id }, { $set: { pricingVersion: "2026-11-23-free-1500-plus-2000-pro-3000" } }); // pricingVersion is immutable through the model
+  const view = await overview(token, event);
+  assert.deepEqual(view.upgrades, []); assert.equal(view.upgradeNeedsSupport, true);
+  const refused = await checkout(token, event, "pro");
+  assert.equal(refused.status, 409); assert.equal(refused.body.code, "UPGRADE_NEEDS_SUPPORT");
+});
+
+test("admins reconcile flagged payments and record refunds; nothing calls Paystack", async () => {
+  const reviews = require("../services/eventPaymentReviews");
+  const admin = await User.create({ email: "nwubachukwuemelie@gmail.com", password: "synthetic-hash", role: "admin", partner1Name: "Admin", partner2Name: "Synthetic" });
+  const adminToken = jwt.sign({ id: admin._id, email: admin.email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  const app = express(); app.use(express.json()); app.use("/super-admin", require("../routes/superAdminRoutes"));
+  const { user, token } = await owner("refunds@example.test");
+  // A non-admin is refused.
+  assert.equal((await as(request(app).get("/super-admin/event-payments/review"), token)).status, 403);
+
+  // Duplicate charge: flagged automatically, refund approved then recorded.
+  const event = await readyEvent(user, "wedding");
+  const first = (await checkout(token, event, "plus")).body.reference;
+  const second = (await checkout(token, event, "plus")).body.reference;
+  outcomes.set(first, {}); outcomes.set(second, {});
+  await verify(token, event, first); await verify(token, event, second);
+  const listed = (await as(request(app).get("/super-admin/event-payments/review?state=open"), adminToken)).body.payments;
+  const duplicate = listed.find((p) => p.reference === second);
+  assert.equal(duplicate.status, "duplicate"); assert.equal(duplicate.refund.basis, "duplicate_charge");
+  const act = (reference, body) => as(request(app).post(`/super-admin/event-payments/${reference}/review`), adminToken).send(body);
+  assert.equal((await act(second, { action: "record_refund", refundReference: "RFD_1" })).status, 409, "approval comes first");
+  assert.equal((await act(second, { action: "approve_refund" })).status, 400, "a decision needs a note");
+  assert.equal((await act(second, { action: "approve_refund", note: "Same card charged twice, confirmed in Paystack." })).status, 200);
+  assert.equal((await act(second, { action: "record_refund" })).status, 400, "the Paystack refund reference is required");
+  const recorded = await act(second, { action: "record_refund", refundReference: "RFD_synthetic_1" });
+  assert.equal(recorded.status, 200, JSON.stringify(recorded.body));
+  assert.equal(recorded.body.payment.status, "refunded"); assert.equal(recorded.body.payment.review.state, "refunded");
+  assert.deepEqual(recorded.body.payment.review.entries.map((e) => e.action), ["flagged", "approve_refund", "record_refund"]);
+  assert.equal((await Entitlement.findOne({ workspaceId: event._id })).tier, "plus", "the original payment's plan stays");
+
+  // Refund request within 7 days on an unpublished event: the plan is removed when the refund is recorded.
+  const request7 = await act(first, { action: "open", note: "Customer asked for a refund on day 2." });
+  assert.equal(request7.status, 200, JSON.stringify(request7.body));
+  assert.equal(request7.body.payment.refund.basis, "within_7_days_unpublished");
+  await act(first, { action: "approve_refund", note: "Within policy." });
+  assert.equal((await act(first, { action: "record_refund", refundReference: "RFD_synthetic_2" })).status, 200);
+  assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 0);
+  assert.equal((await publish(token, event)).status, 402, "a refunded event is unpaid again");
+
+  // Published, or older than 7 days: outside the standard policy (advisory only).
+  const published = await readyEvent(user, "birthday");
+  const paidRef = await activate(token, published, "free");
+  assert.equal((await publish(token, published)).status, 200);
+  assert.ok((await Workspace.findById(published._id)).firstPublishedAt);
+  assert.equal((await act(paidRef, { action: "open", note: "Asked after publishing." })).body.payment.refund.basis, "published");
+  assert.equal((await act(paidRef, { action: "approve_refund", note: "Service failure." })).status, 200);
+  const stillLive = await act(paidRef, { action: "record_refund", refundReference: "RFD_synthetic_3" });
+  assert.equal(stillLive.status, 409); assert.equal(stillLive.body.code, "EVENT_PUBLISHED");
+  assert.equal((await act(paidRef, { action: "close_no_refund", note: "Resolved without refund." })).body.payment.review.state, "closed_no_refund");
+  assert.equal(await Entitlement.countDocuments({ workspaceId: published._id }), 1);
+
+  const old = await readyEvent(user, "birthday");
+  const oldRef = await activate(token, old, "free");
+  await Purchase.updateOne({ reference: oldRef }, { $set: { paidAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+  const oldPurchase = await Purchase.findOne({ reference: oldRef });
+  assert.equal(reviews.refundEligibility(oldPurchase, await Workspace.findById(old._id)).basis, "outside_window");
+
+  // An upgrade refund reverts to the previous plan; the activation cannot be refunded before it.
+  const up = await readyEvent(user, "wedding");
+  const base = await activate(token, up, "free");
+  const upRef = (await checkout(token, up, "pro")).body.reference;
+  outcomes.set(upRef, {}); await verify(token, up, upRef);
+  await act(base, { action: "open", note: "Refund requested." }); await act(base, { action: "approve_refund", note: "Within policy." });
+  assert.equal((await act(base, { action: "record_refund", refundReference: "RFD_synthetic_4" })).body.code, "REFUND_ORDER");
+  await act(upRef, { action: "open", note: "Refund requested." }); await act(upRef, { action: "approve_refund", note: "Within policy." });
+  assert.equal((await act(upRef, { action: "record_refund", refundReference: "RFD_synthetic_5" })).status, 200);
+  assert.equal((await Entitlement.findOne({ workspaceId: up._id })).tier, "free");
+  assert.equal((await act(base, { action: "record_refund", refundReference: "RFD_synthetic_6" })).status, 200);
+  assert.equal(await Entitlement.countDocuments({ workspaceId: up._id }), 0);
+  assert.ok(externalAttempts === 0);
+});

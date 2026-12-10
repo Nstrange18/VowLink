@@ -4,6 +4,7 @@ const Inquiry = require("../models/Inquiry");
 const Invitation = require("../models/Invitation");
 const RSVP = require("../models/RSVP");
 const { protect } = require("../middleware/auth");
+const { listReviews, reviewAction } = require("../services/eventPaymentReviews");
 
 const router = express.Router();
 
@@ -73,6 +74,26 @@ router.delete("/couples/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: "Failed to delete couple account", error: error.message });
   }
+});
+
+// Event-plan payment reconciliation. Records decisions only; refunds are issued
+// in the Paystack dashboard. See docs/commercial-policies.md.
+const reviewError = (res, error) => {
+  if (error.status) return res.status(error.status).json({ message: error.message, code: error.code });
+  console.error("[EVENT PAYMENT REVIEW]", error.message);
+  return res.status(500).json({ message: "Could not update the payment review." });
+};
+
+router.get("/event-payments/review", async (req, res) => {
+  try {
+    res.status(200).json({ payments: await listReviews({ state: typeof req.query.state === "string" ? req.query.state : undefined }) });
+  } catch (error) { reviewError(res, error); }
+});
+
+router.post("/event-payments/:reference/review", async (req, res) => {
+  try {
+    res.status(200).json({ payment: await reviewAction(req.user.id, req.params.reference, req.body) });
+  } catch (error) { reviewError(res, error); }
 });
 
 module.exports = router;

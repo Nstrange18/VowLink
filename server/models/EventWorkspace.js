@@ -29,6 +29,8 @@ const schema = new mongoose.Schema({
   wedding: { type: weddingDetailsSchema, default: undefined },
   birthday: { type: birthdayDetailsSchema, default: undefined },
   invitationSettings: { type: invitationSettingsSchema, default: undefined },
+  // First time the invitation was published. Never cleared; refund eligibility depends on it.
+  firstPublishedAt: { type: Date },
   // Phase 4B guest-facing content. Absent on legacy compatibility records.
   schedule: { type: [scheduleItemSchema], default: undefined },
   faq: { type: faqSchema, default: undefined },
