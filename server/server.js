@@ -128,32 +128,39 @@ const PORT = process.env.PORT || 5000;
 const { startWeddingDayScheduler } = require("./services/weddingDayEmails");
 const { isProduction, isLocalMongoUri } = require("./utils/runtimeSafety");
 
-app.listen(PORT, async () => {
-  console.log(`Server running on port ${PORT}`);
-
+// Connects once the database is reachable. A database started after the API
+// (common locally) is picked up by the retry instead of leaving sign-in broken
+// until the server is restarted.
+let schedulerStarted = false;
+const connected = (label) => {
+  console.log(`MongoDB connected successfully (${label})`);
+  // Wedding-day emails run only where scheduled emails are switched on (production by default).
+  if (!schedulerStarted) { schedulerStarted = true; startWeddingDayScheduler(); }
+};
+async function connectDatabase(attempt = 1) {
   try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log(`MongoDB connected successfully (${isLocalMongoUri(process.env.MONGO_URI) ? "local database" : "remote database"})`);
-
-    // Wedding-day emails run only where scheduled emails are switched on (production by default).
-    startWeddingDayScheduler();
+    await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+    return connected(isLocalMongoUri(process.env.MONGO_URI) ? "local database" : "remote database");
   } catch (error) {
-    console.log("MongoDB Atlas connection failed:", error.message);
-    // Production never falls back to another database; it reports the outage instead.
-    if (isProduction()) {
-      console.log("Server is running but database connection is offline!");
-      return;
-    }
+    console.log("MongoDB connection failed:", error.message);
+  }
+  // Production never falls back to another database; it keeps retrying its own.
+  if (!isProduction() && attempt === 1) {
     try {
       console.log("Attempting local MongoDB fallback...");
-      await mongoose.connect("mongodb://127.0.0.1:27017/vowlink");
-      console.log("MongoDB connected successfully (Local Fallback)");
-
-      startWeddingDayScheduler();
+      await mongoose.connect("mongodb://127.0.0.1:27017/vowlink", { serverSelectionTimeoutMS: 5000 });
+      return connected("Local Fallback");
     } catch (localError) {
       console.log("Local MongoDB fallback failed:", localError.message);
-      console.log("Server is running but database connection is offline!");
     }
   }
+  const delay = Math.min(30000, 5000 * attempt);
+  console.log(`Server is running but the database is offline. Retrying in ${delay / 1000}s...`);
+  setTimeout(() => connectDatabase(attempt + 1), delay).unref?.();
+}
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+  connectDatabase();
 });
 // Nodemon trigger comment - forced restart to reconnect to MongoDB Atlas (updated)

@@ -8,6 +8,9 @@ const Toaster = ({ theme = 'dark', ...props }) => (
     theme={theme}
     className="toaster group vl-toaster"
     position="bottom-right"
+    // Clear of sticky save bars and RSVP bars at the bottom of the page.
+    offset={{ bottom: 92, right: 24 }}
+    mobileOffset={{ bottom: 88, left: 12, right: 12 }}
     closeButton
     icons={{
       success: <Icon icon="lucide:circle-check" className="vl-toast-icon" />,

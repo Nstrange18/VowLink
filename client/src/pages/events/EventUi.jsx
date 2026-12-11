@@ -14,7 +14,7 @@ export function SaveBar({ form, busy, dirty, notice, error, label = 'Save change
 }
 
 // Native modal: bottom sheet on phones, centred dialog on larger screens.
-export function Sheet({ title, onClose, children }) {
+export function Sheet({ title, onClose, children, className = "" }) {
   const dialog = useRef(null)
   const titleId = useId()
   useLayoutEffect(() => {
@@ -23,7 +23,7 @@ export function Sheet({ title, onClose, children }) {
     element.querySelector('[data-autofocus]')?.focus()
     return () => element.close()
   }, [])
-  return <dialog ref={dialog} className="sheet" aria-labelledby={titleId} onCancel={cancel => { cancel.preventDefault(); onClose() }}>
+  return <dialog ref={dialog} className={`sheet ${className}`.trim()} aria-labelledby={titleId} onCancel={cancel => { cancel.preventDefault(); onClose() }}>
     <header className="sheet-head"><h2 id={titleId}>{title}</h2><button type="button" className="hdr-icon-btn" aria-label="Close" onClick={onClose}><UiGlyph name="close" /></button></header>
     {children}
   </dialog>

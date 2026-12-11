@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
@@ -6,8 +6,8 @@ import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import EventShell from './EventShell'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
-import useEventLeaveGuard from './useEventLeaveGuard'
-import EventInvitationCard, { INVITATION_TEMPLATES } from './EventInvitationCard'
+import { templateName } from './EventInvitationCard'
+import EventInvitationBuilder from './EventInvitationBuilder'
 import { ScheduleEditor, FaqEditor, GalleryManager, WishesManager } from './EventContentEditors'
 import EventCheckInPanel from './EventCheckInPanel'
 import { SeatingManager, GiftsEditor } from './EventSeatingAndGifts'
@@ -18,7 +18,7 @@ import EventArt from './EventArt'
 import UiGlyph from './UiGlyph'
 import { EventNavGroups, NAV_LABELS } from './EventNavigation'
 import { formatEventDate, formatWeekday, daysUntil, countdownLabel, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
-import { eventMeta, persona, scheduleShort, typeLabel } from './eventCatalog'
+import { eventMeta, scheduleShort, typeLabel } from './eventCatalog'
 import { formatEventTime } from './eventTime'
 
 const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event.', invitation: 'Create an invitation that feels like your occasion.',
@@ -61,8 +61,8 @@ function Management({ id, view }) {
     {event && <>
         {view !== 'dashboard' && <Masthead event={event} data={data} intro={DESCRIPTIONS[view]} label={NAV_LABELS(event)[view]} />}
         {view === 'dashboard' && <Dashboard data={data} refresh={reload} />}
-        {view === 'guests' && <EventGuests key={id} id={id} published={data.settings.published && data.publicationEnabled} event={event} deadline={data.settings.rsvpDeadline} counts={data.counts} onChanged={reload} />}
-        {view === 'invitation' && <InvitationEditor key={id} initial={data} />}
+        {view === 'guests' && <EventGuests key={id} id={id} published={data.settings.published && data.publicationEnabled} event={event} deadline={data.settings.rsvpDeadline} counts={data.counts} limit={data.guestLimit} plan={data.plan} onChanged={reload} />}
+        {view === 'invitation' && <EventInvitationBuilder key={id} initial={data} />}
         {view === 'schedule' && <ScheduleEditor key={id} id={id} type={event.type} />}
         {view === 'faq' && <FaqEditor key={id} id={id} />}
         {view === 'gallery' && <GalleryManager key={id} id={id} type={event.type} />}
@@ -166,83 +166,11 @@ function Dashboard({ data, refresh }) {
         <header><h3 id="tools-heading">Shortcuts</h3></header>
         <div className="quick-actions">
           <Link className="quick-action" to={`${base}/guests`}><Icon icon="lucide:users" aria-hidden="true" /><strong>Guests</strong><small>{counts.invitations} invitations</small></Link>
-          <Link className="quick-action" to={`${base}/invitation`}><Icon icon="lucide:mail-open" aria-hidden="true" /><strong>Invitation</strong><small>{settings.template === 'floral' ? 'Floral' : 'Minimalist'} design</small></Link>
+          <Link className="quick-action" to={`${base}/invitation`}><Icon icon="lucide:mail-open" aria-hidden="true" /><strong>Invitation</strong><small>{templateName(settings.template)} design</small></Link>
           <Link className="quick-action" to={`${base}/wishes`}><Icon icon="lucide:heart-handshake" aria-hidden="true" /><strong>Wishes</strong><small>Messages from guests</small></Link>
           <Link className="quick-action" to={`${base}/setup`}><Icon icon="lucide:settings-2" aria-hidden="true" /><strong>Details</strong><small>Date, venue, names</small></Link>
         </div>
       </section>
     </div>
-  </>
-}
-// Curated accents per personality; any custom colour is still allowed.
-const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
-const OCCASION_SWATCHES = [['Midnight navy', '#1f3a5f'], ['Teal', '#1f7a72'], ['Champagne gold', '#96702e'], ['Plum', '#5b3a6e'], ['Forest', '#2f5d45'], ['Ink', '#26303f']]
-const BIRTHDAY_SWATCHES = [['Coral', '#d9603b'], ['Saffron', '#c98a0b'], ['Teal', '#1f7a72'], ['Berry', '#a3346b'], ['Royal blue', '#2f55c0'], ['Champagne gold', '#96702e']]
-function InvitationEditor({ initial }) {
-  const isCurrent = useEventScope()
-  const [event, setEvent] = useState(initial.event)
-  const [values, setValues] = useState(initial.settings)
-  const [savedValues, setSavedValues] = useState(initial.settings)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [device, setDevice] = useState('desktop')
-  const pending = useRef(null)
-  const dirty = JSON.stringify(values) !== JSON.stringify(savedValues)
-  const blocker = useEventLeaveGuard(dirty, busy, isCurrent)
-  function save() {
-    if (pending.current) return pending.current
-    setBusy(true); setError(''); setNotice('')
-    pending.current = (async () => {
-      try {
-        const response = await api.put(`/events/${event.id}/invitation`, { ...values, revision: event.revision })
-        if (!isCurrent()) return false
-        if (response.data.event.id !== event.id) throw new Error('Unexpected event response')
-        setEvent(response.data.event); setValues(response.data.settings); setSavedValues(response.data.settings); setNotice('Invitation changes saved.'); return true
-      } catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Save interrupted. Your edits are still here.'); return false }
-      finally { pending.current = null; if (isCurrent()) setBusy(false) }
-    })()
-    return pending.current
-  }
-  const change = patch => { setValues(current => ({ ...current, ...patch })); setNotice('') }
-  const canPublish = initial.publicationEnabled && (initial.plan || savedValues.published)
-  const swatches = persona(event.type) === 'wedding' ? WEDDING_SWATCHES : persona(event.type) === 'birthday' ? BIRTHDAY_SWATCHES : OCCASION_SWATCHES
-  return <>
-    {error && <p role="alert" className="event-error">{error} Your edits have been retained. Reload this page to load changes from another tab.</p>}
-    <div className="builder">
-      <form className="builder-controls" id="invitation-builder" onSubmit={submit => { submit.preventDefault(); save() }}>
-        <fieldset className="event-form-fields" disabled={busy}>
-          <section className="builder-section surface event-form" aria-labelledby="b-template"><h3 id="b-template"><span>1</span>Template</h3>
-            <div className="template-picker" role="radiogroup" aria-labelledby="b-template">{INVITATION_TEMPLATES.map(template => <label key={template.id} className="template-option">
-              <input type="radio" name="template" value={template.id} checked={values.template === template.id} onChange={() => change({ template: template.id })} aria-label={`${template.name} template`} />
-              <span className="template-thumb" aria-hidden="true"><EventInvitationCard event={event} settings={{ ...values, template: template.id }} guest={{ guestName: 'Guest', allowedGuests: 1 }} /></span>
-              <strong>{template.name}</strong><small>{template.note}</small>
-            </label>)}</div>
-          </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-colour"><h3 id="b-colour"><span>2</span>Accent colour</h3>
-            <div className="swatches" role="radiogroup" aria-labelledby="b-colour">{swatches.map(([name, hex]) => <label key={hex} className="swatch" title={name} style={{ '--swatch': hex }}>
-              <input type="radio" name="accent" value={hex} checked={values.accent.toLowerCase() === hex} onChange={() => change({ accent: hex })} aria-label={name} /><span />
-            </label>)}
-              <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div>
-          </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-words"><h3 id="b-words"><span>3</span>Words &amp; timing</h3>
-            <div><label>Invitation message<textarea required maxLength={2000} rows={5} value={values.message} onChange={e => change({ message: e.target.value })} aria-describedby="message-meta" /></label><p id="message-meta" className="field-meta"><span>Shown under each guest’s name</span><span>{values.message.length} / 2000</span></p></div>
-            <label>RSVP deadline (optional, UTC)<input type="datetime-local" value={values.rsvpDeadline ? values.rsvpDeadline.slice(0, 16) : ''} onChange={e => change({ rsvpDeadline: e.target.value ? `${e.target.value}:00.000Z` : null })} /></label>
-          </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>4</span>Publish</h3>
-            <label className="publish-row"><input type="checkbox" checked={values.published} disabled={!canPublish} onChange={e => change({ published: e.target.checked })} />
-              <span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span></label>
-            {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}
-          </section>
-        </fieldset>
-      </form>
-      <section className="builder-stage" aria-label="Invitation preview">
-        <div className="stage-toolbar"><p className="eyebrow">Live preview</p>
-          <div className="segmented" role="group" aria-label="Preview size">{[['desktop', 'Desktop'], ['mobile', 'Phone']].map(([key, label]) => <button key={key} type="button" aria-pressed={device === key} onClick={() => setDevice(key)}><Icon icon={key === 'desktop' ? 'lucide:monitor' : 'lucide:smartphone'} aria-hidden="true" /> {label}</button>)}</div></div>
-        <div className="stage"><EventArt event={event} /><div className={`stage-frame is-${device}`}><div className="device"><EventInvitationCard event={event} settings={values} guest={{ guestName: 'Your guest', allowedGuests: 1 }} /></div></div></div>
-      </section>
-    </div>
-    <SaveBar form="invitation-builder" region="Save invitation" busy={busy} dirty={dirty} notice={notice} />
-    <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
   </>
 }

@@ -34,6 +34,7 @@ const EventsPage = lazy(() => import('./pages/events/EventsPage'))
 const EventSetupPage = lazy(() => import('./pages/events/EventSetupPage'))
 const EventManagementPage = lazy(() => import('./pages/events/EventManagementPage'))
 const PublicEventInvitationPage = lazy(() => import('./pages/events/PublicEventInvitationPage'))
+const PublicEventRegistrationPage = lazy(() => import('./pages/events/PublicEventRegistrationPage'))
 const EventCheckInScanPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInScanPage })))
 const EventCheckInStaffPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInStaffPage })))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
@@ -51,7 +52,7 @@ const GUEST_THEME_PREFIX = 'vowlink_guest_theme_'
 
 const PUBLIC_ROUTE_META = {
   '/': {
-    title: 'VowLink | Digital Wedding Invitations, RSVP Tracking and Guest Planning',
+    title: 'VowLink | Digital Invitations, RSVPs and Guest Management for Every Occasion',
     description: 'Create elegant digital wedding invitations, send personalized guest links, collect RSVPs, manage WhatsApp sharing, and organize wedding details in one VowLink portal.',
   },
   '/features': {
@@ -83,7 +84,7 @@ const isPrivateRoute = (pathname) => (
   pathname.startsWith('/events') ||
   pathname.startsWith('/rsvp-response') ||
   pathname.startsWith('/check-in/') || pathname.startsWith('/event-check-in/') ||
-  pathname.startsWith('/invite/') || pathname.startsWith('/event-invite/')
+  pathname.startsWith('/invite/') || pathname.startsWith('/event-invite/') || pathname.startsWith('/event-register/')
 )
 
 const RouteMetadata = () => {
@@ -95,11 +96,11 @@ const RouteMetadata = () => {
   }
 
   if (isPrivateRoute(pathname)) {
-    const eventAccountRoute = pathname === '/signup' || pathname === '/admin/login' || pathname.startsWith('/events') || pathname.startsWith('/event-invite/') || pathname.startsWith('/event-check-in/')
+    const eventAccountRoute = pathname === '/signup' || pathname === '/admin/login' || pathname.startsWith('/events') || pathname.startsWith('/event-invite/') || pathname.startsWith('/event-register/') || pathname.startsWith('/event-check-in/')
     return (
       <SEO
-        title={pathname.startsWith('/event-invite/') ? 'VowLink | You are invited' : eventAccountRoute ? 'VowLink | Your events' : 'VowLink Private Wedding Portal'}
-        description={pathname.startsWith('/event-invite/') ? 'Your personal event invitation and RSVP.' : eventAccountRoute ? 'Your VowLink account and private event setup.' : 'Private VowLink wedding portal page for couples, guests, or administrators.'}
+        title={pathname.startsWith('/event-invite/') ? 'VowLink | You are invited' : pathname.startsWith('/event-register/') ? 'VowLink | Register for this event' : eventAccountRoute ? 'VowLink | Your events' : 'VowLink | Private portal'}
+        description={pathname.startsWith('/event-invite/') ? 'Your personal event invitation and RSVP.' : pathname.startsWith('/event-register/') ? 'Register to attend and receive your personal invitation.' : eventAccountRoute ? 'Your VowLink account and private event setup.' : 'Private VowLink wedding portal page for couples, guests, or administrators.'}
         path={pathname}
         noindex
       />
@@ -180,7 +181,7 @@ function AppContent() {
       {/* Event workspace pages place the theme switch in their own header. */}
       {!location.pathname.startsWith('/events') && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />
-      {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
+      {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-register/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
       <RouteMetadata />
       <ScrollToTop />
       <ThemeControlContext.Provider value={{ theme, toggleTheme }}>
@@ -198,6 +199,7 @@ function AppContent() {
         {/* Guest routes */}
         <Route path="/invite/:slug" element={<InvitePage setThemePreference={setThemePreference} />} />
         <Route path="/event-invite/:token" element={<PublicEventInvitationPage />} />
+        <Route path="/event-register/:slug" element={<PublicEventRegistrationPage />} />
         <Route path="/event-check-in/staff" element={<EventCheckInStaffPage />} />
         <Route path="/event-check-in/:token" element={<EventCheckInScanPage />} />
         <Route path="/check-in/staff" element={<CheckInStaffPage />} />

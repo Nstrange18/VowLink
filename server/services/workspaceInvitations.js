@@ -8,7 +8,7 @@ const { editableEvent, workspacePublic } = require("./eventSetup");
 const { runRsvpTransaction } = require("../utils/rsvpTransactions");
 const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
-const { invitationsEnabled } = require("../utils/eventInvitationContracts");
+const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
@@ -29,6 +29,8 @@ function planSummary(event) {
   const plan = planFor(entitlement?.tier);
   return plan ? { tier: entitlement.tier, ...plan, activatedAt: entitlement.activatedAt } : null;
 }
+// Guests see the design, never the registration configuration or capacity.
+const publicSettings = config => { const { registration, ...rest } = config; return rest; };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const only = (body, allowed) => {
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key))) throw fail(400, "Unexpected request fields.");
@@ -46,8 +48,18 @@ async function ready(accountId, id) {
 }
 // shared.rsvpDeadline is the sole deadline authority; design/publication fields
 // belong to invitationSettings. Setup edits must preserve an omitted deadline.
-const settings = event => ({ template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...event.invitationSettings?.toObject(), rsvpDeadline: event.shared?.rsvpDeadline || null });
+const DESIGN_DEFAULTS = { font: "classic", layout: "centered", imagery: "motif", tone: "light", showDescription: true };
+const settings = event => {
+  const saved = event.invitationSettings?.toObject() || {};
+  const registration = saved.registration ? { enabled: Boolean(saved.registration.enabled), slug: saved.registration.slug || null, maxPeople: saved.registration.maxPeople ?? null, partyMax: saved.registration.partyMax || 1 } : { enabled: false, slug: null, maxPeople: null, partyMax: 1 };
+  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
+};
+// Stored when the organizer leaves them blank (the legacy schema requires both).
+// Never shown as a personal greeting or note.
+const DEFAULT_GREETING = "You’re invited", DEFAULT_NOTE = "Celebrate with us.";
+const personal = (value, fallback) => (value && value !== fallback ? value : "");
 const guestPublic = guest => ({ id: String(guest._id), guestName: guest.guestName, allowedGuests: guest.allowedGuests, category: guest.category, revision: guest.__v || 0, token: guest.slug,
+  email: guest.email || "", group: guest.group || "", greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE), source: guest.source || "manual",
   phoneNumber: guest.phoneNumber || "", whatsapp: { invitationAt: guest.whatsappShares?.invitationAt || null, reminderAt: guest.whatsappShares?.reminderAt || null } });
 // Same normalization as legacy manual WhatsApp sharing: local 0XXXXXXXXXX
 // numbers become 234XXXXXXXXXX; otherwise international digits only.
@@ -91,13 +103,26 @@ async function listGuests(accountId, id, page = "1") {
   const byId = new Map(responses.map(response => [String(response.invitationId), response]));
   return { guests: guests.map(guest => ({ ...guestPublic(guest), response: byId.get(String(guest._id)) ? { attending: byId.get(String(guest._id)).attending, numberOfGuests: byId.get(String(guest._id)).numberOfGuests } : null })), total, page: Number(page), pages: Math.ceil(total / 25) };
 }
+const GUEST_CATEGORIES = ["VIP", "Family", "Friend", "Colleague", "Guest"];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function normalizeEmail(value) {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value !== "string" || value.trim().length > 254 || (value.trim() && !EMAIL.test(value.trim()))) throw fail(400, "Check the email address.");
+  return value.trim().toLowerCase();
+}
+// Optional personal fields: omitted keeps the stored value, blank clears it.
+const optional = (input, key, name, maximum) => (input[key] === undefined ? {} : { [key]: text(input[key], name, maximum, false) });
 function guestInput(input, editing) {
-  only(input, ["guestName", "allowedGuests", "category", "phoneNumber", ...(editing ? ["revision"] : [])]);
+  only(input, ["guestName", "allowedGuests", "category", "phoneNumber", "email", "group", "greeting", "customMessage", ...(editing ? ["revision"] : [])]);
   const guestName = text(input.guestName, "guest name", 160);
   if (!Number.isInteger(input.allowedGuests) || input.allowedGuests < 1 || input.allowedGuests > 10) throw fail(400, "Invitation allowance must be between 1 and 10.");
-  if (!["VIP", "Family", "Friend", "Colleague", "Guest"].includes(input.category)) throw fail(400, "Choose a guest category.");
+  if (!GUEST_CATEGORIES.includes(input.category)) throw fail(400, "Choose a guest category.");
   if (editing) revision(input.revision);
-  return { guestName, allowedGuests: input.allowedGuests, category: input.category, ...(input.phoneNumber !== undefined ? { phoneNumber: normalizePhone(input.phoneNumber) } : {}) };
+  const values = { guestName, allowedGuests: input.allowedGuests, category: input.category, ...(input.phoneNumber !== undefined ? { phoneNumber: normalizePhone(input.phoneNumber) } : {}),
+    ...(input.email !== undefined ? { email: normalizeEmail(input.email) } : {}), ...optional(input, "group", "group", 60), ...optional(input, "greeting", "greeting", 160), ...optional(input, "customMessage", "personal message", 1000) };
+  if (values.greeting === "") values.greeting = DEFAULT_GREETING;
+  if (values.customMessage === "") values.customMessage = DEFAULT_NOTE;
+  return values;
 }
 async function createGuest(accountId, id, key, input) {
   const event = await ready(accountId, id);
@@ -119,7 +144,7 @@ async function createGuest(accountId, id, key, input) {
         const limit = guestLimit(tier);
         const people = await admittedPeople(id, session) + values.allowedGuests;
         if (people > limit) throw Object.assign(fail(409, limitMessage(tier, limit, people)), { code: "GUEST_LIMIT_REACHED" });
-        const [created] = await WorkspaceInvitation.create([{ ...values, workspaceId: id, userId: accountId, greeting: "You’re invited", customMessage: "Celebrate with us.", slug: crypto.randomBytes(24).toString("hex"), creationKey: key, creationFingerprint: fingerprint }], { session });
+        const [created] = await WorkspaceInvitation.create([{ workspaceId: id, userId: accountId, greeting: DEFAULT_GREETING, customMessage: DEFAULT_NOTE, ...values, slug: crypto.randomBytes(24).toString("hex"), creationKey: key, creationFingerprint: fingerprint }], { session });
         return created;
       }, TRANSACTION);
     }
@@ -158,11 +183,20 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
   });
 }
 async function saveSettings(accountId, id, input) {
-  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline"]);
+  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "showDescription", "registration"]);
   revision(input.revision);
   const event = await ready(accountId, id);
   if (event.__v !== input.revision) throw fail(409, "This event changed in another tab. Reload before saving.");
-  if (typeof input.published !== "boolean" || !["minimalist", "floral"].includes(input.template) || typeof input.accent !== "string" || !/^#[0-9a-f]{6}$/i.test(input.accent)) throw fail(400, "Check invitation settings.");
+  if (typeof input.published !== "boolean" || !INVITATION_TEMPLATES.includes(input.template) || typeof input.accent !== "string" || !/^#[0-9a-f]{6}$/i.test(input.accent)) throw fail(400, "Check invitation settings.");
+  // Design choices are optional: an older client that omits them keeps what is saved.
+  const current = settings(event);
+  const choose = (key, allowed) => {
+    if (input[key] === undefined) return current[key];
+    if (!allowed.includes(input[key])) throw fail(400, "Check invitation settings.");
+    return input[key];
+  };
+  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]) };
+  const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
   if (input.published && !event.invitationSettings?.published) {
     // Publishing needs this event's own plan, covering its current guest list.
@@ -173,12 +207,24 @@ async function saveSettings(accountId, id, input) {
   }
   const deadline = input.rsvpDeadline === null ? null : new Date(input.rsvpDeadline);
   if (deadline && (!Number.isFinite(deadline.getTime()) || typeof input.rsvpDeadline !== "string")) throw fail(400, "Check the RSVP deadline.");
-  event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), published: input.published };
+  event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), ...design, published: input.published, ...(registration ? { registration } : {}) };
   // Refund eligibility depends on whether the event was ever published.
   if (input.published && !event.firstPublishedAt) event.firstPublishedAt = new Date();
   event.shared.rsvpDeadline = deadline;
   try { await event.save(); } catch (error) { if (error.name === "VersionError") throw fail(409, "This event changed in another tab. Reload before saving."); throw error; }
   return { event: workspacePublic(event), settings: settings(event), publicationEnabled: invitationsEnabled(), plan: planSummary(event) };
+}
+// Open registration settings. The public link slug is issued once and kept.
+function registrationInput(value, current, event) {
+  if (value === undefined) return event.invitationSettings?.registration ? current : null;
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["enabled", "maxPeople", "partyMax", "slug"].includes(key))) throw fail(400, "Check the registration settings.");
+  if (typeof value.enabled !== "boolean") throw fail(400, "Check the registration settings.");
+  const maxPeople = value.maxPeople === null || value.maxPeople === undefined || value.maxPeople === "" ? null : value.maxPeople;
+  if (maxPeople !== null && (!Number.isInteger(maxPeople) || maxPeople < 1 || maxPeople > 500)) throw fail(400, "Registration capacity must be between 1 and 500 people, or left blank.");
+  const partyMax = value.partyMax === undefined ? current.partyMax : value.partyMax;
+  if (!Number.isInteger(partyMax) || partyMax < 1 || partyMax > 10) throw fail(400, "People per registration must be between 1 and 10.");
+  const slug = current.slug || (value.enabled ? crypto.randomBytes(12).toString("hex") : undefined);
+  return { enabled: value.enabled, maxPeople, partyMax, ...(slug ? { slug } : {}) };
 }
 async function publicInvitation(token, session) {
   if (!invitationsEnabled() || !/^[a-f0-9]{48}$/.test(token)) throw fail(404, "Invitation not available.");
@@ -201,7 +247,7 @@ async function publicView(token) {
   // of an event whose check-in tool is available.
   const entry = featureAccess(event, "checkIn").available && response?.attending === "Yes" && response.numberOfGuests > 0
     ? { token: await require("./workspaceCheckIn").ensureCheckInToken(guest), checkedIn: Boolean(guest.checkedIn) } : null;
-  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: config, guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()),
+  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: publicSettings(config), guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests, greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE) }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()),
     content: await require("./workspaceContent").publicContent(event), entry };
 }
 async function respond(token, input) {
@@ -237,4 +283,5 @@ async function respond(token, input) {
     }); } catch (error) { if (error.code !== 11000 || attempt === 1) throw error; }
   }
 }
-module.exports = { planSummary, admittedPeople, dashboard, listGuests, createGuest, editGuest, saveSettings, publicView, respond, ready, currentResponses, publicInvitation };
+module.exports = { planSummary, admittedPeople, dashboard, listGuests, createGuest, editGuest, saveSettings, publicView, respond, ready, currentResponses, publicInvitation,
+  settings, publicSettings, guestPublic, normalizePhone, normalizeEmail, limitMessage, fail, only, text, GUEST_CATEGORIES, DEFAULT_GREETING, DEFAULT_NOTE, personal, TRANSACTION };

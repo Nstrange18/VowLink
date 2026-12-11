@@ -8,7 +8,7 @@ import UiGlyph from './UiGlyph'
 // Plan, checkout and publishing for one event. Prices, limits and payment
 // results always come from the server; nothing here assumes a payment worked.
 const naira = amount => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(amount)
-const PLAN_COPY = { free: 'For an intimate celebration', plus: 'For most weddings and parties', pro: 'For large events with a team at the door' }
+const PLAN_COPY = { free: 'For an intimate gathering', plus: 'For most celebrations and gatherings', pro: 'For large events with a team at the door' }
 const featureList = plan => [
   `Up to ${plan.guests} invited guests`,
   'Personal invitation links and RSVP',

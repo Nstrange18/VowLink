@@ -6,10 +6,12 @@ import EventManagementPage from './EventManagementPage'
 import PublicEventInvitationPage from './PublicEventInvitationPage'
 import { EventCheckInScanPage } from './EventCheckInPage'
 import api from '../../utils/api'
+import { toast } from '../../utils/toast'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,UVI=') } }))
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }))
 
 const wedding = { id: 'W1', type: 'wedding', setupState: 'ready', revision: 4, shared: { title: 'Ada and Tobi', eventDate: '2031-06-01', timezone: 'Africa/Lagos', locationState: 'to_be_announced' }, wedding: { partner1Name: 'Ada', partner2Name: 'Tobi' } }
 const birthday = { ...wedding, id: 'B1', type: 'birthday', shared: { ...wedding.shared, title: 'Robin turns 30' }, wedding: undefined, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } }
@@ -186,7 +188,7 @@ test('WhatsApp reminder records the share first, then opens the organizer’s ow
   const row = (await screen.findByRole('heading', { name: 'Guest Two' })).closest('li')
   await user.click(within(row).getByRole('button', { name: 'More actions for Guest Two' }))
   await user.click(within(row).getByRole('button', { name: 'WhatsApp reminder' }))
-  await screen.findByText('WhatsApp opened for Guest Two. Press send in WhatsApp to deliver it.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('WhatsApp opened for Guest Two. Press send in WhatsApp to deliver it.'))
   expect(api.post).toHaveBeenCalledWith('/events/W1/guests/g2/whatsapp-share', { kind: 'reminder' })
   expect(tab.location.href).toMatch(/^https:\/\/wa\.me\/2348031234567\?text=/)
   expect(decodeURIComponent(tab.location.href)).toContain(`/event-invite/${'t'.repeat(48)}`)
@@ -229,7 +231,7 @@ test('guest search and reply filter look across every page of the list', async (
     : path.includes('/guests?page=2') ? { data: { guests: [person('b', 'Bola Ade', { attending: 'Yes', numberOfGuests: 2 })], total: 2, page: 2, pages: 2 } } : base(path))
   mount('/events/W1/guests')
   await screen.findByRole('heading', { name: 'Ada Obi' })
-  await user.type(screen.getByRole('searchbox', { name: 'Search guests by name' }), 'bola')
+  await user.type(screen.getByRole('searchbox', { name: 'Search guests' }), 'bola')
   await screen.findByRole('heading', { name: 'Bola Ade' })
   expect(screen.queryByRole('heading', { name: 'Ada Obi' })).toBeNull()
   await user.click(screen.getByRole('button', { name: /^Awaiting/ }))

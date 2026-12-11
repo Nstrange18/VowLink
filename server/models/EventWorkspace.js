@@ -71,4 +71,6 @@ schema.pre("validate", function () {
 schema.index({ ownerUserId: 1, type: 1 });
 schema.index({ ownerUserId: 1, isDefault: 1 }, { unique: true, partialFilterExpression: { isDefault: true } });
 schema.index({ ownerUserId: 1, creationKey: 1 }, { unique: true, partialFilterExpression: { creationKey: { $type: "string" } } });
+// Public registration links resolve to exactly one event.
+schema.index({ "invitationSettings.registration.slug": 1 }, { unique: true, partialFilterExpression: { "invitationSettings.registration.slug": { $type: "string" } } });
 module.exports = mongoose.model("EventWorkspace", schema);

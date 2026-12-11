@@ -11,6 +11,11 @@ schema.add({
   creationFingerprint: { type: String, required: true, immutable: true, select: false },
   // Organizer-entered contact for manual WhatsApp sharing. Never public.
   phoneNumber: { type: String, trim: true, maxlength: 20, default: "" },
+  // Organizer-entered email (manual, CSV or registration). Never public.
+  email: { type: String, trim: true, lowercase: true, maxlength: 254, default: "" },
+  // Free-text grouping for any event: "Speakers", "Bride's side", "Table hosts".
+  group: { type: String, trim: true, maxlength: 60, default: "" },
+  source: { type: String, enum: ["manual", "import", "registration"], default: "manual" },
   // Manual WhatsApp shares opened by the organizer (no provider send happens).
   whatsappShares: { type: new mongoose.Schema({
     invitationAt: Date, invitationCount: { type: Number, default: 0 },

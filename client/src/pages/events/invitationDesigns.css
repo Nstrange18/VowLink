@@ -1,0 +1,83 @@
+/* Invitation designs: templates, typography, layout, imagery and tone.
+   Selectors repeat classes where they must outrank persona backgrounds in
+   eventStudio.css, whatever order the stylesheets load in. */
+.event-invitation-card { container-type:inline-size; }
+.event-invitation-card .event-invitation-content { position:relative; z-index:1; }
+.event-invitation-card .card-head, .event-invitation-card .card-body { min-width:0; }
+.event-invitation-card .card-description { margin:10px auto 0; max-width:46ch; font-size:14px; line-height:1.6; color:#596474; white-space:pre-line; }
+.event-invitation-card .card-greeting { font-weight:500; }
+.event-invitation-card .card-note { margin:18px auto !important; max-width:40ch; padding:12px 16px; border-left:2px solid var(--invitation-accent); background:color-mix(in srgb, var(--invitation-accent) 7%, transparent); font-style:italic; text-align:left; white-space:pre-line; border-radius:0 8px 8px 0; }
+
+/* Typography */
+.event-invitation-card.font-modern .card-names { font-family:'Jost',system-ui,sans-serif !important; font-weight:500 !important; letter-spacing:-.02em; }
+.event-invitation-card.font-modern .card-date { font-family:'Jost',system-ui,sans-serif !important; font-size:19px !important; }
+.event-invitation-card.font-editorial .card-names { font-style:italic; font-weight:400 !important; letter-spacing:-.01em; }
+.event-invitation-card.font-editorial .event-eyebrow { letter-spacing:.32em; font-size:10.5px; }
+.event-invitation-card.font-editorial .event-invitation-title { text-transform:uppercase; letter-spacing:.22em; font-size:12px; }
+.event-invitation-card.font-script .card-names { font-family:'Dancing Script',cursive !important; font-weight:600 !important; letter-spacing:0; }
+.event-invitation-card.font-script .card-amp { font-family:'Dancing Script',cursive; }
+
+/* Layout */
+.event-invitation-card.layout-left { text-align:left; }
+.event-invitation-card.layout-left hr { margin-left:0; margin-right:0; }
+.event-invitation-card.layout-left .card-description, .event-invitation-card.layout-left .card-note { margin-left:0 !important; }
+.event-invitation-card.layout-split { text-align:left; }
+.event-invitation-card.layout-split .card-body > hr { display:none; }
+.event-invitation-card.layout-split .card-description { margin-left:0; }
+.event-invitation-card.layout-split .card-note { margin-left:0 !important; }
+/* Narrow cards: the heading sits on a tinted band above the details. */
+.event-invitation-card.layout-split .card-head { margin:-64px -44px 0; padding:56px 44px 28px; background:color-mix(in srgb, var(--invitation-accent) 12%, transparent); border-bottom:1px solid color-mix(in srgb, var(--invitation-accent) 40%, transparent); }
+.stage-frame.is-mobile .event-invitation-card.layout-split .card-head { margin:-40px -22px 0; padding:36px 22px 22px; }
+.invite-stack .event-invitation-card.layout-split .card-head { margin:-64px -44px 0; }
+@media (max-width:700px) { .event-invitation-card.layout-split .card-head { margin:-48px -25px 0; padding:40px 25px 24px; } .invite-stack .event-invitation-card.layout-split .card-head { margin:-52px -24px 0; padding:44px 24px 24px; } }
+@media (max-width:359px) { .invite-stack .event-invitation-card.layout-split .card-head { margin:-44px -16px 0; padding:36px 16px 20px; } }
+@container (min-width:520px) {
+  .event-invitation-card.layout-split .card-head { margin:0; padding:24px 36px 24px 0; background:none; border-bottom:0; }
+  .event-invitation-card.layout-split .event-invitation-content { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:40px; align-items:center; }
+  .event-invitation-card.layout-split .card-head { padding-right:36px; border-right:1px solid color-mix(in srgb, var(--invitation-accent) 40%, transparent); }
+  .event-invitation-card.layout-split .card-body hr { display:none; }
+}
+
+/* Tone */
+.event-invitation-card.tone-dark.tone-dark.tone-dark { background:#0f1626; color:#f1ebdd; border-color:color-mix(in srgb, var(--invitation-accent) 45%, #0f1626); }
+.event-invitation-card.tone-dark .event-muted, .event-invitation-card.tone-dark .card-description { color:rgba(241,235,221,.68) !important; }
+.event-invitation-card.tone-dark .card-note { background:color-mix(in srgb, var(--invitation-accent) 14%, transparent); }
+.event-invitation-card.tone-dark .card-confetti { opacity:.55; }
+
+/* Templates */
+.event-invitation-card.event-template-atelier.tone-light { background:#fbf8f1; }
+.event-invitation-card.event-template-summit { border-top:6px solid var(--invitation-accent) !important; }
+.event-invitation-card.event-template-summit.tone-light.tone-light { background:#f8fafb; }
+.event-invitation-card.event-template-summit .event-eyebrow { font-weight:600; }
+.event-invitation-card.event-template-laurel.tone-light.tone-light { background:#fbfaf4; }
+.event-invitation-card.event-template-sanctuary.tone-light.tone-light { background:#fbf9f5; }
+.event-invitation-card.event-template-confetti.tone-light.tone-light { background:#fff8f1; }
+.event-invitation-card.event-template-blank.tone-light.tone-light { background:#ffffff; }
+.event-invitation-card.event-template-blank { border-radius:10px; }
+
+/* Imagery */
+.event-invitation-card .card-motif { position:absolute; inset:0; z-index:0; pointer-events:none; color:var(--invitation-accent); }
+.event-invitation-card .motif-corner { position:absolute; width:min(150px, 34%); height:auto; }
+.event-invitation-card .motif-corner.is-top-left { top:-6px; left:-6px; transform:rotate(-90deg) scaleX(-1); }
+.event-invitation-card .motif-corner.is-bottom-right { right:-6px; bottom:-6px; transform:rotate(90deg) scaleX(-1); }
+.event-invitation-card .motif-corner.is-top-right { top:0; right:0; transform:rotate(90deg); }
+.event-invitation-card .motif-corner.is-bottom-left { left:0; bottom:0; transform:rotate(-90deg); }
+.event-invitation-card .motif-arch { position:absolute; left:6%; right:6%; top:18px; bottom:0; width:88%; height:calc(100% - 18px); }
+.event-invitation-card .motif-flourish { position:absolute; width:46px; height:46px; }
+.event-invitation-card .motif-flourish.is-top-left { top:22px; left:22px; }
+.event-invitation-card .motif-flourish.is-top-right { top:22px; right:22px; transform:scaleX(-1); }
+.event-invitation-card .motif-flourish.is-bottom-left { bottom:22px; left:22px; transform:scaleY(-1); }
+.event-invitation-card .motif-flourish.is-bottom-right { bottom:22px; right:22px; transform:scale(-1,-1); }
+.event-invitation-card .motif-atelier::before { content:""; position:absolute; inset:12px; border:1px solid color-mix(in srgb, var(--invitation-accent) 60%, transparent); border-radius:4px; }
+.event-invitation-card .motif-atelier::after { content:""; position:absolute; inset:17px; border:1px solid color-mix(in srgb, var(--invitation-accent) 28%, transparent); border-radius:3px; }
+.event-invitation-card .motif-corner.is-bottom-left { opacity:.6; }
+.event-invitation-card .motif-rule { inset:14px; border:1px solid color-mix(in srgb, var(--invitation-accent) 35%, transparent); border-radius:8px; }
+.event-invitation-card .motif-crest { display:block; width:86px; height:auto; margin:10px auto -6px; color:var(--invitation-accent); }
+.event-invitation-card.layout-left .motif-crest, .event-invitation-card.layout-split .motif-crest { margin-left:0; }
+@container (max-width:380px) {
+  .event-invitation-card .motif-flourish { width:32px; height:32px; }
+  .event-invitation-card .motif-flourish.is-top-left, .event-invitation-card .motif-flourish.is-top-right { top:14px; }
+  .event-invitation-card .motif-flourish.is-bottom-left, .event-invitation-card .motif-flourish.is-bottom-right { bottom:14px; }
+  .event-invitation-card .motif-flourish.is-top-left, .event-invitation-card .motif-flourish.is-bottom-left { left:14px; }
+  .event-invitation-card .motif-flourish.is-top-right, .event-invitation-card .motif-flourish.is-bottom-right { right:14px; }
+}

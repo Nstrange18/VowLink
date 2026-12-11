@@ -12,6 +12,16 @@ router.get("/invitations/:token", readLimit, async (req, res) => {
 router.post("/invitations/:token/rsvp", writeLimit, async (req, res) => {
   try { res.json({ response: await service.respond(req.params.token, req.body) }); } catch (error) { failure(error, res); }
 });
+// Open registration for public events. Attendees often share one venue or
+// office network, so the per-address ceiling is higher than for RSVP edits.
+const registration = require("../services/workspaceRegistration");
+const registerLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { message: "Too many registrations from this network. Please try again later." } });
+router.get("/register/:slug", readLimit, async (req, res) => {
+  try { res.json(await registration.publicRegistration(req.params.slug)); } catch (error) { failure(error, res); }
+});
+router.post("/register/:slug", registerLimit, async (req, res) => {
+  try { res.status(201).json(await registration.register(req.params.slug, req.body)); } catch (error) { failure(error, res); }
+});
 // Event-day entry. QR tokens are guest capabilities; acting requires the
 // owner's session or an usher PIN token for this event.
 const checkIn = require("../services/workspaceCheckIn");

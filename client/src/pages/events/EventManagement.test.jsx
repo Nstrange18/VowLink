@@ -7,6 +7,7 @@ import PublicEventInvitationPage from './PublicEventInvitationPage'
 import AdminLoginPage from '../admin/AdminLoginPage'
 import api from '../../utils/api'
 import { authDestination } from '../../utils/authDestination'
+import { toast } from '../../utils/toast'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
@@ -50,7 +51,7 @@ test('guest creation retries the same payload with one key, preserves errors, an
   await screen.findByRole('alert')
   expect(screen.getByLabelText('Guest name').value).toBe('Taylor')
   await user.click(screen.getByRole('button', { name: 'Save guest' }))
-  await screen.findByText('Guest saved.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Guest saved', expect.anything()))
   expect(api.post.mock.calls[0][2].headers['Idempotency-Key']).toBe(api.post.mock.calls[1][2].headers['Idempotency-Key'])
 })
 test('failed customization save-and-leave retains edits and stays in the correct workspace', async () => {

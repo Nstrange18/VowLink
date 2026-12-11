@@ -69,6 +69,19 @@ router.get("/:id/guests", async (req, res) => {
 router.post("/:id/guests", async (req, res) => {
   try { res.status(201).json({ guest: await invitations.createGuest(req.user.id, req.params.id, req.get("Idempotency-Key"), req.body) }); } catch (error) { errorResponse(error, res); }
 });
+// CSV import (validated preview, then confirmed import), template and export.
+const guestFiles = require("../services/workspaceGuestImport");
+const importLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: req => `account:${req.user.id}`, message: { message: "Too many import attempts. Please wait and try again." } });
+const sendCsv = (res, name, body) => { res.set("Content-Type", "text/csv; charset=utf-8"); res.set("Content-Disposition", `attachment; filename="${name}"`); res.send(body); };
+router.post("/:id/guests/import", importLimit, async (req, res) => {
+  try { res.json(await guestFiles.importGuests(req.user.id, req.params.id, req.body)); } catch (error) { errorResponse(error, res); }
+});
+router.get("/:id/guests/template", async (req, res) => {
+  try { sendCsv(res, "vowlink-guest-template.csv", await guestFiles.templateFile(req.user.id, req.params.id)); } catch (error) { errorResponse(error, res); }
+});
+router.get("/:id/guests/export", async (req, res) => {
+  try { sendCsv(res, "vowlink-guests.csv", await guestFiles.exportGuests(req.user.id, req.params.id, req.get("Origin"))); } catch (error) { errorResponse(error, res); }
+});
 router.put("/:id/guests/:guestId", async (req, res) => {
   try { res.json({ guest: await invitations.editGuest(req.user.id, req.params.id, req.params.guestId, req.body) }); } catch (error) { errorResponse(error, res); }
 });

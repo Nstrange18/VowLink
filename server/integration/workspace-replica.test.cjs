@@ -404,7 +404,7 @@ for (const type of ["wedding", "birthday"]) test(`${type}: create, customize, in
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const afterResponse = await request(server).get(url);
   assert.deepEqual(afterResponse.body.response, { attending: "Yes", numberOfGuests: 2 });
-  assert.deepEqual(Object.keys(afterResponse.body.guest).sort(), ["allowedGuests", "guestName"]);
+  assert.deepEqual(Object.keys(afterResponse.body.guest).sort(), ["allowedGuests", "customMessage", "greeting", "guestName"]);
   for (const field of ["_id", "__v", "ownerUserId", "workspaceId", "creationKey", "creationFingerprint", "responseRevision", "guestEmail", "phone", "token", "slug", "currentKey", "password", "email"]) {
     assert.ok(!JSON.stringify(afterResponse.body).includes(`"${field}"`), `Public payload leaked ${field}`);
   }
