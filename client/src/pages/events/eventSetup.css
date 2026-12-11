@@ -30,7 +30,7 @@ html.vowlink-light .event-onboarding { --event-bg:#f5f3ed; --event-panel:#fffefa
 .event-public { padding-top:30px; }
 .event-public > .event-invitation-card, .event-public > .event-notice, .event-public > .event-error { max-width:620px; margin:24px auto; }
 .event-public-brand { display:flex; align-items:center; justify-content:center; gap:9px; font-size:24px; }
-.event-public-brand img { width:28px; height:32px; }
+.event-public-brand img { width:32px; height:32px; object-fit:contain; }
 .event-rsvp-dialog { width:min(94vw,480px); max-height:90dvh; margin:auto; padding:0; border:1px solid #d8d2c4; border-radius:18px; background:white; color:#203047; overflow-y:auto; }
 .event-rsvp-dialog::backdrop { background:#091323b3; }
 .event-rsvp-dialog .event-error { margin:16px; }
@@ -41,7 +41,7 @@ html.vowlink-light .event-onboarding { --event-bg:#f5f3ed; --event-panel:#fffefa
 .event-onboarding a:hover { text-decoration:underline; }
 .event-nav a { font-size:14px; text-decoration:none; }
 .event-nav .event-brand { margin-right:auto; display:flex; align-items:center; gap:10px; color:var(--event-text); font-size:25px; letter-spacing:-.04em; font-weight:500; }
-.event-brand img { width:30px; height:36px; object-fit:contain; }
+.event-brand img { width:34px; height:34px; object-fit:contain; }
 .event-heading { max-width:800px; margin:0 0 32px; }
 .event-onboarding h1, .event-welcome h2 { font-family:'Cormorant Garamond',Georgia,serif; font-weight:500; letter-spacing:-.035em; text-wrap:balance; }
 .event-onboarding h1 { font-size:clamp(38px,5.5vw,62px); line-height:1.08; margin:10px 0 16px; overflow-wrap:anywhere; }
@@ -170,7 +170,7 @@ html.vowlink-light .event-selector-panel select { color-scheme:light; }
 .event-leave-dialog :focus-visible { outline:2px solid var(--event-gold); outline-offset:3px; }
 @media(max-width:640px) { .event-nav:has(.event-selector) { flex-wrap:wrap; padding-top:14px; padding-bottom:14px; gap:10px 16px; } .event-nav:has(.event-selector) .event-brand { flex-basis:calc(100% - 130px); } .event-selector { margin-left:auto; } .event-selector-panel { right:-42px; } .event-leave-dialog { padding:24px 20px; } .event-leave-actions { display:grid; grid-template-columns:1fr; } }
 @media(max-width:900px) { .event-signup-layout { grid-template-columns:.8fr 1.2fr; gap:28px; } .event-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .event-form-section { grid-template-columns:180px minmax(0,1fr); gap:20px; } .event-overview-layout { grid-template-columns:1fr; gap:0; } }
-@media(max-width:640px) { .event-onboarding { padding:0 18px 48px; } .event-nav { min-height:86px; gap:16px; padding-right:42px; margin-bottom:30px; } .event-nav a { font-size:12px; } .event-nav .event-brand { font-size:22px; gap:5px; } .event-brand img { width:23px; } .event-progress { gap:14px; justify-content:space-between; font-size:10px; margin-bottom:28px; } .event-progress li { gap:6px; } .event-progress li > span { width:21px; height:21px; flex-shrink:0; } .event-panel { padding:24px 20px; border-radius:14px; } .event-signup-layout, .event-form-section, .event-field-grid { grid-template-columns:1fr; } .event-welcome { display:none; } .event-types { gap:12px; } .event-types .event-type { padding:18px 14px; } .event-type-copy > span { font-size:12px; } .event-section-heading { align-items:flex-start; } .event-section-heading h2 { font-size:21px; } .event-section-heading button { padding:9px 12px; font-size:12px; } .event-card-grid { grid-template-columns:1fr; } .event-card-top { margin-bottom:24px; } .event-summary dl > div { grid-template-columns:1fr; gap:5px; } }
+@media(max-width:640px) { .event-onboarding { padding:0 18px 48px; } .event-nav { min-height:86px; gap:16px; padding-right:42px; margin-bottom:30px; } .event-nav a { font-size:12px; } .event-nav .event-brand { font-size:22px; gap:5px; } .event-brand img { width:26px; height:26px; } .event-progress { gap:14px; justify-content:space-between; font-size:10px; margin-bottom:28px; } .event-progress li { gap:6px; } .event-progress li > span { width:21px; height:21px; flex-shrink:0; } .event-panel { padding:24px 20px; border-radius:14px; } .event-signup-layout, .event-form-section, .event-field-grid { grid-template-columns:1fr; } .event-welcome { display:none; } .event-types { gap:12px; } .event-types .event-type { padding:18px 14px; } .event-type-copy > span { font-size:12px; } .event-section-heading { align-items:flex-start; } .event-section-heading h2 { font-size:21px; } .event-section-heading button { padding:9px 12px; font-size:12px; } .event-card-grid { grid-template-columns:1fr; } .event-card-top { margin-bottom:24px; } .event-summary dl > div { grid-template-columns:1fr; gap:5px; } }
 @media(max-width:359px) { .event-nav { flex-wrap:wrap; padding:16px 42px 16px 0; gap:12px; } .event-progress li { flex-direction:column; align-items:flex-start; } .event-actions { grid-template-columns:1fr; } }
 @media(min-width:421px) and (max-width:640px) { .event-nav { padding-right:124px; } }
 /* Phase 4B: schedule, FAQ, gallery, wishes and check-in */

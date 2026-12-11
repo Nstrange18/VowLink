@@ -74,7 +74,7 @@ function PublicInvitation({ token }) {
   return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}`}>
     <section className="invite-hero" aria-label="Your invitation">
       {data && <div className="invite-hero-art"><EventArt event={data.event} /></div>}
-      <header className="invite-brand"><img src="/vowlink-icon.svg" alt="" />VowLink</header>
+      <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading invitation…</p>}
         {error && !show && <p className="event-error" role="alert">{error}</p>}

@@ -131,7 +131,7 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
     onClick={event => { if (event.target === dialog.current) dialog.current.close() }}>
     <div className="drawer-inner">
       <div className="drawer-head">
-        <Link to="/events" className="event-brand" onClick={closeDrawer}><img src="/vowlink-icon.svg" alt="" />VowLink</Link>
+        <Link to="/events" className="event-brand" onClick={closeDrawer}><img src="/vowlink-mark.webp" alt="" />VowLink</Link>
         <button ref={closeButton} type="button" className="hdr-icon-btn" onClick={closeDrawer} aria-label="Close menu"><UiGlyph name="close" /></button>
       </div>
       {currentEvent && <div className={`drawer-event persona-${persona(currentEvent.type)}`}>
@@ -161,7 +161,7 @@ export default function EventHeader({ currentEvent, drawerNav }) {
   return <header className={`app-header${drawerNav ? ' has-drawer' : ''}`}>
     <div className="app-header-row">
       {drawerNav && <button ref={menuButton} type="button" className="hdr-icon-btn hdr-menu" aria-label="Open menu" aria-expanded={drawer} aria-haspopup="dialog" onClick={() => setDrawer(true)}><UiGlyph name="menu" /></button>}
-      <Link to={signedIn ? '/events' : '/'} className="event-brand" aria-label="VowLink, your events"><img src="/vowlink-icon.svg" alt="" /><span className="brand-word">VowLink</span></Link>
+      <Link to={signedIn ? '/events' : '/'} className="event-brand" aria-label="VowLink, your events"><img src="/vowlink-mark.webp" alt="" /><span className="brand-word">VowLink</span></Link>
       {signedIn ? <>
         <span className="hdr-divider" aria-hidden="true" />
         <EventSwitcher currentEvent={currentEvent} />

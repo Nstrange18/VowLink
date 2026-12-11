@@ -294,7 +294,7 @@ html.vowlink-light .command-hero .event-art::after { background:linear-gradient(
 .invite-hero-art::after { content:""; position:absolute; inset:0; background:radial-gradient(70% 60% at 50% 45%, rgba(10,15,26,.15), rgba(10,15,26,.82)); }
 html.vowlink-light .invite-hero-art::after { background:radial-gradient(70% 60% at 50% 45%, rgba(246,241,232,.1), rgba(246,241,232,.78)); }
 .invite-brand { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:2; display:flex; align-items:center; gap:8px; color:var(--ink); font-size:20px; letter-spacing:-.02em; text-decoration:none; }
-.invite-brand img { width:24px; height:28px; }
+.invite-brand img { width:28px; height:28px; object-fit:contain; }
 .invite-stack { position:relative; z-index:1; width:min(100%, 600px); display:grid; gap:var(--space-4); }
 .invite-unfold { animation:vl-unfold 900ms var(--ease) 120ms both; transform-origin:50% 0; }
 .invite-stack .event-invitation-card { padding:64px 44px 48px; }
@@ -346,7 +346,7 @@ html.vowlink-light .invite-hero-art::after { background:radial-gradient(70% 60% 
 .event-onboarding .app-header { position:sticky; top:0; z-index:30; margin:0 calc(-1 * var(--frame-pad, 28px)) var(--space-6); padding:0 var(--frame-pad, 28px); background:color-mix(in srgb, var(--surface-0) 88%, transparent); backdrop-filter:blur(14px) saturate(1.2); border-bottom:1px solid var(--line); }
 .app-header-row { display:flex; align-items:center; gap:var(--space-4); min-height:72px; max-width:1280px; margin:0 auto; }
 .event-onboarding .app-header .event-brand { display:inline-flex; align-items:center; gap:10px; margin:0; color:var(--ink); font:500 24px/1 var(--font-ui); letter-spacing:-.04em; text-decoration:none; flex-shrink:0; }
-.event-onboarding .app-header .event-brand img { width:28px; height:32px; }
+.event-onboarding .app-header .event-brand img { width:32px; height:32px; object-fit:contain; }
 .hdr-divider { width:1px; height:28px; background:var(--line-strong); flex-shrink:0; }
 .hdr-switcher { position:relative; min-width:0; }
 .event-onboarding .hdr-switcher-btn { display:flex; align-items:center; gap:12px; max-width:min(420px, 40vw); min-height:48px; padding:6px 12px 6px 6px; border:1px solid var(--line); border-radius:var(--radius-pill); background:var(--surface-1); color:var(--ink); cursor:pointer; text-align:left; transition:border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }

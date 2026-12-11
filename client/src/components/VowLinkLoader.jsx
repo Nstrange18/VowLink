@@ -5,7 +5,7 @@ const VowLinkLoader = ({ message = "Preparing your VowLink workspace..." }) => (
       <div className="vowlink-loader__markWrap" aria-hidden="true">
         <span className="vowlink-loader__ring vowlink-loader__ring--outer" />
         <span className="vowlink-loader__ring vowlink-loader__ring--inner" />
-        <img src="/vowlink-icon.svg" alt="" className="vowlink-loader__mark" />
+        <img src="/vowlink-mark.webp" alt="" className="vowlink-loader__mark" />
         <span className="vowlink-loader__spark vowlink-loader__spark--one" />
         <span className="vowlink-loader__spark vowlink-loader__spark--two" />
         <span className="vowlink-loader__spark vowlink-loader__spark--three" />

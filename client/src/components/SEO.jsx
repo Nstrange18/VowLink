@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { buildPublicUrl } from '../utils/siteUrl'
 
-const DEFAULT_IMAGE = '/vowlink-logo.webp'
+const DEFAULT_IMAGE = '/vowlink-social.png'
 
 const setMeta = (selector, attributeName, attributeValue, content) => {
   let tag = document.head.querySelector(selector)

@@ -11,7 +11,7 @@ const ACCESS_KEY = 'vowlink_event_checkin_access'
 const storedAccess = () => sessionStorage.getItem(ACCESS_KEY) || ''
 const timeOf = value => value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
 function Frame({ title, children }) {
-  return <main className="event-onboarding event-public event-checkin"><header className="event-public-brand"><img src="/vowlink-icon.svg" alt="" />VowLink</header>
+  return <main className="event-onboarding event-public event-checkin"><header className="event-public-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
     <section className="event-panel event-checkin-card"><p className="event-eyebrow">Guest entry</p><h1>{title}</h1>{children}</section></main>
 }
 function PinForm({ busy, onSubmit, label = 'Event check-in PIN' }) {
