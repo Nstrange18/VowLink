@@ -81,7 +81,8 @@ html.vowlink-light .auth-form input { color-scheme:light; }
 .auth-hint { margin-top:-6px; font-size:12px; }
 .auth-primary:disabled { opacity:.65; cursor:wait; }
 .auth-page a:not(.auth-brand) { color:var(--auth-link); text-underline-offset:3px; }
-.auth-page a:hover { text-decoration:underline; }
+.auth-page a, .auth-page a:hover { text-decoration:none; }
+.auth-page a:not(.auth-brand):hover { filter:brightness(1.15); }
 .auth-page :is(a,button):focus-visible { outline:2px solid var(--auth-ring); outline-offset:3px; }
 .auth-password-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:6px; }
 .auth-password-heading label { font-weight:500; }

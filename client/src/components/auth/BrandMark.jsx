@@ -1,6 +1,6 @@
-// The transparent gold intertwined-heart logo. public/vowlink-mark.{webp,png}
-// is a square crop of the original public/vowlink-logo.png (a wide social card
-// with the heart centred); the original is unchanged.
+// The 3D gold intertwined-heart logo. public/vowlink-mark.{webp,png} is a
+// cleaned (stray specks removed), square 512px crop of public/vowlink-logo2;
+// the original is unchanged.
 export default function BrandMark({ size = 40, className = '' }) {
   return <span className={`brand-mark ${className}`.trim()} style={{ '--mark-size': `${size}px` }} aria-hidden="true">
     <picture>
