@@ -1,4 +1,5 @@
 import EventHeader from './EventHeader'
+import { persona as personaOf } from './eventCatalog'
 import './eventSetup.css'
 import './eventStudio.css'
 
@@ -10,7 +11,7 @@ export default function EventShell({ eyebrow = 'Your events', title, description
         {!bare && <header className="event-heading"><p className="event-eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="event-intro">{description}</p>}</header>}
         {children}
   </>
-  return <main className={`event-onboarding${persona ? ` persona-${persona}` : ''}`}>
+  return <main className={`event-onboarding${persona ? ` persona-${personaOf(persona)}` : ''}`}>
     <EventHeader currentEvent={currentEvent} drawerNav={drawerNav} />
     <div className="event-frame">
       {sidebar ? <div className="studio">{sidebar}<div className="studio-main">{content}</div></div> : content}

@@ -1,3 +1,4 @@
+import { scheduleShort, scheduleTitle } from './eventCatalog'
 import { useState } from 'react'
 import FAQSection from '../../components/invitation/FAQSection'
 import { WISHES_PAGE_SIZE } from '../../utils/invitationWishes'
@@ -11,7 +12,7 @@ function Gallery({ photos, type }) {
   if (!photos.length) return null
   const current = Math.min(index, photos.length - 1)
   return <section className="event-public-section" aria-label="Gallery">
-    <h2>{type === 'birthday' ? 'Moments to celebrate' : 'Our story in pictures'}</h2>
+    <h2>{type === 'wedding' ? 'Our story in pictures' : type === 'birthday' ? 'Moments to celebrate' : 'Highlights'}</h2>
     <figure className="event-gallery-stage"><img src={photos[current].url} alt={`Gallery photo ${current + 1} of ${photos.length}`} /></figure>
     {photos.length > 1 && <div className="event-gallery-controls">
       <button type="button" onClick={() => setIndex((current - 1 + photos.length) % photos.length)} aria-label="Previous photo">‹</button>
@@ -44,7 +45,7 @@ export default function EventPublicSections({ data }) {
   if (!content) return null
   return <div className="event-public-sections">
     <EntryPass entry={data.entry} guestName={data.guest.guestName} />
-    {content.schedule?.length > 0 && <section className="event-public-section" aria-label={data.event.type === 'birthday' ? 'Program' : 'Schedule'}><h2>{data.event.type === 'birthday' ? 'Party program' : 'Order of the day'}</h2><SchedulePreviewList items={content.schedule} /></section>}
+    {content.schedule?.length > 0 && <section className="event-public-section" aria-label={scheduleShort(data.event.type)}><h2>{data.event.type === 'wedding' ? 'Order of the day' : scheduleTitle(data.event.type)}</h2><SchedulePreviewList items={content.schedule} /></section>}
     <Gallery photos={content.gallery || []} type={data.event.type} />
     {content.faq && <FAQSection variant="event" title="Questions & answers" faq={{ enabled: true, items: content.faq.items }} />}
     {content.gifts && <section className="event-public-section" aria-label="Gifts"><h2>Gifts</h2>{content.gifts.note && <p className="event-gift-note">{content.gifts.note}</p>}

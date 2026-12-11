@@ -17,7 +17,8 @@ import { SaveBar } from './EventUi'
 import EventArt from './EventArt'
 import UiGlyph from './UiGlyph'
 import { EventNavGroups, NAV_LABELS } from './EventNavigation'
-import { formatEventDate, formatWeekday, daysUntil, countdownLabel, timezoneCity, placeLabel, eventNames } from './eventFormat'
+import { formatEventDate, formatWeekday, daysUntil, countdownLabel, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
+import { eventMeta, persona, scheduleShort, typeLabel } from './eventCatalog'
 import { formatEventTime } from './eventTime'
 
 const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event.', invitation: 'Create an invitation that feels like your occasion.',
@@ -78,7 +79,7 @@ function StudioNav({ id, view, event, data }) {
 }
 function Masthead({ event, data, intro, label }) {
   return <header className="masthead surface rise">
-    <span className="masthead-mark" aria-hidden="true"><Icon icon={event.type === 'birthday' ? 'lucide:party-popper' : 'lucide:gem'} /></span>
+    <span className="masthead-mark" aria-hidden="true"><Icon icon={eventMeta(event.type).icon} /></span>
     <div><p className="eyebrow">{label}</p><h1>{event.shared.title}</h1>{intro && <p className="page-intro">{intro}</p>}</div>
     <div className="masthead-meta"><StatusChips data={data} /></div>
   </header>
@@ -104,8 +105,8 @@ function Dashboard({ data, refresh }) {
   const replyRate = counts.invitations ? Math.round((replied / counts.invitations) * 100) : 0
   const base = `/events/${event.id}`
   const steps = [
-    ['Add your guests', counts.invitations ? `${counts.invitations} invitation${counts.invitations === 1 ? '' : 's'} ready` : 'Start with family and close friends', counts.invitations > 0, `${base}/guests`, 'Add guests'],
-    [event.type === 'birthday' ? 'Plan the party program' : 'Plan the order of the day', content?.schedule?.length ? `${content.schedule.length} moment${content.schedule.length === 1 ? '' : 's'} on the timeline` : 'Guests love knowing what comes next', Boolean(content?.schedule?.length), `${base}/schedule`, 'Plan it'],
+    ['Add your guests', counts.invitations ? `${counts.invitations} invitation${counts.invitations === 1 ? '' : 's'} ready` : (['wedding', 'birthday'].includes(event.type) ? 'Start with family and close friends' : 'Invite the people you want there'), counts.invitations > 0, `${base}/guests`, 'Add guests'],
+    [event.type === 'wedding' ? 'Plan the order of the day' : `Plan the ${scheduleShort(event.type).toLowerCase()}`, content?.schedule?.length ? `${content.schedule.length} moment${content.schedule.length === 1 ? '' : 's'} on the timeline` : 'Guests love knowing what comes next', Boolean(content?.schedule?.length), `${base}/schedule`, 'Plan it'],
     ['Choose a plan', plan ? `${plan.label} is active for this event` : 'Free to prepare, pay when you publish', Boolean(plan), `${base}/plan`, 'Compare plans'],
     ['Publish your invitation', settings.published ? 'Guests can open their links and RSVP' : data.publicationEnabled ? 'Publishing makes every guest link live' : 'Publishing is switched off on this server', settings.published, plan ? `${base}/plan` : `${base}/invitation`, plan ? 'Publish' : 'Preview'],
   ]
@@ -115,12 +116,12 @@ function Dashboard({ data, refresh }) {
       <EventArt event={event} />
       {days !== null && days >= 0 && <p className="hero-countdown"><strong>{days === 0 ? 'Today' : days.toLocaleString()}</strong>{days > 0 && <span>{countdownLabel(days)}</span>}</p>}
       <div className="command-hero-copy">
-        <p className="eyebrow"><Icon icon={event.type === 'birthday' ? 'lucide:party-popper' : 'lucide:gem'} aria-hidden="true" />{event.type === 'birthday' ? 'Birthday celebration' : 'Wedding celebration'}</p>
+        <p className="eyebrow"><Icon icon={eventMeta(event.type).icon} aria-hidden="true" />{event.type === 'wedding' ? 'Wedding celebration' : event.type === 'birthday' ? 'Birthday celebration' : typeLabel(event)}</p>
         <h1 id="event-title" className="command-title">{event.shared.title}</h1>
-        <p className="hero-sub">{event.type === 'wedding' ? names.join(' & ') : `Celebrating ${names[0] || 'someone special'}${event.birthday?.organizerName ? ` · hosted by ${event.birthday.organizerName}` : ''}`}</p>
+        <p className="hero-sub">{event.type === 'wedding' ? names.join(' & ') : event.type === 'birthday' || event.host?.honoreeName ? `Celebrating ${names[0] || 'someone special'}${hostName(event) ? ` · hosted by ${hostName(event)}` : ''}` : `Hosted by ${names[0] || 'you'}`}</p>
         <div className="hero-facts">
           <span><Icon icon="lucide:calendar-days" aria-hidden="true" />{formatWeekday(event.shared.eventDate)}, {formatEventDate(event.shared.eventDate)}</span>
-          <span><Icon icon="lucide:map-pin" aria-hidden="true" />{placeLabel(event.shared)}</span>
+          <span><Icon icon={event.shared?.format === 'virtual' ? 'lucide:video' : 'lucide:map-pin'} aria-hidden="true" />{placeLabel(event.shared)}</span>
           <span><Icon icon="lucide:globe" aria-hidden="true" />{timezoneCity(event.shared.timezone)} time</span>
         </div>
         <div className="hero-facts"><StatusChips data={data} /></div>
@@ -156,7 +157,7 @@ function Dashboard({ data, refresh }) {
 
     <div className="command-grid">
       <section className="command-card surface" aria-labelledby="day-heading">
-        <header><h3 id="day-heading">{event.type === 'birthday' ? 'Party program' : 'On the day'}</h3><Link to={`${base}/schedule`}>Edit</Link></header>
+        <header><h3 id="day-heading">{event.type === 'wedding' ? 'On the day' : eventMeta(event.type).schedule || 'On the day'}</h3><Link to={`${base}/schedule`}>Edit</Link></header>
         {content === null ? <div className="event-skeleton" role="status" aria-label="Loading schedule"><span /><span /></div>
           : content?.schedule?.length ? <ol className="timeline-mini">{content.schedule.slice(0, 5).map((item, index) => <li key={index}><time>{formatEventTime(item.startTime)}</time><div><strong>{item.title}</strong>{item.location && <small>{item.location}</small>}</div></li>)}</ol>
             : <div className="empty-inline"><span>Add ceremony times, speeches or the cake moment. Guests see them on their invitation.</span><Link to={`${base}/schedule`}>Plan the day</Link></div>}
@@ -175,6 +176,7 @@ function Dashboard({ data, refresh }) {
 }
 // Curated accents per personality; any custom colour is still allowed.
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
+const OCCASION_SWATCHES = [['Midnight navy', '#1f3a5f'], ['Teal', '#1f7a72'], ['Champagne gold', '#96702e'], ['Plum', '#5b3a6e'], ['Forest', '#2f5d45'], ['Ink', '#26303f']]
 const BIRTHDAY_SWATCHES = [['Coral', '#d9603b'], ['Saffron', '#c98a0b'], ['Teal', '#1f7a72'], ['Berry', '#a3346b'], ['Royal blue', '#2f55c0'], ['Champagne gold', '#96702e']]
 function InvitationEditor({ initial }) {
   const isCurrent = useEventScope()
@@ -204,7 +206,7 @@ function InvitationEditor({ initial }) {
   }
   const change = patch => { setValues(current => ({ ...current, ...patch })); setNotice('') }
   const canPublish = initial.publicationEnabled && (initial.plan || savedValues.published)
-  const swatches = event.type === 'birthday' ? BIRTHDAY_SWATCHES : WEDDING_SWATCHES
+  const swatches = persona(event.type) === 'wedding' ? WEDDING_SWATCHES : persona(event.type) === 'birthday' ? BIRTHDAY_SWATCHES : OCCASION_SWATCHES
   return <>
     {error && <p role="alert" className="event-error">{error} Your edits have been retained. Reload this page to load changes from another tab.</p>}
     <div className="builder">

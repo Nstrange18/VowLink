@@ -10,6 +10,7 @@ const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
 const { invitationsEnabled } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
+const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
 const TRANSACTION = { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, readPreference: "primary" };
 // Owner-visible plan summary. null tier = unpaid (free preparation).
@@ -200,7 +201,7 @@ async function publicView(token) {
   // of an event whose check-in tool is available.
   const entry = featureAccess(event, "checkIn").available && response?.attending === "Yes" && response.numberOfGuests > 0
     ? { token: await require("./workspaceCheckIn").ensureCheckInToken(guest), checkedIn: Boolean(guest.checkedIn) } : null;
-  return { event: { type: event.type, shared: event.shared, [event.type]: event[event.type] }, settings: config, guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()),
+  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: config, guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()),
     content: await require("./workspaceContent").publicContent(event), entry };
 }
 async function respond(token, input) {

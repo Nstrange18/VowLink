@@ -150,6 +150,14 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     for (const name of ["Aunty Ronke", "Chidi and family", "Grace"]) await require("../services/workspaceInvitations").createGuest(owner._id, unpaid._id, crypto.randomUUID(), { guestName: name, allowedGuests: 2, category: "Family" });
     console.log(`unpaid ${type}: ${origin}/events/${unpaid._id}/plan`);
   }
+  // Universal categories: a hybrid conference and a named custom event (drafts and ready).
+  const conference = await Workspace.create({ ownerUserId: owner._id, type: "conference", setupState: "ready",
+    shared: { title: "Lagos Product Summit 2031", eventDate: "2031-10-14", timezone: "Africa/Lagos", locationState: "specified", locationName: "Landmark Centre, Victoria Island", format: "hybrid", onlineUrl: "https://meet.example.com/summit", description: "A day of talks and demos for product teams." },
+    host: { hostName: "Synthetic Product Co." }, invitationSettings: { template: "minimalist", accent: "#1f3a5f", message: "Join us for a day of ideas.", published: false } });
+  for (const [name, size] of [["Speaker team", 4], ["Partner guests", 6]]) await require("../services/workspaceInvitations").createGuest(owner._id, conference._id, crypto.randomUUID(), { guestName: name, allowedGuests: size, category: "Colleague" });
+  console.log(`conference: ${origin}/events/${conference._id}`);
+  const reunion = await Workspace.create({ ownerUserId: owner._id, type: "custom", setupState: "draft", shared: { title: "Class of 2016 reunion" }, host: { customCategory: "Class reunion" } });
+  console.log(`custom draft: ${origin}/events/${reunion._id}/setup`);
   await Promise.all([User.init(), require("../models/EventWorkspace").init()]);
   console.log("Synthetic onboarding API and replica set ready; no external providers configured.");
   if (checkOnly) { await stop(); return; }

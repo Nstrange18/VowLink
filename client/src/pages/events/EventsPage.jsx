@@ -7,6 +7,7 @@ import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import EventArt from './EventArt'
 import { formatEventDate, daysUntil, countdownLabel, placeLabel, eventNames } from './eventFormat'
+import { GROUPS, eventMeta, persona, typeLabel } from './eventCatalog'
 
 export default function EventsPage() {
   return <AuthenticatedEventBoundary><AccountEvents /></AuthenticatedEventBoundary>
@@ -66,13 +67,18 @@ function AccountEvents() {
   const firstName = (owner?.displayName || '').split(' ')[0]
   const creationForm = data && <form onSubmit={create} className="event-panel event-form event-create-form">
         <div className="event-form-heading"><h2>{hasEvents ? 'Start another occasion' : 'Your first event'}</h2><p>Start small. Your draft will be saved to your account.</p></div>
-        <fieldset disabled={busy || Boolean(attempt)}><legend>Event type</legend><div className="event-types">
-          {data.types.map(value => <label key={value} className={type === value ? 'event-type selected' : 'event-type'}>
-            <input type="radio" name="eventType" value={value} required checked={type === value} aria-label={value === 'wedding' ? 'Wedding' : 'Birthday'} onChange={() => setType(value)} />
-            <Icon icon={value === 'wedding' ? 'lucide:heart' : 'lucide:cake'} aria-hidden="true" />
-            <span className="event-type-copy"><strong>{value === 'wedding' ? 'Wedding' : 'Birthday'}</strong><span>{value === 'wedding' ? 'A day to begin your next chapter.' : 'For you, or someone worth celebrating.'}</span></span>
-          </label>)}
-        </div></fieldset>
+        <fieldset disabled={busy || Boolean(attempt)} className="event-type-picker"><legend>What kind of event?</legend>
+          {GROUPS.map(group => {
+            const values = data.types.filter(value => eventMeta(value).group === group)
+            return values.length > 0 && <div key={group} className="event-type-group"><p className="event-type-group-title">{group}</p><div className="event-types">
+              {values.map(value => <label key={value} className={`${type === value ? 'event-type selected' : 'event-type'} persona-${persona(value)}`}>
+                <input type="radio" name="eventType" value={value} required checked={type === value} aria-label={eventMeta(value).label} onChange={() => setType(value)} />
+                <Icon icon={eventMeta(value).icon} aria-hidden="true" />
+                <span className="event-type-copy"><strong>{eventMeta(value).label}</strong><span>{eventMeta(value).blurb}</span></span>
+              </label>)}
+            </div></div>
+          })}
+        </fieldset>
         <label>Event title<input value={title} onChange={event => setTitle(event.target.value)} required maxLength={200} disabled={busy || Boolean(attempt)} placeholder="Give your event a name" /></label>
         <p className="event-muted">You can change the title during setup.</p>
         <button className="event-primary" disabled={busy || (!attempt && draftCount >= data.maxDrafts)}>{busy ? 'Creating draft…' : attempt ? 'Retry draft creation' : 'Create draft'}</button>
@@ -101,7 +107,7 @@ function AccountEvents() {
     </section>}
     <p className="draft-note"><Icon icon="lucide:info" aria-hidden="true" />{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
   </EventShell>
-  return <EventShell step={data && !hasEvents ? 2 : undefined} eyebrow="A new occasion" title="What are you celebrating?" description="Choose an occasion and give it a name. The rest can come together later.">
+  return <EventShell step={data && !hasEvents ? 2 : undefined} eyebrow="A new occasion" title="What are you planning?" description="Weddings, birthdays, launches, dinners or something all your own. Pick a kind of event and give it a name. The rest can come together later.">
     {error && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading your events"><span /><span /><span /></div>}
     {data && <>
@@ -118,12 +124,12 @@ function StatusChips({ item }) {
     <span className={`chip ${item.published ? 'is-success' : 'is-quiet'}`}><span className="chip-dot" aria-hidden="true" />{item.published ? 'Live' : 'Not published'}</span>
   </>
 }
-const typeLabel = item => item.type === 'wedding' ? 'Wedding' : 'Birthday'
-const subtitle = item => item.type === 'wedding' ? eventNames(item).join(' & ') : eventNames(item)[0] ? `For ${eventNames(item)[0]}` : ''
+const subtitle = item => item.type === 'wedding' ? eventNames(item).join(' & ') : item.type === 'birthday' ? (eventNames(item)[0] ? `For ${eventNames(item)[0]}` : '')
+  : item.host?.honoreeName ? `For ${item.host.honoreeName}` : item.host?.hostName ? `Hosted by ${item.host.hostName}` : ''
 function FeaturedEvent({ item }) {
   const days = daysUntil(item.shared.eventDate)
   const summary = item.summary || {}
-  return <article className={`feature-event persona-${item.type} rise-2`} aria-labelledby={`feature-${item.id}`}>
+  return <article className={`feature-event persona-${persona(item.type)} rise-2`} aria-labelledby={`feature-${item.id}`}>
     <div className="feature-art"><EventArt event={item} monogram /><p className="countdown-badge"><strong>{days === 0 ? 'Today' : days.toLocaleString()}</strong><span>{countdownLabel(days)}</span></p></div>
     <div className="feature-copy">
       <div className="hero-facts"><span className="eyebrow">Next up · {typeLabel(item)}</span></div>
@@ -144,7 +150,7 @@ function EventTile({ item }) {
   const summary = item.summary || {}
   const ready = item.setupState === 'ready'
   const replied = summary.guests ? Math.round((summary.replied / summary.guests) * 100) : 0
-  return <li className={`event-tile persona-${item.type}${ready ? '' : ' is-draft'}`}>
+  return <li className={`event-tile persona-${persona(item.type)}${ready ? '' : ' is-draft'}`}>
     <div className="tile-art"><EventArt event={item} /><div className="tile-chips"><StatusChips item={item} /></div></div>
     <div className="tile-body">
       <p className="eyebrow">{typeLabel(item)}</p>

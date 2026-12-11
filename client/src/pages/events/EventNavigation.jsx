@@ -1,3 +1,4 @@
+import { scheduleShort } from './eventCatalog'
 import { createContext, forwardRef, useContext, useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '@iconify/react'
@@ -6,7 +7,7 @@ import UiGlyph from './UiGlyph'
 // Single source of truth for event workspace navigation. The desktop sidebar
 // and the mobile/tablet drawer both render this, so they can never drift.
 export const NAV_LABELS = event => ({ dashboard: 'Overview', settings: 'Event settings', plan: 'Plan & publishing', guests: 'Guest management', invitation: 'Invitation builder', wishes: 'Wishes',
-  schedule: event?.type === 'birthday' ? 'Program' : 'Schedule', faq: 'FAQ', gallery: 'Gallery', gifts: 'Gifts', seating: 'Seating', 'check-in': 'Check-in' })
+  schedule: scheduleShort(event?.type), faq: 'FAQ', gallery: 'Gallery', gifts: 'Gifts', seating: 'Seating', 'check-in': 'Check-in' })
 export const NAV_GROUPS = [
   ['Event', [['dashboard', '', 'lucide:layout-dashboard'], ['settings', '/setup', 'lucide:settings-2'], ['plan', '/plan', 'lucide:sparkles']]],
   ['Guests', [['guests', '/guests', 'lucide:users'], ['invitation', '/invitation', 'lucide:mail-open'], ['wishes', '/wishes', 'lucide:heart-handshake']]],

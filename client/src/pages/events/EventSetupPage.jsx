@@ -8,6 +8,16 @@ import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import EventTimezoneSelect from './EventTimezoneSelect'
+import { FORMATS, detailKey, eventMeta, formatOf, typeLabel } from './eventCatalog'
+import { eventNames, hostName } from './eventFormat'
+
+function setupNeeds(type, generic, format) {
+  const items = ['a title', 'date', 'timezone', generic ? 'host' : 'names']
+  if (type === 'custom') items.push('the kind of event')
+  if (format !== 'virtual') items.push('a location (or To be announced)')
+  if (format !== 'physical') items.push('an online link')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
 
 export default function EventSetupPage() {
   const { id } = useParams()
@@ -27,14 +37,15 @@ function WorkspaceSetup({ id }) {
   const [completedHere, setCompletedHere] = useState(false)
   const [fields, setFields] = useState([])
   const [locationState, setLocationState] = useState('')
+  const [format, setFormat] = useState('physical')
   const formRef = useRef(null)
   const errorRef = useRef(null)
   const pending = useRef(null)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => isCurrent() && (dirty || busy) && currentLocation.key !== nextLocation.key)
   useEffect(() => {
     let active = true
-    setEvent(null); setError(''); setSaved(''); setFields([]); setLocationState('')
-    api.get(`/events/${id}`).then(response => { if (active && isCurrent() && response.data.event.id === id) { setEvent(response.data.event); setLocationState(response.data.event.shared.locationState || '') } })
+    setEvent(null); setError(''); setSaved(''); setFields([]); setLocationState(''); setFormat('physical')
+    api.get(`/events/${id}`).then(response => { if (active && isCurrent() && response.data.event.id === id) { setEvent(response.data.event); setLocationState(response.data.event.shared.locationState || ''); setFormat(formatOf(response.data.event.shared)) } })
       .catch(err => { if (active && isCurrent()) setError(err.response?.data?.message || 'Could not load event setup.') })
     return () => { active = false }
   }, [id, isCurrent])
@@ -43,8 +54,8 @@ function WorkspaceSetup({ id }) {
   }, [completedHere, dirty, busy, id, navigate, blocker.state])
   useEffect(() => {
     if (busy || !error || blocker.state === 'blocked' || !isCurrent()) return
-    const name = fields[0]?.path?.split('.').pop()
-    const field = name && formRef.current?.elements.namedItem(name)
+    const names = new Set(fields.map(item => item.path?.split('.').pop()))
+    const field = [...(formRef.current?.elements || [])].find(element => names.has(element.name))
     if (field) field.focus()
     else errorRef.current?.focus()
   }, [fields, error, busy, blocker.state, isCurrent])
@@ -74,15 +85,19 @@ function WorkspaceSetup({ id }) {
     setBusy(true); setError(''); setSaved(''); setFields([])
     const shared = { title: values.title, ...(values.eventDate ? { eventDate: values.eventDate } : {}),
       ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locationState ? { locationState: values.locationState } : {}),
-      locationName: values.locationName || '', locationAddress: values.locationAddress || '' }
-    const details = event.type === 'wedding' ? { partner1Name: values.partner1Name, partner2Name: values.partner2Name } : { organizerName: values.organizerName, honoreeName: values.honoreeName }
+      locationName: values.locationName || '', locationAddress: values.locationAddress || '',
+      format: values.format || 'physical', onlineUrl: values.format && values.format !== 'physical' ? (values.onlineUrl || '').trim() : '', description: (values.description || '').trim() }
+    const key = detailKey(event.type)
+    const details = key === 'wedding' ? { partner1Name: values.partner1Name, partner2Name: values.partner2Name }
+      : key === 'birthday' ? { organizerName: values.organizerName, honoreeName: values.honoreeName }
+        : { hostName: values.hostName, honoreeName: values.honoreeName || '', ...(event.type === 'custom' ? { customCategory: values.customCategory } : {}) }
     const operation = Promise.resolve().then(async () => {
       try {
-        const response = await api.put(`/events/${id}/setup`, { shared, [event.type]: details, complete, revision: event.revision })
+        const response = await api.put(`/events/${id}/setup`, { shared, [key]: details, complete, revision: event.revision })
         if (!isCurrent()) return false
         if (response.data.event.id !== id) throw new Error('Unexpected workspace response')
         setDirty(false)
-        setEvent(response.data.event); setLocationState(response.data.event.shared.locationState || '')
+        setEvent(response.data.event); setLocationState(response.data.event.shared.locationState || ''); setFormat(formatOf(response.data.event.shared))
         setSaved(wasReady ? 'Changes saved.' : complete ? 'Event setup complete.' : 'Draft saved. You can return to it later.')
         if (!wasReady && complete) setCompletedHere(true)
         return true
@@ -100,12 +115,16 @@ function WorkspaceSetup({ id }) {
     return operation
   }
   function trackChanges(change) {
-    const changed = [...change.currentTarget.elements].some(field => field.name && field.value !==
-      (field.tagName === 'SELECT' ? event.shared.locationState || '' : field.defaultValue))
+    const original = { locationState: event.shared.locationState || '', timezone: event.shared.timezone || '' }
+    const changed = [...change.currentTarget.elements].some(field => !field.name ? false
+      : field.type === 'radio' || field.type === 'checkbox' ? field.checked !== field.defaultChecked
+        : field.tagName === 'SELECT' ? field.value !== (original[field.name] ?? '') : field.value !== field.defaultValue)
     setDirty(changed)
     setSaved('')
   }
-  const invalid = name => fields.some(field => field.path === `shared.${name}` || field.path === `${event?.type}.${name}`)
+  const invalid = name => fields.some(field => field.path === `shared.${name}` || field.path === `${detailKey(event?.type)}.${name}`)
+  const meta = eventMeta(event?.type)
+  const generic = event && detailKey(event.type) === 'host'
   const ready = event?.setupState === 'ready'
   const editing = pathname.endsWith('/setup')
   const nav = ready ? <nav className="studio-nav surface" aria-label="Event navigation"><EventNavGroups id={id} view="settings" event={event} /></nav> : null
@@ -115,30 +134,42 @@ function WorkspaceSetup({ id }) {
     {saved && <p role="status" className="event-notice">{saved}</p>}
     {!event && !error && <div role="status" aria-label="Loading setup" className="event-panel event-skeleton"><span /><span /><span /></div>}
     {ready && !editing ? <div className="event-overview-layout"><section className="event-panel event-summary">
-      <div className="event-summary-heading"><span className="event-icon"><Icon icon={event.type === 'wedding' ? 'lucide:heart' : 'lucide:cake'} aria-hidden="true" /></span><div><p className="event-eyebrow">{event.type === 'wedding' ? 'Wedding' : 'Birthday'}</p><h2>{event.type === 'wedding' ? `${event.wedding.partner1Name} & ${event.wedding.partner2Name}` : `Celebrating ${event.birthday.honoreeName}`}</h2></div></div>
+      <div className="event-summary-heading"><span className="event-icon"><Icon icon={meta.icon} aria-hidden="true" /></span><div><p className="event-eyebrow">{typeLabel(event)}</p><h2>{event.type === 'wedding' ? eventNames(event).join(' & ') : generic && !event.host?.honoreeName ? `Hosted by ${event.host?.hostName}` : `Celebrating ${eventNames(event)[0]}`}</h2></div></div>
       <dl><div><dt><Icon icon="lucide:calendar-days" aria-hidden="true" />Date</dt><dd>{new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${event.shared.eventDate}T12:00:00Z`))}</dd></div>
         <div><dt><Icon icon="lucide:globe-2" aria-hidden="true" />Timezone</dt><dd>{event.shared.timezone}</dd></div>
-        <div><dt><Icon icon="lucide:map-pin" aria-hidden="true" />Location</dt><dd>{event.shared.locationState === 'to_be_announced' ? 'To be announced' : event.shared.locationName}{event.shared.locationState === 'specified' && event.shared.locationAddress && <small>{event.shared.locationAddress}</small>}</dd></div>
-        {event.type === 'birthday' && <div><dt><Icon icon="lucide:user-round" aria-hidden="true" />Organized by</dt><dd>{event.birthday.organizerName}</dd></div>}
+        <div><dt><Icon icon={FORMATS.find(item => item.value === formatOf(event.shared)).icon} aria-hidden="true" />Format</dt><dd>{FORMATS.find(item => item.value === formatOf(event.shared)).label}</dd></div>
+        {formatOf(event.shared) !== 'virtual' && <div><dt><Icon icon="lucide:map-pin" aria-hidden="true" />Location</dt><dd>{event.shared.locationState === 'to_be_announced' ? 'To be announced' : event.shared.locationName}{event.shared.locationState === 'specified' && event.shared.locationAddress && <small>{event.shared.locationAddress}</small>}</dd></div>}
+        {formatOf(event.shared) !== 'physical' && <div><dt><Icon icon="lucide:link" aria-hidden="true" />Online link</dt><dd>Shared with invited guests</dd></div>}
+        {hostName(event) && <div><dt><Icon icon="lucide:user-round" aria-hidden="true" />{event.type === 'birthday' ? 'Organized by' : 'Hosted by'}</dt><dd>{hostName(event)}</dd></div>}
       </dl></section><aside className="event-panel event-completion"><span className="event-icon"><Icon icon="lucide:check" aria-hidden="true" /></span><h2>Setup complete</h2><p>Your occasion has a place of its own.</p><p className="event-muted">Your details are saved. Open your event workspace to manage guests and invitations. No paid plan has been applied.</p><Link to={`/events/${id}/setup`} className="event-primary">Edit event details</Link><Link to="/events" className="event-secondary">Back to your events</Link></aside></div> : event && <form ref={formRef} className="event-panel event-form event-details-form" onChange={trackChanges} onSubmit={submit => { submit.preventDefault(); saveSetup(submit.nativeEvent.submitter?.value === 'complete') }} key={`${event.id}:${event.revision}`}>
       <fieldset className="event-form-fields" disabled={busy} aria-label="Event setup details">
-      {!ready && <div className="event-form-heading"><span className="event-status">{event.type === 'wedding' ? 'Wedding' : 'Birthday'} · Draft</span><h2>Make it your own</h2><p>Complete the essentials below. Everything else can wait.</p></div>}
+      {!ready && <div className="event-form-heading"><span className="event-status">{typeLabel(event)} · Draft</span><h2>Make it your own</h2><p>Complete the essentials below. Everything else can wait.</p></div>}
       <section className="event-form-section"><div className="event-section-label"><span>01</span><div><h3>The occasion</h3><p>A name, a date, and a timezone.</p></div></div><div className="event-section-fields">
       <label>Event title<input name="title" defaultValue={event.shared.title} required maxLength={200} aria-invalid={invalid('title')} /></label>
+      {event.type === 'custom' && <label>What kind of event is it?<input name="customCategory" maxLength={60} defaultValue={event.host?.customCategory || ''} placeholder="e.g. Book launch, Reunion, Naming ceremony" aria-invalid={invalid('customCategory')} /></label>}
       <div className="event-field-grid"><label>Date<input name="eventDate" type="date" defaultValue={event.shared.eventDate || ''} aria-invalid={invalid('eventDate')} /></label>
         <EventTimezoneSelect defaultValue={event.shared.timezone || ''} invalid={invalid('timezone')} /></div>
       </div></section>
-      <section className="event-form-section"><div className="event-section-label"><span>02</span><div><h3>{event.type === 'wedding' ? 'The two of you' : 'The people'}</h3><p>{event.type === 'wedding' ? 'Who are we celebrating?' : 'Yourself, or someone you love.'}</p></div></div><div className="event-section-fields">
-      {event.type === 'wedding' ? <div className="event-field-grid"><label>Partner 1 name<input name="partner1Name" maxLength={160} defaultValue={event.wedding?.partner1Name || ''} aria-invalid={invalid('partner1Name')} /></label><label>Partner 2 name<input name="partner2Name" maxLength={160} defaultValue={event.wedding?.partner2Name || ''} aria-invalid={invalid('partner2Name')} /></label></div> : <><label>Who is the birthday for?<input name="honoreeName" maxLength={160} defaultValue={event.birthday?.honoreeName || ''} aria-invalid={invalid('honoreeName')} /></label><label>Organizer name<input name="organizerName" maxLength={160} defaultValue={event.birthday?.organizerName || ''} aria-invalid={invalid('organizerName')} /></label><p className="event-muted">You can organize a birthday for yourself or someone else. No birth date or age is needed.</p></>}
+      <section className="event-form-section"><div className="event-section-label"><span>02</span><div><h3>{event.type === 'wedding' ? 'The two of you' : generic ? 'The host' : 'The people'}</h3><p>{event.type === 'wedding' ? 'Who are we celebrating?' : generic ? 'Who guests should expect to hear from.' : 'Yourself, or someone you love.'}</p></div></div><div className="event-section-fields">
+      {event.type === 'wedding' ? <div className="event-field-grid"><label>Partner 1 name<input name="partner1Name" maxLength={160} defaultValue={event.wedding?.partner1Name || ''} aria-invalid={invalid('partner1Name')} /></label><label>Partner 2 name<input name="partner2Name" maxLength={160} defaultValue={event.wedding?.partner2Name || ''} aria-invalid={invalid('partner2Name')} /></label></div> : event.type === 'birthday' ? <><label>Who is the birthday for?<input name="honoreeName" maxLength={160} defaultValue={event.birthday?.honoreeName || ''} aria-invalid={invalid('honoreeName')} /></label><label>Organizer name<input name="organizerName" maxLength={160} defaultValue={event.birthday?.organizerName || ''} aria-invalid={invalid('organizerName')} /></label><p className="event-muted">You can organize a birthday for yourself or someone else. No birth date or age is needed.</p></> : null}
+      {generic && <><label>Host name<input name="hostName" maxLength={160} defaultValue={event.host?.hostName || ''} placeholder={meta.hostHint || 'Your name, family or organisation'} aria-invalid={invalid('hostName')} /></label>
+        {meta.honoree && <label><span className="event-label-title">{meta.honoree.replace(' (optional)', '')} <span>(optional)</span></span><input name="honoreeName" maxLength={160} defaultValue={event.host?.honoreeName || ''} placeholder={meta.honoreeHint || ''} /></label>}
+        <label><span className="event-label-title">Short description <span>(optional)</span></span><textarea name="description" rows={3} maxLength={2000} defaultValue={event.shared.description || ''} placeholder="What guests should know at a glance" /></label></>}
       </div></section>
-      <section className="event-form-section"><div className="event-section-label"><span>03</span><div><h3>The place</h3><p>Still deciding? Choose “To be announced.”</p></div></div><div className="event-section-fields">
+      <section className="event-form-section"><div className="event-section-label"><span>03</span><div><h3>The place</h3><p>In person, online or both. Still deciding? Choose “To be announced.”</p></div></div><div className="event-section-fields">
+      <fieldset className="event-format-choice" aria-describedby="format-help"><legend>How will guests attend?</legend><div className="event-format-options">
+        {FORMATS.map(item => <label key={item.value} className={format === item.value ? 'event-format is-selected' : 'event-format'}><input type="radio" name="format" value={item.value} defaultChecked={formatOf(event.shared) === item.value} onChange={() => setFormat(item.value)} /><Icon icon={item.icon} aria-hidden="true" /><span><strong>{item.label}</strong><small>{item.blurb}</small></span></label>)}
+      </div><p id="format-help" className="event-muted">Online links are shown only to invited guests.</p></fieldset>
+      <div className="event-online-fields" hidden={format === 'physical'}><label>Online link<input name="onlineUrl" type="url" inputMode="url" maxLength={500} placeholder="https://" defaultValue={event.shared.onlineUrl || ''} aria-invalid={invalid('onlineUrl')} /></label></div>
+      <div hidden={format === 'virtual'} className="event-place-fields">
       <label>Location status<select name="locationState" value={locationState} onChange={change => setLocationState(change.target.value)} aria-invalid={invalid('locationState')}><option value="">Choose a location status</option><option value="specified">Location confirmed</option><option value="to_be_announced">To be announced</option></select></label>
       <div className="event-location-fields" hidden={locationState !== 'specified'}>
       <label>Location name<input name="locationName" maxLength={200} defaultValue={event.shared.locationName || ''} aria-invalid={invalid('locationName')} /></label>
       <label><span className="event-label-title">Address <span>(optional)</span></span><input name="locationAddress" maxLength={500} defaultValue={event.shared.locationAddress || ''} /></label>
       </div>
+      </div>
       </div></section>
-      {!ready && <p className="event-muted">To complete setup, add a title, date, timezone, names, and a location or choose To be announced.</p>}
+      {!ready && <p className="event-muted">To complete setup, add {setupNeeds(event.type, generic, format)}.</p>}
       <div className="event-actions">{ready ? <><Link to={`/events/${id}`} className="event-secondary">Cancel</Link><button className="event-primary" value="complete" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button></> : <><button className="event-secondary" value="draft" disabled={busy}>Save draft</button><button className="event-primary" value="complete" disabled={busy}>{busy ? 'Saving…' : 'Complete setup'}</button></>}</div>
       </fieldset>
     </form>}

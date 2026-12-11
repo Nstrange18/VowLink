@@ -12,7 +12,15 @@ export function daysUntil(eventDate) {
 export const countdownLabel = (days) => days === null ? '' : days > 1 ? 'days to go' : days === 1 ? 'day to go' : days === 0 ? 'today' : 'days since'
 // "Europe/London" -> "London"; keeps the region readable without raw IANA ids.
 export const timezoneCity = (timezone) => (timezone || '').split('/').pop().replace(/_/g, ' ')
-export const placeLabel = (shared) => shared?.locationState === 'to_be_announced' ? 'Venue to be announced' : shared?.locationName || 'Venue to be announced'
+const venueLabel = (shared) => shared?.locationState === 'to_be_announced' ? 'Venue to be announced' : shared?.locationName || 'Venue to be announced'
+export const placeLabel = (shared) => shared?.format === 'virtual' ? 'Online event' : shared?.format === 'hybrid' ? `${venueLabel(shared)} · and online` : venueLabel(shared)
+// Who the event is about: the couple, the birthday honoree, or (for every other
+// category) the person celebrated if given, otherwise the host.
 export const eventNames = (event) => event.type === 'wedding'
-  ? [event.wedding?.partner1Name, event.wedding?.partner2Name].filter(Boolean) : [event.birthday?.honoreeName].filter(Boolean)
+  ? [event.wedding?.partner1Name, event.wedding?.partner2Name].filter(Boolean)
+  : event.type === 'birthday' ? [event.birthday?.honoreeName].filter(Boolean)
+    : [event.host?.honoreeName || event.host?.hostName].filter(Boolean)
+// Who is hosting, where that differs from the people named above.
+export const hostName = (event) => event.type === 'birthday' ? event.birthday?.organizerName || ''
+  : event.type === 'wedding' ? '' : event.host?.honoreeName ? event.host?.hostName || '' : ''
 export const initials = (event) => eventNames(event).map(name => name.trim()[0]).join(event.type === 'wedding' ? ' & ' : '') || '·'

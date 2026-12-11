@@ -517,3 +517,25 @@ test("admins reconcile flagged payments and record refunds; nothing calls Paysta
   assert.equal(await Entitlement.countDocuments({ workspaceId: up._id }), 0);
   assert.ok(externalAttempts === 0);
 });
+
+test("any event category, including online and custom events, pays, publishes and shows its host to invited guests", async () => {
+  const { user, token } = await owner("universal@example.test");
+  const make = (type, shared, host) => Workspace.create({ ownerUserId: user._id, type, setupState: "ready", host,
+    shared: { title: `A ${type}`, eventDate: "2031-07-02", timezone: "Africa/Lagos", ...shared },
+    invitationSettings: { template: "minimalist", accent: "#96702e", message: "Join us.", published: false } });
+  const webinar = await make("seminar", { format: "virtual", onlineUrl: "https://meet.example.com/abc" }, { hostName: "Acme Academy" });
+  const reunion = await make("custom", { locationState: "specified", locationName: "Old school hall", format: "hybrid", onlineUrl: "https://live.example.com/x" },
+    { hostName: "Class of 2016", customCategory: "Class reunion" });
+  for (const [event, tier] of [[webinar, "plus"], [reunion, "free"]]) {
+    await activate(token, event, tier);
+    assert.equal((await publish(token, event)).status, 200);
+    const [guest] = await party(user, event, [2]);
+    const slug = (await Invitation().findById(guest.id)).slug;
+    const view = await invitations.publicView(slug);
+    assert.equal(view.event.type, event.type);
+    assert.equal(view.event.host.hostName, event.host.hostName);
+    assert.equal(view.event.wedding, undefined); assert.equal(view.event.birthday, undefined);
+    assert.equal(view.event.shared.onlineUrl, event.shared.onlineUrl);
+  }
+  assert.equal((await Workspace.findById(reunion._id)).host.customCategory, "Class reunion");
+});

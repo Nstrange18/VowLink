@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { useEventScope } from './eventScope'
+import { typeLabel } from './eventCatalog'
 
 export default function EventSelector({ currentId = '' }) {
   const isCurrent = useEventScope()
@@ -46,7 +47,7 @@ export default function EventSelector({ currentId = '' }) {
         : !data ? <p role="status">Loading your events…</p>
           : <><label htmlFor={inputId}>Choose an event</label><select id={inputId} value={currentId} onChange={choose}>
             <option value="">Your events</option>
-            {data.events.map(item => <option key={item.id} value={item.id}>{item.type === 'wedding' ? 'Wedding' : 'Birthday'} · {item.shared.title}{item.setupState === 'draft' ? ' (Draft)' : ''}</option>)}
+            {data.events.map(item => <option key={item.id} value={item.id}>{typeLabel(item)} · {item.shared.title}{item.setupState === 'draft' ? ' (Draft)' : ''}</option>)}
             {data.legacyWedding && <option value="legacy">Existing wedding dashboard</option>}
           </select><p>Each event has its own saved details.</p></>}
     </div>

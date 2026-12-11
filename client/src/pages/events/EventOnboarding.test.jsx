@@ -136,3 +136,47 @@ test('returning accounts see completed events before any new-event onboarding', 
   await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
   expect(screen.getByRole('button', { name: 'Create draft' })).not.toBeNull()
 })
+
+const ALL_TYPES = ['wedding', 'birthday', 'anniversary', 'graduation', 'corporate', 'conference', 'seminar', 'party', 'religious', 'community', 'dinner', 'social', 'custom']
+test('creation offers every server category in groups, including Custom', async () => {
+  api.get.mockResolvedValue({ data: { ...eventList, events: [], types: ALL_TYPES } })
+  api.post.mockResolvedValue({ data: { event: { ...birthday, id: 'corp', type: 'corporate' } } })
+  list(); const user = userEvent.setup()
+  for (const label of ['Wedding', 'Conference', 'Private dinner', 'Religious gathering', 'Custom event']) expect(await screen.findByLabelText(label)).toBeTruthy()
+  for (const group of ['Celebrations', 'Gatherings', 'Professional', 'Something else']) expect(screen.getByText(group)).toBeTruthy()
+  await user.click(screen.getByLabelText('Corporate event'))
+  await user.type(screen.getByLabelText('Event title'), 'Acme product launch')
+  await user.click(screen.getByRole('button', { name: 'Create draft' }))
+  await screen.findByText('Setup destination')
+  expect(api.post.mock.calls[0][1]).toEqual({ type: 'corporate', shared: { title: 'Acme product launch' } })
+})
+
+test('a generic event asks for a host, not wedding or birthday names, and saves an online format', async () => {
+  const corporate = { id: 'birthday-id', type: 'corporate', setupState: 'draft', revision: 2, shared: { title: 'Acme launch' } }
+  api.get.mockResolvedValue({ data: { event: corporate } })
+  api.put.mockResolvedValue({ data: { event: { ...corporate, revision: 3, shared: { ...corporate.shared, format: 'virtual', onlineUrl: 'https://meet.example.com/acme' }, host: { hostName: 'Acme Ltd' } } } })
+  setup(); const user = userEvent.setup()
+  await screen.findByLabelText('Host name')
+  expect(screen.queryByLabelText(/Partner/)).toBeNull(); expect(screen.queryByLabelText(/Who is the birthday for/)).toBeNull(); expect(screen.queryByLabelText('Organizer name')).toBeNull()
+  await user.type(screen.getByLabelText('Host name'), 'Acme Ltd')
+  await user.click(screen.getByRole('radio', { name: /^Online/ }))
+  await user.type(screen.getByLabelText('Online link'), 'https://meet.example.com/acme')
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  await waitFor(() => expect(api.put).toHaveBeenCalled())
+  const body = api.put.mock.calls[0][1]
+  expect(body.host).toEqual({ hostName: 'Acme Ltd', honoreeName: '' })
+  expect(body.shared).toMatchObject({ title: 'Acme launch', format: 'virtual', onlineUrl: 'https://meet.example.com/acme' })
+  expect(body.corporate).toBeUndefined()
+})
+
+test('a custom event names its own category', async () => {
+  const custom = { id: 'birthday-id', type: 'custom', setupState: 'draft', revision: 0, shared: { title: 'Reunion' } }
+  api.get.mockResolvedValue({ data: { event: custom } })
+  api.put.mockResolvedValue({ data: { event: { ...custom, revision: 1 } } })
+  setup(); const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('What kind of event is it?'), 'Class reunion')
+  await user.type(screen.getByLabelText('Host name'), 'Class of 2016')
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  await waitFor(() => expect(api.put).toHaveBeenCalled())
+  expect(api.put.mock.calls[0][1].host).toEqual({ hostName: 'Class of 2016', honoreeName: '', customCategory: 'Class reunion' })
+})

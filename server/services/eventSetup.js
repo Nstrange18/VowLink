@@ -17,7 +17,7 @@ async function eventAccount(accountId) {
   return account;
 }
 const workspacePublic = (workspace) => ({ id: workspace._id, type: workspace.type, setupState: workspace.setupState,
-  shared: workspace.shared, wedding: workspace.wedding, birthday: workspace.birthday, revision: workspace.__v,
+  shared: workspace.shared, wedding: workspace.wedding, birthday: workspace.birthday, host: workspace.host, revision: workspace.__v,
   updatedAt: workspace.updatedAt });
 
 async function createEventDraft({ accountId, retryKey, input }) {
@@ -57,7 +57,7 @@ async function editableEvent(accountId, workspaceId) {
   return workspace;
 }
 async function saveEventSetup({ accountId, workspaceId, input }) {
-  if (!input || Object.keys(input).some((key) => !["shared", "wedding", "birthday", "revision", "complete"].includes(key)) ||
+  if (!input || Object.keys(input).some((key) => !["shared", "wedding", "birthday", "host", "revision", "complete"].includes(key)) ||
       !Number.isInteger(input.revision) || input.revision < 0 || typeof input.complete !== "boolean") {
     throw failure(400, "INVALID_SETUP", "Valid setup details and revision are required.");
   }
@@ -67,11 +67,12 @@ async function saveEventSetup({ accountId, workspaceId, input }) {
   // client submits complete:false. Never downgrade them to an unfinished draft.
   const complete = workspace.setupState === "ready" || input.complete;
   const values = await validateEventCreation({ type: workspace.type, shared: input.shared,
-    ...(input.wedding !== undefined ? { wedding: input.wedding } : {}), ...(input.birthday !== undefined ? { birthday: input.birthday } : {}) });
+    ...(input.wedding !== undefined ? { wedding: input.wedding } : {}), ...(input.birthday !== undefined ? { birthday: input.birthday } : {}), ...(input.host !== undefined ? { host: input.host } : {}) });
   if (!Object.hasOwn(input.shared || {}, "rsvpDeadline") && workspace.shared?.rsvpDeadline) values.shared.rsvpDeadline = workspace.shared.rsvpDeadline;
   workspace.shared = values.shared;
   workspace.wedding = values.wedding;
   workspace.birthday = values.birthday;
+  workspace.host = values.host;
   workspace.setupState = complete ? "ready" : "draft";
   try { await workspace.save(); }
   catch (error) {

@@ -93,7 +93,7 @@ export function GiftsEditor({ id, type }) {
       <div className="event-form-heading"><h2>Gifts</h2><p>Share a note and, if you wish, bank transfer details. Guests transfer directly to the account you enter; VowLink does not take payments, hold money or confirm transfers here.</p></div>
       <fieldset className="event-form-fields" disabled={busy}>
         <label className="event-check"><input type="checkbox" checked={values.enabled} onChange={e => change({ enabled: e.target.checked })} />Show gift details on invitations</label>
-        <label>Note to guests<textarea maxLength={1000} rows={3} value={values.note} onChange={e => change({ note: e.target.value })} placeholder={type === 'birthday' ? 'Your presence is the best gift.' : 'Your love and presence mean the most to us.'} /></label>
+        <label>Note to guests<textarea maxLength={1000} rows={3} value={values.note} onChange={e => change({ note: e.target.value })} placeholder={type === 'wedding' ? 'Your love and presence mean the most to us.' : 'Your presence is the best gift.'} /></label>
         <div className="event-field-grid"><label>Bank name<input maxLength={120} value={values.bankName} onChange={e => change({ bankName: e.target.value })} /></label><label>Account name<input maxLength={160} value={values.accountName} onChange={e => change({ accountName: e.target.value })} /></label></div>
         <label>Account number<input inputMode="numeric" maxLength={20} value={values.accountNumber} onChange={e => change({ accountNumber: e.target.value })} /></label>
         <p className="event-muted">Double-check these details. Anyone with an invitation link will see them while gifts are shown.</p>

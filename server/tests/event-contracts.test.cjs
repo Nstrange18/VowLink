@@ -25,9 +25,11 @@ test("legacy wedding account saves still reject blank/missing partner names", as
 test.each([{ email: "bad", password: "local-only-password" }, { email: "a@example.test", password: "short" }])("identity contract validates credentials %j", async (input) => {
   await expect(validateIdentityRegistration({ displayName: "Organizer", ...input })).rejects.toThrow();
 });
-test("server catalog permits exactly Wedding and Birthday, never activities or arbitrary types", async () => {
-  expect(Object.isFrozen(EVENT_TYPES)).toBe(true); expect(EVENT_TYPES).toEqual(["wedding", "birthday"]);
-  for (const type of ["conference", "ceremony", "reception", "other", "Wedding"]) {
+test("server catalog is the approved universal list, never activities or arbitrary types", async () => {
+  expect(Object.isFrozen(EVENT_TYPES)).toBe(true);
+  expect(EVENT_TYPES).toEqual(["wedding", "birthday", "anniversary", "graduation", "corporate", "conference", "seminar",
+    "party", "religious", "community", "dinner", "social", "custom"]);
+  for (const type of ["ceremony", "reception", "other", "Wedding", "ticketed"]) {
     await expect(validateEventCreation({ type, shared: { title: "Event" } })).rejects.toThrow();
   }
   await expect(validateEventCreation({})).rejects.toThrow();
@@ -81,4 +83,34 @@ test("new events cannot inherit an existing wedding's entitlement policy or comp
   }
   await expect(new Workspace({ ownerUserId, type: "birthday", dataSource: "legacy_user", isDefault: true,
     entitlementPolicy: "legacy_account", content: { partner1Name: "A", partner2Name: "B" } }).validate()).rejects.toThrow();
+});
+
+describe("universal event categories", () => {
+  const ready = (input) => { const w = new Workspace({ ownerUserId, setupState: "ready", ...input }); return w.validate(); };
+  const shared = { title: "Launch night", eventDate: "2031-05-01", timezone: "Africa/Lagos", locationState: "specified", locationName: "Hall A" };
+  test("generic categories use host details and never wedding or birthday fields", async () => {
+    await expect(ready({ type: "corporate", shared, host: { hostName: "Acme Ltd" } })).resolves.toBeUndefined();
+    await expect(ready({ type: "corporate", shared, wedding: { partner1Name: "A", partner2Name: "B" } })).rejects.toThrow(/do not belong/);
+    await expect(ready({ type: "wedding", shared, host: { hostName: "x" } })).rejects.toThrow(/do not belong/);
+    await expect(ready({ type: "seminar", shared })).rejects.toThrow(/hostName/);
+    await expect(ready({ type: "seminar", shared })).rejects.toThrow(/Add the host's name\./);
+    await expect(ready({ type: "custom", shared, host: { hostName: "Bisi" } })).rejects.toThrow(/Say what kind of event this is\./);
+  });
+  test("custom events must name their category; others may not", async () => {
+    await expect(ready({ type: "custom", shared, host: { hostName: "Bisi" } })).rejects.toThrow(/customCategory/);
+    await expect(ready({ type: "custom", shared, host: { hostName: "Bisi", customCategory: "Book launch" } })).resolves.toBeUndefined();
+    await expect(ready({ type: "party", shared, host: { hostName: "Bisi", customCategory: "Rave" } })).rejects.toThrow(/custom events/);
+  });
+  test("virtual events need a secure link and no venue; hybrid needs both", async () => {
+    const online = { title: "Webinar", eventDate: "2031-05-01", timezone: "Africa/Lagos", format: "virtual" };
+    await expect(ready({ type: "seminar", shared: online, host: { hostName: "Acme" } })).rejects.toThrow(/onlineUrl/);
+    await expect(ready({ type: "seminar", shared: { ...online, onlineUrl: "https://meet.example.com/abc" }, host: { hostName: "Acme" } })).resolves.toBeUndefined();
+    await expect(ready({ type: "seminar", shared: { ...online, onlineUrl: "http://insecure.example.com" }, host: { hostName: "Acme" } })).rejects.toThrow(/https/);
+    await expect(ready({ type: "conference", shared: { ...online, format: "hybrid", onlineUrl: "https://x.example.com" }, host: { hostName: "Acme" } })).rejects.toThrow(/locationState/);
+    await expect(ready({ type: "conference", shared: { ...shared, format: "hybrid", onlineUrl: "https://x.example.com" }, host: { hostName: "Acme" } })).resolves.toBeUndefined();
+  });
+  test("existing weddings and birthdays without a format stay valid as in-person events", async () => {
+    await expect(ready({ type: "wedding", shared, wedding: { partner1Name: "Ada", partner2Name: "Tobi" } })).resolves.toBeUndefined();
+    await expect(ready({ type: "birthday", shared, birthday: { honoreeName: "Robin", organizerName: "Pat" } })).resolves.toBeUndefined();
+  });
 });

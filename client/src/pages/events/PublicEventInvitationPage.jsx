@@ -1,3 +1,4 @@
+import { persona as personaOf } from './eventCatalog'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -69,7 +70,7 @@ function PublicInvitation({ token }) {
     finally { pending.current = false; if (mounted.current) setBusy(false) }
   }
   const rsvpLabel = data?.response ? 'Update response' : 'RSVP'
-  const persona = data?.event.type || 'wedding'
+  const persona = data ? personaOf(data.event.type) : 'wedding'
   return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}`}>
     <section className="invite-hero" aria-label="Your invitation">
       {data && <div className="invite-hero-art"><EventArt event={data.event} /></div>}

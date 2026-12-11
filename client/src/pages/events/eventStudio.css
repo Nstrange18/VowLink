@@ -643,3 +643,11 @@ html.vowlink-light .event-onboarding .search-field { color-scheme:light; }
 /* Your Events tiles: never wider than the screen at 320px. */
 .portfolio-list { grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); }
 .event-onboarding .tile-link { min-height:44px; }
+
+/* Occasion persona: corporate, conference, community and custom events. Navy & teal, quieter than the celebrations. */
+.persona-occasion { --persona:#5fb3a8; --persona-2:#8fa6d6; --persona-soft:rgba(95,179,168,.14); --persona-ink:#0d1b22; }
+html.vowlink-light .persona-occasion { --persona:#1f6f68; --persona-2:#2f4f8f; --persona-soft:rgba(31,111,104,.09); --persona-ink:#f6fbfa; }
+.event-art.is-occasion { background-color:#0f1b26; background-image:repeating-linear-gradient(115deg, rgba(143,166,214,.10) 0 1px, transparent 1px 22px), radial-gradient(100% 80% at 90% 0%, rgba(95,179,168,.42), transparent 60%), radial-gradient(90% 80% at 0% 100%, rgba(214,178,106,.22), transparent 60%); }
+html.vowlink-light .event-art.is-occasion { background-color:#dfe9ea; background-image:repeating-linear-gradient(115deg, rgba(31,79,143,.08) 0 1px, transparent 1px 22px), radial-gradient(100% 80% at 90% 0%, rgba(31,111,104,.28), transparent 60%), radial-gradient(90% 80% at 0% 100%, rgba(150,112,46,.18), transparent 60%); }
+html.vowlink-light .event-art.is-occasion + .event-art-monogram { color:#16343a; text-shadow:none; }
+.event-invitation-card.persona-occasion { background:#f7fafa; }

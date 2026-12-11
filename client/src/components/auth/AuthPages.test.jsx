@@ -4,6 +4,8 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import IdentitySignupPage from '../../pages/events/IdentitySignupPage'
 import AdminLoginPage from '../../pages/admin/AdminLoginPage'
+import AdminForgotPasswordPage from '../../pages/admin/AdminForgotPasswordPage'
+import AdminResetPasswordPage from '../../pages/admin/AdminResetPasswordPage'
 import api from '../../utils/api'
 
 vi.mock('../../utils/api', () => ({ default: { post: vi.fn() } }))
@@ -14,6 +16,8 @@ function page(path = '/admin/login') {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/signup" element={<IdentitySignupPage />} />
     <Route path="/admin/login" element={<AdminLoginPage />} />
+    <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />
+    <Route path="/admin/reset-password/:token" element={<AdminResetPasswordPage />} />
     <Route path="/events" element={<p>Your events destination</p>} />
     <Route path="/admin/dashboard" element={<p>Existing wedding destination</p>} />
     <Route path="/super-admin/dashboard" element={<p>Platform destination</p>} />
@@ -24,10 +28,11 @@ async function credentials(user) {
   await user.type(screen.getByLabelText('Password', { exact: true }), 'SyntheticOnly123!')
 }
 
-test.each(['/signup', '/admin/login'])('%s uses the existing logo, one heading, and keyboard accessible password control', async path => {
+test.each(['/signup', '/admin/login'])('%s uses the transparent VowLink logo, one heading, and keyboard accessible password control', async path => {
   page(path); const user = userEvent.setup()
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-  expect(screen.getByRole('link', { name: 'VowLink home' }).querySelector('img').getAttribute('src')).toBe('/vowlink-icon.svg')
+  expect(screen.getByRole('link', { name: 'VowLink home' }).querySelector('img').getAttribute('src')).toBe('/vowlink-mark.png')
+  expect(screen.getByRole('link', { name: 'VowLink home' }).textContent).toContain('VowLink')
   expect(document.querySelector('.event-monogram')).toBeNull()
   const password = screen.getByLabelText('Password', { exact: true })
   await user.type(password, 'Retained text')
@@ -100,4 +105,34 @@ test.each([
   await screen.findByText(destination)
   expect(localStorage.getItem('token')).toBe('local-access')
   expect(JSON.parse(localStorage.getItem('user'))).toEqual(account)
+})
+
+test('password recovery uses the branded layout, validates, and confirms without revealing whether the account exists', async () => {
+  const user = userEvent.setup()
+  api.post.mockResolvedValue({ data: {} })
+  page('/admin/forgot-password')
+  expect(screen.getByRole('heading', { level: 1, name: 'Reset your password' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'VowLink home' }).querySelector('img').getAttribute('src')).toBe('/vowlink-mark.png')
+  await user.click(screen.getByRole('button', { name: 'Send reset link' }))
+  expect(api.post).not.toHaveBeenCalled()
+  await user.type(screen.getByLabelText('Email'), 'guest@example.com')
+  await user.click(screen.getByRole('button', { name: 'Send reset link' }))
+  expect(await screen.findByText(/If an account exists for guest@example.com/)).toBeTruthy()
+  expect(api.post).toHaveBeenCalledWith('/auth/forgot-password', { email: 'guest@example.com' })
+})
+
+test('reset password checks the confirmation and shows an expired-link error inline', async () => {
+  const user = userEvent.setup()
+  api.post.mockRejectedValue({ response: { data: { message: 'Reset link is invalid or has expired.' } } })
+  page('/admin/reset-password/abc123')
+  await user.type(screen.getByLabelText('New password'), 'secret123')
+  await user.type(screen.getByLabelText('Confirm new password'), 'different')
+  await user.click(screen.getByRole('button', { name: 'Reset password' }))
+  expect(await screen.findByText("Passwords don't match")).toBeTruthy()
+  expect(api.post).not.toHaveBeenCalled()
+  await user.clear(screen.getByLabelText('Confirm new password'))
+  await user.type(screen.getByLabelText('Confirm new password'), 'secret123')
+  await user.click(screen.getByRole('button', { name: 'Reset password' }))
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Reset link is invalid or has expired.')
+  expect(api.post).toHaveBeenCalledWith('/auth/reset-password/abc123', { password: 'secret123' })
 })

@@ -3,7 +3,7 @@ const { invitationSettingsSchema } = require("../utils/eventInvitationContracts"
 const User = require("./User");
 const { WEDDING_FIELDS } = require("../utils/workspaceFields");
 const { scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema } = require("../utils/eventContent");
-const { EVENT_TYPES, sharedEventSchema, weddingDetailsSchema, birthdayDetailsSchema, validateTypeDetails } = require("../utils/eventContracts");
+const { EVENT_TYPES, sharedEventSchema, weddingDetailsSchema, birthdayDetailsSchema, hostDetailsSchema, validateTypeDetails } = require("../utils/eventContracts");
 
 // Preserve existing validators/defaults without moving any User fields.
 // Embedded documents have no version path: Mongoose transaction rollback must
@@ -28,6 +28,7 @@ const schema = new mongoose.Schema({
   shared: { type: sharedEventSchema, default: undefined },
   wedding: { type: weddingDetailsSchema, default: undefined },
   birthday: { type: birthdayDetailsSchema, default: undefined },
+  host: { type: hostDetailsSchema, default: undefined },
   invitationSettings: { type: invitationSettingsSchema, default: undefined },
   // First time the invitation was published. Never cleared; refund eligibility depends on it.
   firstPublishedAt: { type: Date },
@@ -55,7 +56,7 @@ schema.pre("validate", function () {
     if (this.type !== "wedding" || !this.isDefault || !this.content || this.entitlementPolicy !== "legacy_account") {
       this.invalidate("dataSource", "Legacy compatibility requires a default wedding snapshot and legacy account policy.");
     }
-    if (this.shared !== undefined || this.wedding !== undefined || this.birthday !== undefined || this.setupState !== "draft" ||
+    if (this.shared !== undefined || this.wedding !== undefined || this.birthday !== undefined || this.host !== undefined || this.setupState !== "draft" ||
         ["schedule", "faq", "wishes", "gallery", "gifts", "checkInPinUpdatedAt"].some((path) => this[path] !== undefined && !(Array.isArray(this[path]) && !this[path].length))) {
       this.invalidate("content", "Legacy wedding setup remains on User; do not mix workspace-owned details.");
     }

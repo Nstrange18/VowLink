@@ -6,11 +6,11 @@ import { useThemeControl } from '../../utils/themeControl'
 import { DrawerCloseContext } from './EventNavigation'
 import { useEventScope } from './eventScope'
 import { formatEventDate } from './eventFormat'
+import { eventMeta, persona, typeLabel } from './eventCatalog'
 import UiGlyph from './UiGlyph'
 
 const readUser = () => { try { return JSON.parse(localStorage.getItem('user')) || null } catch { return null } }
 const initialsOf = name => (name || '').trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'V'
-const typeLabel = type => type === 'birthday' ? 'Birthday' : 'Wedding'
 
 // Click-outside and Escape for small popovers. Escape returns focus to the trigger.
 function usePopover() {
@@ -54,9 +54,9 @@ export function EventSwitchList({ open, currentId, onChoose }) {
   if (error) return <div className="switch-state"><p role="status">{error}</p><button type="button" className="btn" onClick={retry}>Retry</button></div>
   if (!data) return <p className="switch-state" role="status">Loading your events…</p>
   return <ul className="switch-list">
-    {data.events.map(item => <li key={item.id}><Link to={destination(item)} onClick={onChoose} aria-current={item.id === currentId ? 'true' : undefined} className={`persona-${item.type}`}>
-      <span className="switch-mark" aria-hidden="true"><Icon icon={item.type === 'birthday' ? 'lucide:party-popper' : 'lucide:gem'} /></span>
-      <span className="switch-copy"><strong>{item.shared.title}</strong><small>{typeLabel(item.type)} · {item.setupState === 'ready' ? formatEventDate(item.shared.eventDate, 'medium') : 'Draft'}</small></span>
+    {data.events.map(item => <li key={item.id}><Link to={destination(item)} onClick={onChoose} aria-current={item.id === currentId ? 'true' : undefined} className={`persona-${persona(item.type)}`}>
+      <span className="switch-mark" aria-hidden="true"><Icon icon={eventMeta(item.type).icon} /></span>
+      <span className="switch-copy"><strong>{item.shared.title}</strong><small>{typeLabel(item)} · {item.setupState === 'ready' ? formatEventDate(item.shared.eventDate, 'medium') : 'Draft'}</small></span>
       {item.id === currentId && <UiGlyph name="check" className="switch-current" label="Current event" />}
     </Link></li>)}
     {data.legacyWedding && <li><Link to="/admin/dashboard" onClick={onChoose}><span className="switch-mark" aria-hidden="true"><Icon icon="lucide:heart" /></span><span className="switch-copy"><strong>Your wedding</strong><small>Existing wedding dashboard</small></span></Link></li>}
@@ -67,10 +67,10 @@ function EventSwitcher({ currentEvent }) {
   const { open, setOpen, root, trigger, close } = usePopover()
   const panelId = useId()
   return <div className="hdr-switcher" ref={root}>
-    <button ref={trigger} type="button" className={`hdr-switcher-btn persona-${currentEvent?.type || 'wedding'}`} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}
+    <button ref={trigger} type="button" className={`hdr-switcher-btn persona-${currentEvent ? persona(currentEvent.type) : 'wedding'}`} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}
       aria-label={currentEvent ? `Current event: ${currentEvent.shared.title}. Switch event` : 'Switch event'}>
-      {currentEvent ? <><span className="switch-mark" aria-hidden="true"><Icon icon={currentEvent.type === 'birthday' ? 'lucide:party-popper' : 'lucide:gem'} /></span>
-        <span className="hdr-switcher-copy"><small>{typeLabel(currentEvent.type)}</small><strong>{currentEvent.shared.title}</strong></span></>
+      {currentEvent ? <><span className="switch-mark" aria-hidden="true"><Icon icon={eventMeta(currentEvent.type).icon} /></span>
+        <span className="hdr-switcher-copy"><small>{typeLabel(currentEvent)}</small><strong>{currentEvent.shared.title}</strong></span></>
         : <span className="hdr-switcher-copy"><strong>Switch event</strong></span>}
       <UiGlyph name="chevrons" className="hdr-chevron" />
     </button>
@@ -134,9 +134,9 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
         <Link to="/events" className="event-brand" onClick={closeDrawer}><img src="/vowlink-icon.svg" alt="" />VowLink</Link>
         <button ref={closeButton} type="button" className="hdr-icon-btn" onClick={closeDrawer} aria-label="Close menu"><UiGlyph name="close" /></button>
       </div>
-      {currentEvent && <div className={`drawer-event persona-${currentEvent.type}`}>
-        <span className="switch-mark" aria-hidden="true"><Icon icon={currentEvent.type === 'birthday' ? 'lucide:party-popper' : 'lucide:gem'} /></span>
-        <div className="switch-copy"><small>{typeLabel(currentEvent.type)} · {formatEventDate(currentEvent.shared.eventDate, 'medium')}</small><strong>{currentEvent.shared.title}</strong></div>
+      {currentEvent && <div className={`drawer-event persona-${persona(currentEvent.type)}`}>
+        <span className="switch-mark" aria-hidden="true"><Icon icon={eventMeta(currentEvent.type).icon} /></span>
+        <div className="switch-copy"><small>{typeLabel(currentEvent)} · {formatEventDate(currentEvent.shared.eventDate, 'medium')}</small><strong>{currentEvent.shared.title}</strong></div>
         <button type="button" className="btn is-ghost" aria-expanded={switching} onClick={() => setSwitching(value => !value)}>{switching ? 'Done' : 'Switch'}</button>
       </div>}
       {switching && <div className="drawer-switch"><EventSwitchList open={switching} currentId={currentEvent?.id} onChoose={closeDrawer} /></div>}

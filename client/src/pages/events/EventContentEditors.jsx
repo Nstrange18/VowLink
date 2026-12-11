@@ -1,3 +1,4 @@
+import { eventMeta, scheduleShort, scheduleTitle } from './eventCatalog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
@@ -86,14 +87,14 @@ export function ScheduleEditor({ id, type }) {
   const { busy, error, notice, setNotice, save } = useSaver({ id, path: 'schedule', state, setState, isCurrent, payload, onSaved })
   const blocker = useEventLeaveGuard(dirty, busy, isCurrent)
   if (!state || !items) return <LoadState error={loadError} retry={retry} />
-  const label = type === 'birthday' ? 'program' : 'schedule'
-  const presets = type === 'birthday' ? ['Guests arrive', 'Cake and candles', 'Games and music', 'Dinner'] : ['Ceremony', 'Cocktail hour', 'Reception', 'First dance']
+  const label = scheduleShort(type).toLowerCase()
+  const presets = eventMeta(type).presets
   const change = (key, field, value) => { setNotice(''); setItems(current => current.map(item => item.key === key ? { ...item, [field]: value } : item)) }
   const move = (index, offset) => setItems(current => { const next = [...current]; const [item] = next.splice(index, 1); next.splice(index + offset, 0, item); return next })
   const add = title => { setNotice(''); setItems(current => [...current, { ...blankItem(title), key: keys.current++ }]) }
   return <>
     <form id="schedule-form" className="event-panel event-form" onSubmit={submit => { submit.preventDefault(); if (submit.currentTarget.reportValidity()) save() }}>
-      <div className="event-form-heading"><h2>{type === 'birthday' ? 'Party program' : 'Wedding day schedule'}</h2><p>Guests see these moments in order on their invitation. Times use the event’s timezone. {items.length} / {SCHEDULE_LIMIT} items.</p></div>
+      <div className="event-form-heading"><h2>{scheduleTitle(type)}</h2><p>Guests see these moments in order on their invitation. Times use the event’s timezone. {items.length} / {SCHEDULE_LIMIT} items.</p></div>
       <fieldset className="event-form-fields" disabled={busy}>
         {items.length === 0 && <p className="event-muted">No {label} yet. Start with a suggestion below or add your own moment.</p>}
         <ol className="event-schedule-editor">{items.map((item, index) => <li key={item.key} className="event-schedule-item">
@@ -184,7 +185,7 @@ export function GalleryManager({ id, type }) {
   return <>
     {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel">
-      <div className="event-section-heading"><div><h2>Photo gallery</h2><p className="event-muted">{photos.length} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. {type === 'birthday' ? 'Share favourite moments of the guest of honour.' : 'Share your story with your guests.'}</p></div>
+      <div className="event-section-heading"><div><h2>Photo gallery</h2><p className="event-muted">{photos.length} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. {type === 'wedding' ? 'Share your story with your guests.' : type === 'birthday' ? 'Share favourite moments of the guest of honour.' : 'Share highlights with your guests.'}</p></div>
         <label className={`event-primary event-upload${busy || photos.length >= maxPhotos ? ' is-disabled' : ''}`}><Icon icon="lucide:image-plus" aria-hidden="true" />{busy ? 'Working…' : 'Add photos'}<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= maxPhotos} onChange={e => upload(e.target.files)} /></label></div>
       {photos.length === 0 ? <div className="empty-state"><Icon icon="lucide:images" aria-hidden="true" /><p className="event-muted">No photos yet. The gallery stays hidden on the invitation until you add one.</p></div>
         : <ul className="event-photo-grid">{photos.map((photo, index) => <li key={photo.id}><img src={photo.url} alt={`Gallery photo ${index + 1}`} loading="lazy" /><button type="button" disabled={busy} onClick={() => remove(photo, index)} aria-label={`Remove gallery photo ${index + 1}`}><UiGlyph name="trash" />Remove</button></li>)}</ul>}
