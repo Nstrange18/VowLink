@@ -831,3 +831,25 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
 .event-onboarding .event-form .publish-row.is-switch input[role=switch]:focus-visible { outline:2px solid var(--persona); outline-offset:2px; }
 .event-onboarding .event-form .publish-row.is-switch input[role=switch]:disabled { opacity:.45; cursor:not-allowed; }
 .event-onboarding .event-form .publish-row.is-switch.is-on { border-color:color-mix(in srgb, var(--persona) 45%, var(--line)); }
+
+/* Guest list: one filter row, then a list header with select-all, count and reply tabs. */
+.guest-filters { flex-wrap:wrap; }
+.search-wrap { position:relative; display:flex; flex:1 1 320px; min-width:0; }
+.search-wrap > svg { position:absolute; left:16px; top:50%; width:16px; height:16px; transform:translateY(-50%); color:var(--ink-muted); pointer-events:none; }
+.event-onboarding .search-wrap .search-field { flex:1 1 auto; width:100%; padding-left:42px; }
+.guest-filters .select-field { flex:0 0 auto; }
+.guest-links-notice { display:flex; align-items:center; gap:10px; margin:0; padding:10px 16px; font-size:13px; }
+.guest-links-notice > svg { width:16px; height:16px; flex-shrink:0; color:var(--warning, #d4a64a); }
+.list-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-3); margin:var(--space-5) 0 var(--space-3); padding-bottom:var(--space-3); border-bottom:1px solid var(--line); }
+.list-head-left { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-3); min-height:40px; }
+.list-head .select-all { padding-left:var(--space-2); }
+.list-count { font-size:13px; color:var(--ink-muted); }
+.list-head .list-count { padding-left:var(--space-3); border-left:1px solid var(--line); }
+.list-head.is-selecting .list-head-left { padding:4px 6px 4px 4px; border-radius:var(--radius-pill); background:var(--persona-soft); }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media (max-width:640px) {
+  .search-wrap { flex-basis:100%; }
+  .guest-filters .select-field { flex:1 1 140px; }
+  .list-head { flex-direction:column-reverse; align-items:stretch; }
+  .list-head .segmented { display:flex; } .list-head .segmented button { flex:1; justify-content:center; }
+}

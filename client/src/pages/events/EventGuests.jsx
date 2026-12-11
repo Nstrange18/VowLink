@@ -199,27 +199,29 @@ export default function EventGuests({ id, published, event, deadline, counts, li
           {list?.total > 0 && <button type="button" className="btn" onClick={exportList}><Icon icon="lucide:file-down" aria-hidden="true" />Export</button>}
           <button type="button" className="event-primary" onClick={() => edit()}><Icon icon="lucide:user-plus" aria-hidden="true" />Add guest</button>
         </div></div>
-      {list?.total > 0 && <div className="filter-row" role="search" aria-label="Guest list">
-        <input type="search" className="search-field" aria-label="Search guests" placeholder="Search name, email, phone or group" value={query} onChange={e => setQuery(e.target.value)} />
-        <div className="segmented" role="group" aria-label="Filter by reply">{[['all', 'All', list.total], ['awaiting', 'Awaiting', counts?.awaiting], ['accepted', 'Attending', counts?.accepted], ['declined', 'Declined', counts?.declined]].map(([key, label, count]) =>
-          <button key={key} type="button" aria-pressed={reply === key} onClick={() => setReply(key)}>{label}{count !== undefined && <small>{count}</small>}</button>)}</div>
-      </div>}
-      {list?.total > 0 && <div className="filter-row filter-selects">
-        <label className="select-field"><span>Category</span><select value={category} onChange={e => setCategory(e.target.value)}><option value="all">All categories</option>{CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
-        <label className="select-field"><span>Group</span><select value={group} onChange={e => setGroup(e.target.value)}><option value="all">All groups</option><option value="">No group</option>{groups.map(item => <option key={item}>{item}</option>)}</select></label>
+      {!published && list?.total > 0 && <p className="event-notice guest-links-notice"><Icon icon="lucide:link-2-off" aria-hidden="true" /><span>Guest links are currently unavailable. <Link to={`/events/${id}/invitation`}>Review invitation publishing</Link> before sharing.</span></p>}
+      {list?.total > 0 && <div className="filter-row guest-filters" role="search" aria-label="Guest list">
+        <label className="search-wrap"><Icon icon="lucide:search" aria-hidden="true" /><input type="search" className="search-field" aria-label="Search guests" placeholder="Search name, email, phone or group" value={query} onChange={e => setQuery(e.target.value)} /></label>
+        <label className="select-field"><span className="sr-only">Category</span><select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}><option value="all">All categories</option>{CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
+        <label className="select-field"><span className="sr-only">Group</span><select aria-label="Group" value={group} onChange={e => setGroup(e.target.value)}><option value="all">All groups</option><option value="">No group</option>{groups.map(item => <option key={item}>{item}</option>)}</select></label>
       </div>}
     </div>
     {error && <p role="alert" className="event-error">{error}</p>}
-    {!published && <p className="event-notice">Guest links are currently unavailable. <Link to={`/events/${id}/invitation`}>Review invitation publishing</Link> before sharing.</p>}
+    {!published && list?.total === 0 && <p className="event-notice">Guest links are currently unavailable. <Link to={`/events/${id}/invitation`}>Review invitation publishing</Link> before sharing.</p>}
+    {list?.total > 0 && <div className={`list-head${selecting ? ' is-selecting' : ''}`}>
+      <div className="list-head-left">
+        {shown?.length > 0 && <label className="select-all"><input type="checkbox" checked={allShown} onChange={() => setSelected(allShown ? new Set() : new Set(shown.map(guest => guest.id)))} aria-label={allShown ? 'Clear selection' : 'Select all shown guests'} />{selecting ? `${selected.size} selected` : 'Select all'}</label>}
+        {selecting ? <><button type="button" className="text-button" onClick={() => setSelected(new Set())}>Clear</button>
+          <button type="button" className="btn is-danger-outline" disabled={removing} onClick={() => removeGuests(selectedGuests)}><Icon icon="lucide:trash-2" aria-hidden="true" />Remove selected</button></>
+          : shown && <span className="list-count">{filtering ? `${shown.length} shown` : `${list.total} ${list.total === 1 ? 'invitation' : 'invitations'}`}</span>}
+      </div>
+      <div className="segmented" role="group" aria-label="Filter by reply">{[['all', 'All', list.total], ['awaiting', 'Awaiting', counts?.awaiting], ['accepted', 'Attending', counts?.accepted], ['declined', 'Declined', counts?.declined]].map(([key, label, count]) =>
+        <button key={key} type="button" aria-pressed={reply === key} onClick={() => setReply(key)}>{label}{count !== undefined && <small>{count}</small>}</button>)}</div>
+    </div>}
     {!shown && !error && <p role="status" className="event-muted">{filtering ? 'Searching the guest list…' : 'Loading guests…'}</p>}
     {list?.total === 0 && <section className="event-panel empty-state"><Icon icon="lucide:users" aria-hidden="true" /><h2>Your guest list starts here</h2><p className="event-muted">Add one invitation per household or guest, with an allowance of up to ten people, or import a spreadsheet. Links stay private until you publish this event’s invitation.</p>
       <div className="empty-actions"><button type="button" className="event-primary" onClick={() => edit()}><Icon icon="lucide:user-plus" aria-hidden="true" />Add your first guest</button><button type="button" className="btn" onClick={() => setImporting(true)}><Icon icon="lucide:file-up" aria-hidden="true" />Import a CSV</button></div></section>}
     {filtering && shown?.length === 0 && <p role="status" className="event-notice">No guests match. <button type="button" className="text-button" onClick={() => { setQuery(''); setReply('all'); setCategory('all'); setGroup('all') }}>Clear search</button></p>}
-    {shown?.length > 0 && <div className={`select-bar${selecting ? ' is-active' : ''}`}>
-      <label className="select-all"><input type="checkbox" checked={allShown} onChange={() => setSelected(allShown ? new Set() : new Set(shown.map(guest => guest.id)))} aria-label={allShown ? 'Clear selection' : 'Select all shown guests'} />{selecting ? `${selected.size} selected` : 'Select'}</label>
-      {selecting && <><button type="button" className="text-button" onClick={() => setSelected(new Set())}>Clear</button>
-        <button type="button" className="btn is-danger-outline" disabled={removing} onClick={() => removeGuests(selectedGuests)}><Icon icon="lucide:trash-2" aria-hidden="true" />Remove selected</button></>}
-    </div>}
     {shown?.length > 0 && <ul className={`event-guest-list${selecting ? ' is-selecting' : ''}`}>{shown.map(guest => {
       const kind = guest.whatsapp?.invitationAt && !guest.response ? 'reminder' : 'invitation'
       const invite = <button type="button" key="invite" onClick={() => share(guest, 'invitation')}><Icon icon="lucide:message-circle" aria-hidden="true" />WhatsApp invite</button>
