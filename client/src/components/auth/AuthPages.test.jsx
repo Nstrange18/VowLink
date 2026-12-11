@@ -7,11 +7,12 @@ import AdminLoginPage from '../../pages/admin/AdminLoginPage'
 import AdminForgotPasswordPage from '../../pages/admin/AdminForgotPasswordPage'
 import AdminResetPasswordPage from '../../pages/admin/AdminResetPasswordPage'
 import api from '../../utils/api'
+import { toast } from '../../utils/toast'
 
 vi.mock('../../utils/api', () => ({ default: { post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-beforeEach(() => { localStorage.clear(); api.post.mockReset() })
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+beforeEach(() => { localStorage.clear(); api.post.mockReset(); toast.error.mockReset() })
 function page(path = '/admin/login') {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/signup" element={<IdentitySignupPage />} />
@@ -54,7 +55,8 @@ test('signup mismatch retains fields, focuses confirmation, and each visibility 
   expect(confirmation.type).toBe('text')
   expect(screen.getByLabelText('Password', { exact: true }).type).toBe('password')
   await user.click(screen.getByRole('button', { name: 'Create account' }))
-  expect(screen.getByRole('alert').textContent).toBe('Passwords do not match.')
+  expect(screen.getByText('Passwords do not match.')).toBeTruthy()
+  expect(toast.error).toHaveBeenCalledWith('Passwords do not match', expect.objectContaining({ description: 'Type the same password in both fields.' }))
   expect(document.activeElement).toBe(confirmation)
   expect(screen.getByLabelText('Display name').value).toBe('Local Organizer')
   expect(api.post).not.toHaveBeenCalled()
@@ -82,9 +84,11 @@ test('sign-in validates and focuses errors, retains credentials after failure, a
   expect(document.activeElement).toBe(screen.getByLabelText('Email'))
   expect(api.post).not.toHaveBeenCalled()
   expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe('/admin/forgot-password')
-  api.post.mockRejectedValue({ response: { data: { message: 'Incorrect credentials.' } } })
+  api.post.mockRejectedValue({ response: { status: 404, data: { message: 'Account does not exist.' } } })
   await credentials(user); await user.click(screen.getByRole('button', { name: 'Sign in' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('Incorrect credentials.')
+  // Unknown email and wrong password read the same, so the popup never reveals who has an account.
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Incorrect email or password', expect.objectContaining({ description: 'Check your login details and try again.' })))
+  expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByLabelText('Email').value).toBe('local-auth@example.test')
   expect(screen.getByRole('button', { name: 'Sign in' }).disabled).toBe(false)
 })
@@ -121,9 +125,9 @@ test('password recovery uses the branded layout, validates, and confirms without
   expect(api.post).toHaveBeenCalledWith('/auth/forgot-password', { email: 'guest@example.com' })
 })
 
-test('reset password checks the confirmation and shows an expired-link error inline', async () => {
+test('reset password checks the confirmation and shows an expired-link error popup', async () => {
   const user = userEvent.setup()
-  api.post.mockRejectedValue({ response: { data: { message: 'Reset link is invalid or has expired.' } } })
+  api.post.mockRejectedValue({ response: { status: 400, data: { message: 'Reset link is invalid or has expired.' } } })
   page('/admin/reset-password/abc123')
   await user.type(screen.getByLabelText('New password'), 'secret123')
   await user.type(screen.getByLabelText('Confirm new password'), 'different')
@@ -133,6 +137,6 @@ test('reset password checks the confirmation and shows an expired-link error inl
   await user.clear(screen.getByLabelText('Confirm new password'))
   await user.type(screen.getByLabelText('Confirm new password'), 'secret123')
   await user.click(screen.getByRole('button', { name: 'Reset password' }))
-  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Reset link is invalid or has expired.')
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't reset your password", expect.objectContaining({ description: 'Reset link is invalid or has expired.' })))
   expect(api.post).toHaveBeenCalledWith('/auth/reset-password/abc123', { password: 'secret123' })
 })

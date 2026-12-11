@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import api from "../utils/api";
 import { failureMessages } from "../utils/whatsappDelivery";
 import { Icon } from "@iconify/react";

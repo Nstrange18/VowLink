@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import api from '../../utils/api'
+import { toast } from '../../utils/toast'
 import IdentitySignupPage from './IdentitySignupPage'
 import EventsPage from './EventsPage'
 import EventSetupPage from './EventSetupPage'
@@ -10,6 +11,7 @@ import ProtectedRoute from '../../components/ProtectedRoute'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const birthday = { id: 'birthday-id', type: 'birthday', setupState: 'draft', revision: 0, shared: { title: 'Robin turns ten' }, birthday: { honoreeName: 'Robin' } }
 const eventList = { events: [birthday], types: ['wedding', 'birthday'], maxDrafts: 5, legacyWedding: false }
 beforeEach(() => {
@@ -39,9 +41,9 @@ test('identity signup requires account fields, never partner names, and routes o
   expect(api.post).toHaveBeenCalledTimes(1)
 })
 test('duplicate registration errors preserve the form without creating an event', async () => {
-  api.post.mockRejectedValue({ response: { data: { message: 'An account with this email already exists.' } } })
+  api.post.mockRejectedValue({ response: { status: 400, data: { message: 'An account with this email already exists.' } } })
   signup(); const user = userEvent.setup(); await fillSignup(user); await user.click(screen.getByRole('button', { name: 'Create account' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('already exists')
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't create your account", expect.objectContaining({ description: 'An account with this email already exists.' })))
   expect(screen.getByLabelText('Display name').value).toBe('Pat Organizer')
 })
 test('creation retries reuse the persisted key and payload after interruption and remount', async () => {

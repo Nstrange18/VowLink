@@ -4,7 +4,7 @@ import axios from 'axios'
 import api from './api'
 import { notifyEventSessionChange } from './eventSession'
 
-vi.mock('react-toastify', () => ({ toast: { loading: vi.fn(), dismiss: vi.fn(), error: vi.fn(), update: vi.fn() } }))
+vi.mock('./toast', () => ({ toast: { loading: vi.fn(), dismiss: vi.fn(), error: vi.fn(), update: vi.fn() } }))
 const originalAdapter = api.defaults.adapter
 let requests
 function signIn(owner) {

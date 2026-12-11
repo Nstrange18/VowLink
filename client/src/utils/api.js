@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { toast } from 'react-toastify'
+import { toast } from './toast'
 import { eventSessionVersion, notifyEventSessionChange } from './eventSession'
 import { authDestination } from './authDestination'
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { toast } from '../utils/toast'
 import api from '../utils/api'
 import InvitePage from './InvitePage'
 import RsvpResponsePage from './RsvpResponsePage'
@@ -10,7 +10,7 @@ import RsvpResponsePage from './RsvpResponsePage'
 vi.mock('../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 // Iconify fetches decorative icon data; it is not part of invitation behavior.
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('../utils/toast', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 
 const slug = 'synthetic-invitation'
 const invitationPath = `/invitations/slug/${slug}`

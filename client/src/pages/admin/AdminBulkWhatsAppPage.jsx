@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import Skeleton from "../../components/common/Skeleton";
 import { showConfirmToast } from "../../utils/toastConfirm";

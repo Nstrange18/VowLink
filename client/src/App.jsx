@@ -2,8 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
+import { Toaster } from './components/ui/sonner'
 
 import ScrollToTop from './components/ScrollToTop'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -177,22 +176,7 @@ function AppContent() {
 
   return (
     <>
-      <ToastContainer
-        position="bottom-right"
-        autoClose={4000}
-        hideProgressBar={false}
-        newestOnTop
-        closeOnClick
-        pauseOnHover
-        theme={theme}
-        toastStyle={{
-          background: theme === 'light' ? '#fffaf0' : '#0D1220',
-          border: '1px solid rgba(216,183,106,0.2)',
-          borderRadius: '16px',
-          color: theme === 'light' ? '#1f2933' : '#fff',
-          fontSize: '14px',
-        }}
-      />
+      <Toaster theme={theme === 'light' ? 'light' : 'dark'} duration={4000} />
       {/* Event workspace pages place the theme switch in their own header. */}
       {!location.pathname.startsWith('/events') && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />

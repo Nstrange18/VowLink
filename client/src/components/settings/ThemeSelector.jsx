@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import ColorPicker from "../ColorPicker";
 import { useSettings } from "../../context/SettingsContext";
 import {

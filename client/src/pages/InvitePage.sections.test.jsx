@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { toast } from '../utils/toast'
 import { PREMADE_TEMPLATES } from '../utils/templateLayouts'
 import api from '../utils/api'
 import InvitePage from './InvitePage'
 
 vi.mock('../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('../utils/toast', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 
 const invitation = (settings = {}) => ({
   _id: 'section-test-invitation', slug: 'section-test', guestName: 'Synthetic Guest',

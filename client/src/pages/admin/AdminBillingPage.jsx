@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import { Icon } from "@iconify/react";
 import { CURRENCIES, RATE_DATE, RATE_SOURCE, formatNgnPrice } from "../../utils/pricingCurrencies";

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import api from "../utils/api";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
 

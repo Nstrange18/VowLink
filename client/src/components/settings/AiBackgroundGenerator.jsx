@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import { useSettings } from "../../context/SettingsContext";
 import { Icon } from "@iconify/react";

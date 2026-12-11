@@ -2,7 +2,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import api from "../utils/api";
 import { settingsSchema } from "../utils/schemas";
 import { WEDDING_COLORS, isHexColor } from "../components/ColorPicker";

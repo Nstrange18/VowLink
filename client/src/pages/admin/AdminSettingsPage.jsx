@@ -3,7 +3,7 @@ import WeddingFAQEditor from "../../components/settings/WeddingFAQEditor";
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Controller } from "react-hook-form";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import ColorPicker from "../../components/ColorPicker";
 import CustomSelect from "../../components/CustomSelect";
 import InternationalPhoneInput from "../../components/InternationalPhoneInput";

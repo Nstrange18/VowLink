@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
+import { toast } from '../utils/toast'
 import { Icon } from '@iconify/react'
 import api from '../utils/api'
 

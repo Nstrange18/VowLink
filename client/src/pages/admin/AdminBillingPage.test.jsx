@@ -2,12 +2,12 @@ import { beforeAll, beforeEach, afterAll, expect, test, vi } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import api from '../../utils/api'
-import { toast } from 'react-toastify'
+import { toast } from '../../utils/toast'
 import { CURRENCIES, formatNgnPrice } from '../../utils/pricingCurrencies'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }))
+vi.mock('../../utils/toast', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }))
 let AdminBillingPage
 beforeAll(async () => {
   vi.stubEnv('VITE_PAYSTACK_PUBLIC_KEY', 'pk_test_synthetic_only')

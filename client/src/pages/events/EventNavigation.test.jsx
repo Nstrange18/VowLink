@@ -9,7 +9,7 @@ import api from '../../utils/api'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const A1 = { id: 'A1', type: 'wedding', setupState: 'draft', revision: 0, shared: { title: 'Wedding A1' }, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } }
 const A2 = { id: 'A2', type: 'birthday', setupState: 'draft', revision: 0, shared: { title: 'Birthday A2' }, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } }
 const list = { events: [A1, A2], types: ['wedding', 'birthday'], maxDrafts: 5, legacyWedding: false }

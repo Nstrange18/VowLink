@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
 import { getTemplateLayout, getBlockStyles } from "../utils/templateLayouts";

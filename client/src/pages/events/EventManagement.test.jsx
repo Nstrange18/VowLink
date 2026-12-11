@@ -10,7 +10,7 @@ import { authDestination } from '../../utils/authDestination'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const wedding = { id: 'A1', type: 'wedding', setupState: 'ready', revision: 1, shared: { title: 'Alex and Sam', eventDate: '2031-06-01', timezone: 'UTC', locationState: 'to_be_announced' }, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } }
 const birthday = { ...wedding, id: 'A2', type: 'birthday', shared: { ...wedding.shared, title: 'Robin birthday' }, wedding: undefined, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } }
 const settings = { template: 'minimalist', accent: '#96702e', message: 'Join the celebration', published: true, rsvpDeadline: null }

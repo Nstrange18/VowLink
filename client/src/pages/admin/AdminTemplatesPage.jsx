@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import { SettingsProvider, useSettings } from "../../context/SettingsContext";
 import { PREMADE_TEMPLATES, getTemplateLayout } from "../../utils/templateLayouts";
 import AiBackgroundGenerator from "../../components/settings/AiBackgroundGenerator";
