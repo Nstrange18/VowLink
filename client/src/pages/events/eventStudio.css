@@ -853,3 +853,13 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
   .list-head { flex-direction:column-reverse; align-items:stretch; }
   .list-head .segmented { display:flex; } .list-head .segmented button { flex:1; justify-content:center; }
 }
+
+/* Buttons inside pill-shaped bars follow the pill's curve instead of poking out as boxes. */
+.event-onboarding .save-bar .btn, .event-onboarding .save-bar .event-primary,
+.event-onboarding .list-head.is-selecting .btn,
+.event-onboarding .select-bar.is-active .btn,
+.invite-sticky-rsvp .btn, .invite-sticky-rsvp button { border-radius:var(--radius-pill); }
+.event-onboarding .list-head.is-selecting .list-head-left { padding:4px 4px 4px 14px; }
+.event-onboarding .list-head.is-selecting .btn { min-height:34px; padding:0 14px; font-size:13px; }
+.event-onboarding .list-head .select-all input:focus-visible { outline:2px solid var(--persona); outline-offset:2px; }
+.event-onboarding .list-head .select-all input:focus:not(:focus-visible) { outline:none; }
