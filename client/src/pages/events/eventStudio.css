@@ -802,3 +802,32 @@ html.vowlink-light .event-art.is-occasion + .event-art-monogram { color:#16343a;
 .tone-dark .register-form input, .tone-dark .register-form select { background:rgba(255,255,255,.06); border-color:rgba(241,235,221,.25); color:#f1ebdd; }
 .register-form .btn.is-primary { width:100%; }
 .register-privacy { font-size:12px !important; opacity:.7; text-align:center; }
+
+/* Invitation photo upload (builder, Style section) */
+.photo-field { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+.photo-field-thumb { flex:none; width:96px; height:72px; border-radius:10px; object-fit:cover; border:1px solid var(--event-line, rgba(31,40,56,.14)); background:var(--event-soft, rgba(150,112,46,.08)); }
+.photo-field-thumb.is-empty { display:grid; place-items:center; font-size:26px; color:var(--persona); opacity:.7; }
+.photo-field-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; flex:1 1 180px; }
+.photo-field-actions .event-upload { position:relative; display:inline-flex; align-items:center; gap:8px; }
+.photo-field-actions .field-meta { flex-basis:100%; margin:0; }
+.event-onboarding .text-button.is-danger { color:#b42318; }
+html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f97066; }
+
+/* Compact save pill: hugs the right edge instead of spanning the form and preview. */
+.event-onboarding .save-bar { width:fit-content; max-width:100%; margin-left:auto; gap:var(--space-3); padding:6px 6px 6px 16px; }
+.event-onboarding .save-bar p { font-size:13px; white-space:nowrap; }
+.event-onboarding .save-bar .btn { min-height:36px; padding:0 16px; font-size:13px; width:auto; }
+.event-onboarding .save-bar.is-error { width:auto; }
+.event-onboarding .save-bar.is-error p { white-space:normal; }
+.event-onboarding .save-bar:not(.is-dirty):not(.is-error) { box-shadow:none; opacity:.92; }
+@media (max-width:640px) { .event-onboarding .save-bar { flex-wrap:nowrap; border-radius:var(--radius-pill); padding:5px 5px 5px 14px; } }
+
+/* On/off rows use a switch on the right instead of a checkbox. */
+.event-onboarding .event-form label.publish-row.is-switch { align-items:center; justify-content:space-between; gap:var(--space-4); cursor:pointer; }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch] { appearance:none; -webkit-appearance:none; position:relative; flex:0 0 44px; width:44px; min-width:44px; height:24px; min-height:24px; margin:0; padding:0; border:1px solid var(--line-strong); border-radius:999px; background:var(--surface-3, var(--surface-1)); cursor:pointer; transition:background var(--dur-1, .15s) ease, border-color var(--dur-1, .15s) ease; }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch]::before { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:var(--ink-muted); transition:transform var(--dur-1, .15s) ease, background var(--dur-1, .15s) ease; }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch]:checked { background:var(--persona); border-color:var(--persona); }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch]:checked::before { transform:translateX(20px); background:#fff; }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch]:focus-visible { outline:2px solid var(--persona); outline-offset:2px; }
+.event-onboarding .event-form .publish-row.is-switch input[role=switch]:disabled { opacity:.45; cursor:not-allowed; }
+.event-onboarding .event-form .publish-row.is-switch.is-on { border-color:color-mix(in srgb, var(--persona) 45%, var(--line)); }

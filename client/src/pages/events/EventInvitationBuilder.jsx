@@ -10,6 +10,8 @@ import EventInvitationCard, { INVITATION_TEMPLATES, templateFits } from './Event
 import { SaveBar } from './EventUi'
 import EventArt from './EventArt'
 import { persona, typeLabel } from './eventCatalog'
+import { readImage } from './EventContentEditors'
+import { useConfirm } from '../../components/ui/alert-dialog'
 
 // Curated accents per personality; any custom colour is still allowed.
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
@@ -22,6 +24,8 @@ const LAYOUTS = [['centered', 'Centred', 'lucide:align-center'], ['left', 'Left 
 const IMAGERY = [['motif', 'Template art', 'lucide:sparkles'], ['botanical', 'Botanical', 'lucide:leaf'], ['geometric', 'Geometric', 'lucide:shapes'], ['confetti', 'Confetti', 'lucide:party-popper'], ['none', 'None', 'lucide:square']]
 const TONES = [['light', 'Light paper', 'lucide:sun'], ['dark', 'Midnight', 'lucide:moon']]
 const SAMPLE_GUEST = { guestName: 'Guest', allowedGuests: 1 }
+const PLACEMENTS = [['banner', 'Top photo', 'lucide:panel-top'], ['portrait', 'Framed portrait', 'lucide:circle-user-round']]
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'], PHOTO_LIMIT = 5 * 1024 * 1024
 
 function Choices({ name, label, options, value, onChange, render }) {
   return <div className="design-choices" role="radiogroup" aria-label={label}>{options.map(([key, title, ...rest]) => <label key={key} className="design-choice">
@@ -42,6 +46,9 @@ export default function EventInvitationBuilder({ initial }) {
   const [filter, setFilter] = useState(initial.event.type === 'custom' ? 'all' : 'suggested')
   const [sampleNote, setSampleNote] = useState(false)
   const pending = useRef(null)
+  const photoInput = useRef(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [confirm, confirmElement] = useConfirm()
   const dirty = JSON.stringify(values) !== JSON.stringify(savedValues)
   const blocker = useEventLeaveGuard(dirty, busy, isCurrent)
   function save() {
@@ -49,7 +56,7 @@ export default function EventInvitationBuilder({ initial }) {
     setBusy(true); setError(''); setNotice('')
     pending.current = (async () => {
       try {
-        const { registration, ...rest } = values
+        const { registration, photo: _photo, ...rest } = values
         const response = await api.put(`/events/${event.id}/invitation`, { ...rest, registration: { enabled: Boolean(registration?.enabled), maxPeople: registration?.maxPeople ?? null, partyMax: registration?.partyMax ?? 1 }, revision: event.revision })
         if (!isCurrent()) return false
         if (response.data.event.id !== event.id) throw new Error('Unexpected event response')
@@ -64,6 +71,42 @@ export default function EventInvitationBuilder({ initial }) {
     return pending.current
   }
   const change = patch => { setValues(current => ({ ...current, ...patch })); setNotice('') }
+  // The photo saves on its own route straight away; unsaved design edits stay as they are.
+  function applyPhoto(response) {
+    if (response.data.event.id !== event.id) throw new Error('Unexpected event response')
+    const photo = response.data.settings.photo
+    setEvent(response.data.event); setValues(current => ({ ...current, photo })); setSavedValues(current => ({ ...current, photo }))
+  }
+  async function uploadPhoto(file) {
+    if (photoInput.current) photoInput.current.value = ''
+    if (!file) return
+    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_LIMIT) { toast.error('Photo not added', { description: 'Use a JPEG, PNG or WebP image up to 5 MB.' }); return }
+    const replacing = Boolean(savedValues.photo)
+    setPhotoBusy(true)
+    try {
+      const response = await api.put(`/events/${event.id}/invitation/photo`, { image: await readImage(file) })
+      if (!isCurrent()) return
+      applyPhoto(response)
+      toast.success(replacing ? 'Photo replaced' : 'Photo added', { description: 'It is saved on your invitation. Guests see it once the invitation is published.' })
+    } catch (err) { if (isCurrent()) toast.error('Photo not saved', { description: err.response?.data?.message || 'Please try again.' }) }
+    finally { if (isCurrent()) setPhotoBusy(false) }
+  }
+  // Publishing makes every guest link live, so it asks first; so does switching links off.
+  async function togglePublished(next) {
+    const ok = await confirm(next
+      ? { title: 'Publish guest links?', description: 'After you save, every guest with a personal link can open this invitation and RSVP. If registration is on, its link goes live too. You can unpublish at any time.', confirmLabel: 'Publish when I save', icon: 'lucide:send' }
+      : { title: 'Turn off guest links?', description: 'After you save, guests can no longer open their invitation or RSVP until you publish again. Replies already received are kept.', confirmLabel: 'Turn off when I save', tone: 'danger', icon: 'lucide:eye-off' })
+    if (ok) change({ published: next })
+  }
+
+  async function removePhoto() {
+    const ok = await confirm({ title: 'Remove the invitation photo?', description: 'It is taken off your invitation and deleted from storage. Your other design choices stay as they are.', confirmLabel: 'Remove photo', tone: 'danger', icon: 'lucide:image-off' })
+    if (!ok || !isCurrent()) return
+    setPhotoBusy(true)
+    try { applyPhoto(await api.delete(`/events/${event.id}/invitation/photo`)); if (isCurrent()) toast.success('Photo removed') }
+    catch (err) { if (isCurrent()) toast.error('Photo not removed', { description: err.response?.data?.message || 'Please try again.' }) }
+    finally { if (isCurrent()) setPhotoBusy(false) }
+  }
   const changeRegistration = patch => change({ registration: { ...values.registration, ...patch } })
   const chooseTemplate = template => change({ template: template.id, ...template.preset })
   const canPublish = initial.publicationEnabled && (initial.plan || savedValues.published)
@@ -99,6 +142,17 @@ export default function EventInvitationBuilder({ initial }) {
               <Choices name="font" label="Typography" options={FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
             <div className="design-group"><p className="design-label">Layout</p><Choices name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} /></div>
             <div className="design-group"><p className="design-label">Imagery</p><Choices name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} /></div>
+            <div className="design-group"><p className="design-label" id="b-photo">Your photo or artwork</p>
+              <div className="photo-field" aria-labelledby="b-photo" aria-busy={photoBusy}>
+                {savedValues.photo?.url ? <img className="photo-field-thumb" src={savedValues.photo.url} alt="Current invitation photo" referrerPolicy="no-referrer" /> : <span className="photo-field-thumb is-empty" aria-hidden="true"><Icon icon="lucide:image" /></span>}
+                <div className="photo-field-actions">
+                  <label className={`btn event-upload${photoBusy ? ' is-disabled' : ''}`}><Icon icon="lucide:image-up" aria-hidden="true" />{photoBusy ? 'Working…' : savedValues.photo ? 'Replace photo' : 'Upload photo'}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={e => uploadPhoto(e.target.files?.[0])} /></label>
+                  {savedValues.photo && <button type="button" className="text-button is-danger" disabled={photoBusy} onClick={removePhoto}>Remove</button>}
+                  <small className="field-meta">JPEG, PNG or WebP, up to 5 MB. Saved straight away.</small>
+                </div>
+              </div>
+              {savedValues.photo && <Choices name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} />}
+            </div>
             <div className="design-group"><p className="design-label">Card tone</p><Choices name="tone" label="Card tone" options={TONES} value={values.tone} onChange={tone => change({ tone })} /></div>
           </section>
           <section className="builder-section surface event-form" aria-labelledby="b-words"><h3 id="b-words"><span>3</span>Words &amp; timing</h3>
@@ -109,8 +163,8 @@ export default function EventInvitationBuilder({ initial }) {
           </section>
           <section className="builder-section surface event-form" aria-labelledby="b-links"><h3 id="b-links"><span>4</span>Guest links</h3>
             <p className="field-hint">Every guest on your list gets a private, personal link with their own greeting and allowance. <Link to={`/events/${event.id}/guests`}>Manage guests and links</Link>.</p>
-            <label className="publish-row"><input type="checkbox" checked={Boolean(values.registration?.enabled)} onChange={e => changeRegistration({ enabled: e.target.checked })} />
-              <span><strong>Also allow open registration</strong><small>Anyone with the registration link can sign up once with their email. Registrations count towards your plan's guest limit.</small></span></label>
+            <label className="publish-row is-switch"><span><strong>Also allow open registration</strong><small>Anyone with the registration link can sign up once with their email. Registrations count towards your plan's guest limit.</small></span>
+              <input type="checkbox" role="switch" checked={Boolean(values.registration?.enabled)} onChange={e => changeRegistration({ enabled: e.target.checked })} /></label>
             {values.registration?.enabled && <div className="event-field-grid is-paired">
               <label>Registration capacity (people)<input type="number" inputMode="numeric" min="1" max="500" placeholder="Up to your plan limit" value={values.registration.maxPeople ?? ''} onChange={e => changeRegistration({ maxPeople: e.target.value ? Number(e.target.value) : null })} /></label>
               <label>People per registration<input type="number" inputMode="numeric" min="1" max="10" required value={values.registration.partyMax ?? 1} onChange={e => changeRegistration({ partyMax: Number(e.target.value) || 1 })} /></label>
@@ -120,8 +174,8 @@ export default function EventInvitationBuilder({ initial }) {
               : <p className="event-muted">The registration link goes live when this invitation is published.</p>)}
           </section>
           <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>5</span>Publish</h3>
-            <label className="publish-row"><input type="checkbox" checked={values.published} disabled={!canPublish} onChange={e => change({ published: e.target.checked })} />
-              <span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span></label>
+            <label className={`publish-row is-switch${values.published ? ' is-on' : ''}`}><span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span>
+              <input type="checkbox" role="switch" checked={values.published} disabled={!canPublish} onChange={e => togglePublished(e.target.checked)} /></label>
             {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}
           </section>
         </fieldset>
@@ -137,5 +191,6 @@ export default function EventInvitationBuilder({ initial }) {
     </div>
     <SaveBar form="invitation-builder" region="Save invitation" busy={busy} dirty={dirty} notice={notice} />
     <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
+    {confirmElement}
   </>
 }

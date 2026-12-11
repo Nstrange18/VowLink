@@ -6,7 +6,7 @@ import UiGlyph from './UiGlyph'
 // Always-visible save state. Errors appear here too, so a long form never
 // hides them above the fold.
 export function SaveBar({ form, busy, dirty, notice, error, label = 'Save changes', disabled = false, region = 'Save changes' }) {
-  return <div className={`save-bar${error ? ' is-error' : ''}`} role="region" aria-label={region}>
+  return <div className={`save-bar${error ? ' is-error' : dirty || busy ? ' is-dirty' : ''}`} role="region" aria-label={region}>
     {error ? <p role="alert">{error}</p>
       : <p role="status">{busy ? 'Saving…' : dirty ? <><span className="dirty-dot" aria-hidden="true" />Unsaved changes</> : <><span className="clean-dot" aria-hidden="true" />{notice || 'All changes saved'}</>}</p>}
     <button type="submit" form={form} className="btn is-primary" disabled={busy || !dirty || disabled}>{busy ? 'Saving…' : label}</button>

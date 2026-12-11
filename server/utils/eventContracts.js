@@ -15,6 +15,8 @@ const sharedEventSchema = new mongoose.Schema({
     validator(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value; },
     message: "Use a valid calendar date.",
   } },
+  // Optional local start time (HH:MM, 24-hour) in the event's own timezone, beside eventDate.
+  startTime: { type: String, match: [/^([01]\d|2[0-3]):[0-5]\d$/, "Use a valid start time."] },
   startsAt: Date,
   endsAt: Date,
   rsvpDeadline: Date,

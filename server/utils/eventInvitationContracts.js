@@ -6,6 +6,14 @@ const INVITATION_FONTS = Object.freeze(["classic", "modern", "editorial", "scrip
 const INVITATION_LAYOUTS = Object.freeze(["centered", "left", "split"]);
 const INVITATION_IMAGERY = Object.freeze(["motif", "botanical", "geometric", "confetti", "none"]);
 const INVITATION_TONES = Object.freeze(["light", "dark"]);
+const INVITATION_PHOTO_PLACEMENTS = Object.freeze(["banner", "portrait"]);
+// The organizer's own photograph or artwork. Set only by the upload route;
+// storageId stays server-side so a client can never point at another file.
+const photoSchema = new mongoose.Schema({
+  url: { type: String, required: true, maxlength: 500 },
+  storageId: { type: String, required: true, maxlength: 500 },
+  updatedAt: { type: Date, required: true },
+}, { _id: false, strict: "throw" });
 // Open registration for public events. The slug is issued on first enable and
 // kept, so a shared link stays stable across toggles.
 const registrationSchema = new mongoose.Schema({
@@ -25,10 +33,12 @@ const invitationSettingsSchema = new mongoose.Schema({
   imagery: { type: String, enum: INVITATION_IMAGERY, default: "motif" },
   tone: { type: String, enum: INVITATION_TONES, default: "light" },
   showDescription: { type: Boolean, default: true },
+  photo: { type: photoSchema, default: undefined },
+  photoPlacement: { type: String, enum: INVITATION_PHOTO_PLACEMENTS, default: "banner" },
   published: { type: Boolean, default: false },
   registration: { type: registrationSchema, default: undefined },
 }, { _id: false, strict: "throw" });
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES };
+module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS };

@@ -72,7 +72,8 @@ router.post("/:id/guests", async (req, res) => {
 // CSV import (validated preview, then confirmed import), template and export.
 const guestFiles = require("../services/workspaceGuestImport");
 const importLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: req => `account:${req.user.id}`, message: { message: "Too many import attempts. Please wait and try again." } });
-const sendCsv = (res, name, body) => { res.set("Content-Type", "text/csv; charset=utf-8"); res.set("Content-Disposition", `attachment; filename="${name}"`); res.send(body); };
+// Exports hold personal invitation links: never cache them anywhere.
+const sendCsv = (res, name, body) => { res.set("Cache-Control", "no-store, private"); res.set("Content-Type", "text/csv; charset=utf-8"); res.set("Content-Disposition", `attachment; filename="${name}"`); res.send(body); };
 router.post("/:id/guests/import", importLimit, async (req, res) => {
   try { res.json(await guestFiles.importGuests(req.user.id, req.params.id, req.body)); } catch (error) { errorResponse(error, res); }
 });
@@ -106,6 +107,10 @@ router.patch("/:id/wishes/:wishId", handle(req => content.moderateWish(req.user.
 const uploadLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: { message: "Too many uploads. Please try again later." } });
 router.post("/:id/gallery", uploadLimit, handle(req => content.addPhoto(req.user.id, req.params.id, req.body), 201));
 router.delete("/:id/gallery/:photoId", handle(req => content.removePhoto(req.user.id, req.params.id, req.params.photoId)));
+// Organizer photo or artwork on the invitation card (one per event).
+const invitationPhoto = require("../services/workspaceInvitationPhoto");
+router.put("/:id/invitation/photo", uploadLimit, handle(req => invitationPhoto.setInvitationPhoto(req.user.id, req.params.id, req.body)));
+router.delete("/:id/invitation/photo", handle(req => invitationPhoto.removeInvitationPhoto(req.user.id, req.params.id)));
 router.get("/:id/check-in", handle(req => checkIn.ownerSummary(req.user.id, req.params.id, { query: req.query.q, status: req.query.status })));
 router.put("/:id/check-in/pin", handle(req => checkIn.setPin(req.user.id, req.params.id, req.body?.pin ?? null)));
 router.post("/:id/check-in/:guestId", handle(req => checkIn.ownerChange(req.user.id, req.params.id, req.params.guestId, "checked_in")));

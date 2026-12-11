@@ -10,6 +10,7 @@ import UnsavedSetupDialog from './UnsavedSetupDialog'
 import EventTimezoneSelect from './EventTimezoneSelect'
 import { FORMATS, detailKey, eventMeta, formatOf, typeLabel } from './eventCatalog'
 import { eventNames, hostName } from './eventFormat'
+import { formatEventTime } from './eventTime'
 
 function setupNeeds(type, generic, format) {
   const items = ['a title', 'date', 'timezone', generic ? 'host' : 'names']
@@ -83,7 +84,7 @@ function WorkspaceSetup({ id }) {
     }
     const values = Object.fromEntries(new FormData(form))
     setBusy(true); setError(''); setSaved(''); setFields([])
-    const shared = { title: values.title, ...(values.eventDate ? { eventDate: values.eventDate } : {}),
+    const shared = { title: values.title, ...(values.eventDate ? { eventDate: values.eventDate } : {}), ...(values.startTime ? { startTime: values.startTime } : {}),
       ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locationState ? { locationState: values.locationState } : {}),
       locationName: values.locationName || '', locationAddress: values.locationAddress || '',
       format: values.format || 'physical', onlineUrl: values.format && values.format !== 'physical' ? (values.onlineUrl || '').trim() : '', description: (values.description || '').trim() }
@@ -135,7 +136,7 @@ function WorkspaceSetup({ id }) {
     {!event && !error && <div role="status" aria-label="Loading setup" className="event-panel event-skeleton"><span /><span /><span /></div>}
     {ready && !editing ? <div className="event-overview-layout"><section className="event-panel event-summary">
       <div className="event-summary-heading"><span className="event-icon"><Icon icon={meta.icon} aria-hidden="true" /></span><div><p className="event-eyebrow">{typeLabel(event)}</p><h2>{event.type === 'wedding' ? eventNames(event).join(' & ') : generic && !event.host?.honoreeName ? `Hosted by ${event.host?.hostName}` : `Celebrating ${eventNames(event)[0]}`}</h2></div></div>
-      <dl><div><dt><Icon icon="lucide:calendar-days" aria-hidden="true" />Date</dt><dd>{new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${event.shared.eventDate}T12:00:00Z`))}</dd></div>
+      <dl><div><dt><Icon icon="lucide:calendar-days" aria-hidden="true" />Date</dt><dd>{new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${event.shared.eventDate}T12:00:00Z`))}{event.shared.startTime && `, ${formatEventTime(event.shared.startTime)}`}</dd></div>
         <div><dt><Icon icon="lucide:globe-2" aria-hidden="true" />Timezone</dt><dd>{event.shared.timezone}</dd></div>
         <div><dt><Icon icon={FORMATS.find(item => item.value === formatOf(event.shared)).icon} aria-hidden="true" />Format</dt><dd>{FORMATS.find(item => item.value === formatOf(event.shared)).label}</dd></div>
         {formatOf(event.shared) !== 'virtual' && <div><dt><Icon icon="lucide:map-pin" aria-hidden="true" />Location</dt><dd>{event.shared.locationState === 'to_be_announced' ? 'To be announced' : event.shared.locationName}{event.shared.locationState === 'specified' && event.shared.locationAddress && <small>{event.shared.locationAddress}</small>}</dd></div>}
@@ -144,10 +145,11 @@ function WorkspaceSetup({ id }) {
       </dl></section><aside className="event-panel event-completion"><span className="event-icon"><Icon icon="lucide:check" aria-hidden="true" /></span><h2>Setup complete</h2><p>Your occasion has a place of its own.</p><p className="event-muted">Your details are saved. Open your event workspace to manage guests and invitations. No paid plan has been applied.</p><Link to={`/events/${id}/setup`} className="event-primary">Edit event details</Link><Link to="/events" className="event-secondary">Back to your events</Link></aside></div> : event && <form ref={formRef} className="event-panel event-form event-details-form" onChange={trackChanges} onSubmit={submit => { submit.preventDefault(); saveSetup(submit.nativeEvent.submitter?.value === 'complete') }} key={`${event.id}:${event.revision}`}>
       <fieldset className="event-form-fields" disabled={busy} aria-label="Event setup details">
       {!ready && <div className="event-form-heading"><span className="event-status">{typeLabel(event)} · Draft</span><h2>Make it your own</h2><p>Complete the essentials below. Everything else can wait.</p></div>}
-      <section className="event-form-section"><div className="event-section-label"><span>01</span><div><h3>The occasion</h3><p>A name, a date, and a timezone.</p></div></div><div className="event-section-fields">
+      <section className="event-form-section"><div className="event-section-label"><span>01</span><div><h3>The occasion</h3><p>A name, a date and time, and a timezone.</p></div></div><div className="event-section-fields">
       <label>Event title<input name="title" defaultValue={event.shared.title} required maxLength={200} aria-invalid={invalid('title')} /></label>
       {event.type === 'custom' && <label>What kind of event is it?<input name="customCategory" maxLength={60} defaultValue={event.host?.customCategory || ''} placeholder="e.g. Book launch, Reunion, Naming ceremony" aria-invalid={invalid('customCategory')} /></label>}
-      <div className="event-field-grid"><label>Date<input name="eventDate" type="date" defaultValue={event.shared.eventDate || ''} aria-invalid={invalid('eventDate')} /></label>
+      <div className="event-field-grid is-datetime"><label>Date<input name="eventDate" type="date" defaultValue={event.shared.eventDate || ''} aria-invalid={invalid('eventDate')} /></label>
+        <label>Start time (optional)<input name="startTime" type="time" defaultValue={event.shared.startTime || ''} aria-invalid={invalid('startTime')} /></label>
         <EventTimezoneSelect defaultValue={event.shared.timezone || ''} invalid={invalid('timezone')} /></div>
       </div></section>
       <section className="event-form-section"><div className="event-section-label"><span>02</span><div><h3>{event.type === 'wedding' ? 'The two of you' : generic ? 'The host' : 'The people'}</h3><p>{event.type === 'wedding' ? 'Who are we celebrating?' : generic ? 'Who guests should expect to hear from.' : 'Yourself, or someone you love.'}</p></div></div><div className="event-section-fields">

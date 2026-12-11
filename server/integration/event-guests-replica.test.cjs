@@ -162,6 +162,7 @@ test("CSV import previews, flags problems, enforces capacity on the server and n
   const exported = await as(request(server).get(`/events/${event._id}/guests/export`).set("Origin", "http://localhost:5300"), token);
   assert.equal(exported.status, 200);
   assert.match(exported.headers["content-type"], /text\/csv/);
+  assert.match(exported.headers["cache-control"], /no-store/);
   assert.match(exported.text, /Amaka Eze,2348012345678,amaka@example\.test,VIP,Speakers,1,"Dear Amaka Eze,","Thanks, see you",import,http:\/\/localhost:5300\/event-invite\/[a-f0-9]{48},Attending,1/);
   assert.match(exported.text, /"'=HYPERLINK\(""x""\)"/);
   response = await importCsv(token, event, exported.text);
@@ -233,4 +234,53 @@ test("public registration enforces publishing, capacity, party size and duplicat
   const unpaidSave = await as(request(server).put(`/events/${unpaid._id}/invitation`), token).send({ template: "summit", accent: "#1f7a72", message: "x", published: false, rsvpDeadline: null, revision: await revisionOf(unpaid), registration: { enabled: true, maxPeople: null, partyMax: 1 } });
   assert.equal((await request(server).get(`/public-events/register/${unpaidSave.body.settings.registration.slug}`)).status, 404);
   assert.equal((await request(server).get("/public-events/register/not-a-slug")).status, 404);
+});
+
+test("invitation photo upload is owner-only, survives design saves, replaces cleanly and never exposes its storage key", async () => {
+  const { user, token } = await owner("photo@example.test");
+  const { token: stranger } = await owner("photo-stranger@example.test");
+  const event = await readyEvent(user, "graduation", "Photo graduation", null);
+  const put = (image, who = token) => as(request(server).put(`/events/${event._id}/invitation/photo`), who).send({ image });
+  // Type, size and byte checks reuse the gallery rules.
+  assert.equal((await put("data:image/gif;base64,R0lGODlhAQABAAAAACw=")).status, 400);
+  assert.equal((await put(`data:image/png;base64,${Buffer.from("not really a png").toString("base64")}`)).status, 400);
+  assert.equal((await put(`data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(5 * 1024 * 1024)]).toString("base64")}`)).status, 400);
+  assert.equal((await put(PNG, stranger)).status, 404);
+  assert.equal((await as(request(server).put(`/events/${event._id}/invitation/photo`), token).send({ image: PNG, storageId: "x" })).status, 400);
+  // Works on an unpaid event so the design can be finished before paying.
+  let response = await put(PNG);
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const first = response.body.settings.photo.url;
+  assert.match(first, /\/invitation\//);
+  assert.doesNotMatch(JSON.stringify(response.body), /storageId/);
+  // An ordinary design save (with a placement) keeps the photo.
+  response = await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "Celebrate.", published: false, rsvpDeadline: null, revision: response.body.event.revision, photoPlacement: "portrait" });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.settings.photo.url, first);
+  assert.equal(response.body.settings.photoPlacement, "portrait");
+  assert.equal((await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "x", published: false, rsvpDeadline: null, revision: response.body.event.revision, photoPlacement: "background" })).status, 400);
+  // Replacing deletes the old file; parallel replacements leave no orphan.
+  const before = destroyed.length;
+  const burst = await Promise.all([put(PNG), put(PNG), put(PNG)]);
+  const won = burst.filter(item => item.status === 200);
+  assert.ok(won.length >= 1);
+  const saved = await Workspace.findById(event._id);
+  const live = saved.invitationSettings.photo.storageId;
+  const uploadedHere = stored.filter(id => id.startsWith(`vowlink/events/${event._id}/invitation`));
+  assert.deepEqual(uploadedHere.filter(id => id !== live && !destroyed.includes(id)), [], "every replaced or losing upload is cleaned up");
+  assert.ok(destroyed.length > before);
+  // The guest view shows the photo but not the storage key.
+  await grant(event, "free");
+  await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "Celebrate.", published: true, rsvpDeadline: null, revision: await revisionOf(event) });
+  const guest = await addGuest(user, event, "Photo guest", 1);
+  const view = await request(server).get(`/public-events/invitations/${guest.token}`);
+  assert.equal(view.body.settings.photo.url, saved.invitationSettings.photo.url);
+  assert.doesNotMatch(JSON.stringify(view.body), /storageId|vowlink\/events\/[a-f0-9]+\/invitation\/[^.]+"/);
+  // Removing is owner-only and deletes the stored file.
+  assert.equal((await as(request(server).delete(`/events/${event._id}/invitation/photo`), stranger)).status, 404);
+  response = await as(request(server).delete(`/events/${event._id}/invitation/photo`), token);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.settings.photo, null);
+  assert.ok(destroyed.includes(live));
+  assert.equal((await as(request(server).delete(`/events/${event._id}/invitation/photo`), token)).status, 404);
 });

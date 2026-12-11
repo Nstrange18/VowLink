@@ -6,7 +6,9 @@ import EventShell from './EventShell'
 import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import EventArt from './EventArt'
+import { Sheet } from './EventUi'
 import { formatEventDate, daysUntil, countdownLabel, placeLabel, eventNames } from './eventFormat'
+import { formatEventTime } from './eventTime'
 import { GROUPS, eventMeta, persona, typeLabel } from './eventCatalog'
 
 export default function EventsPage() {
@@ -29,7 +31,8 @@ function AccountEvents() {
   const [type, setType] = useState(attempt?.input?.type || '')
   const [title, setTitle] = useState(attempt?.input?.shared?.title || '')
   const [reload, setReload] = useState(0)
-  const [creating, setCreating] = useState(false)
+  // A draft that is still being recovered reopens the dialog after a reload.
+  const [creating, setCreating] = useState(() => Boolean(attempt))
   useEffect(() => {
     let active = true
     api.get('/events').then(response => { if (active && isCurrent()) { setData(response.data); setError('') } })
@@ -65,8 +68,8 @@ function AccountEvents() {
   const others = ready.filter(item => item !== featured)
   const owner = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
   const firstName = (owner?.displayName || '').split(' ')[0]
-  const creationForm = data && <form onSubmit={create} className="event-panel event-form event-create-form">
-        <div className="event-form-heading"><h2>{hasEvents ? 'Start another occasion' : 'Your first event'}</h2><p>Start small. Your draft will be saved to your account.</p></div>
+  const creationForm = data && <form onSubmit={create} className={hasEvents ? 'event-form event-create-form is-dialog' : 'event-panel event-form event-create-form'}>
+        <div className="event-form-heading">{!hasEvents && <h2>Your first event</h2>}<p>Start small. Your draft will be saved to your account.</p></div>
         <fieldset disabled={busy || Boolean(attempt)} className="event-type-picker"><legend>What kind of event?</legend>
           {GROUPS.map(group => {
             const values = data.types.filter(value => eventMeta(value).group === group)
@@ -81,17 +84,18 @@ function AccountEvents() {
         </fieldset>
         <label>Event title<input value={title} onChange={event => setTitle(event.target.value)} required maxLength={200} disabled={busy || Boolean(attempt)} placeholder="Give your event a name" /></label>
         <p className="event-muted">You can change the title during setup.</p>
-        <button className="event-primary" disabled={busy || (!attempt && draftCount >= data.maxDrafts)}>{busy ? 'Creating draft…' : attempt ? 'Retry draft creation' : 'Create draft'}</button>
+        {hasEvents && error && <p role="alert" className="event-error">{error}</p>}
+        <div className="event-create-actions">{hasEvents && <button type="button" className="btn" onClick={() => setCreating(false)} disabled={busy}>Cancel</button>}<button className="event-primary" disabled={busy || (!attempt && draftCount >= data.maxDrafts)}>{busy ? 'Creating draft…' : attempt ? 'Retry draft creation' : 'Create draft'}</button></div>
       </form>
   if (hasEvents) return <EventShell bare title="Your events">
     <section className="portfolio-hero rise">
       <h1 className="eyebrow">Your events{firstName ? <span aria-hidden="true"> · {firstName}</span> : null}</h1>
       <p className="display">{featured ? 'Every celebration, beautifully in hand.' : 'Your celebrations, all in one place.'}</p>
       <p>Each occasion has its own guests, invitation and plan. Pick up where you left off, or start something new.</p>
-      <div className="portfolio-actions"><button type="button" className="btn is-primary" onClick={() => setCreating(value => !value)} aria-expanded={showCreation}><Icon icon={creating ? 'lucide:x' : 'lucide:plus'} aria-hidden="true" />{creating ? 'Close new event' : 'Create an event'}</button></div>
+      <div className="portfolio-actions"><button type="button" className="btn is-primary" onClick={() => setCreating(true)} aria-haspopup="dialog"><Icon icon="lucide:plus" aria-hidden="true" />Create an event</button></div>
     </section>
-    {error && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
-    {showCreation && creationForm}
+    {error && !creating && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
+    {creating && <Sheet title="Start another occasion" className="sheet-wide sheet-create" onClose={() => { if (!busy) setCreating(false) }}>{creationForm}</Sheet>}
     {featured && <FeaturedEvent item={featured} />}
     {(others.length > 0 || data.legacyWedding) && <section aria-labelledby="occasions-heading">
       <div className="section-head"><h2 id="occasions-heading">{featured ? 'More occasions' : 'Your occasions'}<span className="count">{others.length + (data.legacyWedding ? 1 : 0)}</span></h2></div>
@@ -135,7 +139,7 @@ function FeaturedEvent({ item }) {
       <div className="hero-facts"><span className="eyebrow">Next up · {typeLabel(item)}</span></div>
       <h2 id={`feature-${item.id}`}>{item.shared.title}</h2>
       {subtitle(item) && <p className="feature-names">{subtitle(item)}</p>}
-      <p className="muted">{formatEventDate(item.shared.eventDate, 'full')} · {placeLabel(item.shared)}</p>
+      <p className="muted">{formatEventDate(item.shared.eventDate, 'full')}{item.shared.startTime && `, ${formatEventTime(item.shared.startTime)}`} · {placeLabel(item.shared)}</p>
       <dl className="feature-facts">
         <div><dt>Invitations</dt><dd>{summary.guests ?? 0}</dd></div>
         <div><dt>Replied</dt><dd>{summary.replied ?? 0}</dd></div>

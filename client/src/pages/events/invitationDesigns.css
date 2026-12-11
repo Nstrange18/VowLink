@@ -43,6 +43,10 @@
 .event-invitation-card.tone-dark .event-muted, .event-invitation-card.tone-dark .card-description { color:rgba(241,235,221,.68) !important; }
 .event-invitation-card.tone-dark .card-note { background:color-mix(in srgb, var(--invitation-accent) 14%, transparent); }
 .event-invitation-card.tone-dark .card-confetti { opacity:.55; }
+/* On the midnight tone a dark accent (navy, ink, plum) would vanish, so text and art
+   inside the card use the accent lifted towards cream. Light accents barely change. */
+.event-invitation-card.tone-dark { --accent-on-dark:color-mix(in oklab, var(--invitation-accent) 45%, #f6e7c4); }
+.event-invitation-card.tone-dark > * { --invitation-accent:var(--accent-on-dark); }
 
 /* Templates */
 .event-invitation-card.event-template-atelier.tone-light { background:#fbf8f1; }
@@ -81,3 +85,18 @@
   .event-invitation-card .motif-flourish.is-top-left, .event-invitation-card .motif-flourish.is-bottom-left { left:14px; }
   .event-invitation-card .motif-flourish.is-top-right, .event-invitation-card .motif-flourish.is-bottom-right { right:14px; }
 }
+
+/* Organizer photo or artwork. Banner sits at the top of the card head; portrait is a framed circle. */
+.event-invitation-card .card-photo { margin:0 0 22px; position:relative; z-index:1; }
+.event-invitation-card .card-photo img { display:block; width:100%; height:100%; object-fit:cover; }
+.event-invitation-card .card-photo.is-banner { aspect-ratio:16/10; max-height:320px; width:100%; overflow:hidden; border-radius:12px; border:1px solid color-mix(in srgb, var(--invitation-accent) 35%, transparent); box-shadow:0 10px 28px rgba(15,22,38,.14); }
+.event-invitation-card .card-photo.is-portrait { width:clamp(92px, 28cqi, 140px); aspect-ratio:1; margin:6px auto 20px; border-radius:50%; overflow:hidden; padding:4px; background:var(--invitation-accent); box-shadow:0 0 0 1px color-mix(in srgb, var(--invitation-accent) 30%, transparent), 0 10px 24px rgba(15,22,38,.18); }
+.event-invitation-card .card-photo.is-portrait img { border-radius:50%; }
+.event-invitation-card.layout-left .card-photo.is-portrait, .event-invitation-card.layout-split .card-photo.is-portrait { margin-left:0; }
+.event-invitation-card.layout-split .card-photo.is-banner { aspect-ratio:4/3; }
+.event-invitation-card.tone-dark .card-photo.is-banner { box-shadow:0 10px 28px rgba(0,0,0,.4); }
+@container (max-width:380px) { .event-invitation-card .card-photo.is-banner { border-radius:9px; margin-bottom:16px; } }
+/* Template thumbnails compare designs, so they leave the photo out. */
+.template-thumb .card-photo { display:none; }
+/* Buttons inside a midnight card sit on the lifted (light) accent, so their text is dark. */
+.event-onboarding .event-invitation-card.tone-dark .btn.is-primary, .event-onboarding .event-invitation-card.tone-dark .btn.is-primary:hover { color:#0f1626; }

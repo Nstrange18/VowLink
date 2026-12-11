@@ -120,7 +120,7 @@ function Dashboard({ data, refresh }) {
         <h1 id="event-title" className="command-title">{event.shared.title}</h1>
         <p className="hero-sub">{event.type === 'wedding' ? names.join(' & ') : event.type === 'birthday' || event.host?.honoreeName ? `Celebrating ${names[0] || 'someone special'}${hostName(event) ? ` · hosted by ${hostName(event)}` : ''}` : `Hosted by ${names[0] || 'you'}`}</p>
         <div className="hero-facts">
-          <span><Icon icon="lucide:calendar-days" aria-hidden="true" />{formatWeekday(event.shared.eventDate)}, {formatEventDate(event.shared.eventDate)}</span>
+          <span><Icon icon="lucide:calendar-days" aria-hidden="true" />{formatWeekday(event.shared.eventDate)}, {formatEventDate(event.shared.eventDate)}{event.shared.startTime && ` · ${formatEventTime(event.shared.startTime)}`}</span>
           <span><Icon icon={event.shared?.format === 'virtual' ? 'lucide:video' : 'lucide:map-pin'} aria-hidden="true" />{placeLabel(event.shared)}</span>
           <span><Icon icon="lucide:globe" aria-hidden="true" />{timezoneCity(event.shared.timezone)} time</span>
         </div>

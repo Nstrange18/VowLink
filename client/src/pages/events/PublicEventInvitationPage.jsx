@@ -82,7 +82,7 @@ function PublicInvitation({ token }) {
         {data && <div className="invite-unfold"><EventInvitationCard {...data}>
           <div className="invite-rsvp">
             <p className="event-muted">This invitation is for up to {data.guest.allowedGuests} {data.guest.allowedGuests === 1 ? 'person' : 'people'}, including you.</p>
-            {data.response && <p role="status" className="rsvp-state"><Icon icon={data.response.attending === 'Yes' ? 'lucide:circle-check' : 'lucide:circle-minus'} aria-hidden="true" />Your response: {data.response.attending === 'Yes' ? `Attending · ${data.response.numberOfGuests} people` : 'Unable to attend'}</p>}
+            {data.response && <p role="status" className="rsvp-state"><Icon icon={data.response.attending === 'Yes' ? 'lucide:circle-check' : 'lucide:circle-minus'} aria-hidden="true" />Your response: {data.response.attending === 'Yes' ? `Attending · ${data.response.numberOfGuests} ${data.response.numberOfGuests === 1 ? 'person' : 'people'}` : 'Unable to attend'}</p>}
             {data.closed ? <p className="event-notice">RSVP is closed. Please contact the organizer.</p> : <button ref={rsvpButton} className="btn is-primary" onClick={() => setShow(true)}>{rsvpLabel}</button>}
             {data.settings.rsvpDeadline && <p className="rsvp-deadline">Please respond by {new Date(data.settings.rsvpDeadline).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.</p>}
           </div>

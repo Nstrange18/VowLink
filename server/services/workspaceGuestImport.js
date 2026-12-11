@@ -188,10 +188,12 @@ async function importGuests(accountId, id, input) {
   }
 }
 
-// Spreadsheet apps run cells that start with these characters as formulas.
+// Spreadsheet apps run cells that start with these characters as formulas, also
+// after leading spaces and in their full-width forms (OWASP CSV injection).
+const FORMULA_START = /^[\s\u00a0\u3000]*[=+\-@\uff1d\uff0b\uff0d\uff20]|^[\t\r\n]/;
 const cell = value => {
   const text = value === null || value === undefined ? "" : String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const safe = FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, "\"\"")}"` : safe;
 };
 const TEMPLATE_HEADER = ["Name", "Phone", "Email", "Category", "Group", "Party size", "Greeting", "Message"];
@@ -211,7 +213,11 @@ async function exportGuests(accountId, id, origin) {
   await inv.ready(accountId, id);
   const [guests, responses] = await Promise.all([WorkspaceInvitation.find({ workspaceId: id, userId: accountId, revokedAt: null }).sort({ createdAt: 1, _id: 1 }).lean(), inv.currentResponses(id)]);
   const byId = new Map(responses.map(response => [String(response.invitationId), response]));
-  const base = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(origin || "") ? origin : (process.env.CLIENT_URL || process.env.FRONTEND_URL || "").split(",")[0].trim().replace(/\/+$/, "");
+  // Links point at the configured site in production; the request origin is only
+  // used locally (the QA harness and dev servers run on varying ports).
+  const configured = (process.env.CLIENT_URL || process.env.FRONTEND_URL || "").split(",")[0].trim().replace(/\/+$/, "");
+  const requested = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(origin || "") ? origin : "";
+  const base = process.env.NODE_ENV === "production" && configured ? configured : requested || configured;
   const header = [...TEMPLATE_HEADER, "Source", "Invitation link", "RSVP status", "Attending people", "Responder name", "Responder phone", "Responder email", "Response message", "Responded at", "Checked in"];
   const rows = guests.map(guest => {
     const response = byId.get(String(guest._id));
@@ -221,4 +227,4 @@ async function exportGuests(accountId, id, origin) {
   });
   return `﻿${[header, ...rows].map(row => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }
-module.exports = { parseCsv, readFile, validateRow, analyse, importGuests, exportGuests, templateFile, template, MAX_ROWS };
+module.exports = { parseCsv, readFile, validateRow, analyse, importGuests, exportGuests, templateFile, template, MAX_ROWS, csvCell: cell };

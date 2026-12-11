@@ -2,6 +2,7 @@ import { getTemplateLayout, getBlockStyles } from '../../utils/templateLayouts'
 import FrameBorder from '../../components/invitation/FrameBorder'
 import ThemeOrnaments from '../../components/invitation/ThemeOrnaments'
 import { formatEventDate, formatWeekday, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
+import { formatEventTime } from './eventTime'
 import { eventMeta, persona, typeLabel } from './eventCatalog'
 import InvitationMotif from './InvitationMotif'
 import './invitationDesigns.css'
@@ -13,7 +14,7 @@ import './invitationDesigns.css'
 export const INVITATION_TEMPLATES = [
   { id: 'minimalist', name: 'Minimalist', note: 'Clean lines, generous space', fits: ['all'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
   { id: 'floral', name: 'Floral', note: 'Soft botanical corners', fits: ['wedding', 'anniversary', 'birthday', 'dinner', 'social'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
-  { id: 'atelier', name: 'Atelier', note: 'Midnight navy and gold leaf', fits: ['wedding', 'anniversary', 'dinner', 'corporate', 'conference'], preset: { font: 'editorial', layout: 'centered', imagery: 'motif', tone: 'dark' } },
+  { id: 'atelier', name: 'Atelier', note: 'Midnight navy and gold leaf', fits: ['wedding', 'anniversary', 'dinner', 'corporate', 'conference'], preset: { accent: '#96702e', font: 'editorial', layout: 'centered', imagery: 'motif', tone: 'dark' } },
   { id: 'summit', name: 'Summit', note: 'Confident type for professional events', fits: ['conference', 'seminar', 'corporate', 'community'], preset: { font: 'modern', layout: 'left', imagery: 'geometric', tone: 'light' } },
   { id: 'laurel', name: 'Laurel', note: 'A wreath for milestones and honours', fits: ['graduation', 'anniversary', 'corporate', 'seminar'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
   { id: 'sanctuary', name: 'Sanctuary', note: 'A calm arch for services and blessings', fits: ['religious', 'wedding', 'community', 'dinner'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
@@ -34,14 +35,18 @@ export default function EventInvitationCard({ event, settings, guest, children }
   // The original two templates keep their exact ornaments.
   const classic = ['minimalist', 'floral'].includes(design.template) && design.imagery === 'motif'
   const greeting = guest.greeting || `Dear ${guest.guestName},`
-  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}`} style={{ '--invitation-accent': design.accent }}>
+  // The organizer's own photo or artwork. no-referrer keeps guest links out of image requests.
+  const photo = design.photo?.url ? <figure className={`card-photo is-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}`}><img src={design.photo.url} alt="" referrerPolicy="no-referrer" decoding="async" /></figure> : null
+  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent }}>
     {classic && <FrameBorder frameBorder={layout.frameBorder || 'minimalist'} />}
     {classic && (wedding ? <ThemeOrnaments theme={design.template} pri={design.accent} sec={design.accent} ter={design.accent} isFreeUser /> : <div className="card-confetti" aria-hidden="true" />)}
     {!classic && <InvitationMotif template={design.template} imagery={design.imagery} />}
     <div className="event-invitation-content">
       <header className="card-head">
+        {design.photoPlacement !== 'portrait' && photo}
         <p className="event-eyebrow">{event.type === 'custom' ? `You’re invited · ${typeLabel(event)}` : eventMeta(event.type).eyebrow}</p>
-        {design.template === 'laurel' && design.imagery === 'motif' && <InvitationMotif template="laurel-crest" imagery="motif" />}
+        {design.photoPlacement === 'portrait' && photo}
+        {design.template === 'laurel' && design.imagery === 'motif' && !(photo && design.photoPlacement === 'portrait') && <InvitationMotif template="laurel-crest" imagery="motif" />}
         <h2 className="card-names" style={block('coupleNames')}>{wedding
           ? <>{event.wedding.partner1Name}<span className="card-amp" aria-hidden="true">&amp;</span><span className="sr-only"> and </span>{event.wedding.partner2Name}</>
           : eventNames(event)[0]}</h2>
@@ -53,7 +58,7 @@ export default function EventInvitationCard({ event, settings, guest, children }
         <p className="card-greeting">{greeting}</p>
         <p className="event-invitation-message">{design.message}</p>
         {guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
-        <p className="card-date">{formatWeekday(event.shared.eventDate)}<br />{formatEventDate(event.shared.eventDate)}</p>
+        <p className="card-date">{formatWeekday(event.shared.eventDate)}<br />{formatEventDate(event.shared.eventDate)}{event.shared.startTime && <><br /><span className="card-time">{formatEventTime(event.shared.startTime)}</span></>}</p>
         <p className="event-muted">{timezoneCity(event.shared.timezone)} time</p>
         <p className="card-place">{placeLabel(event.shared)}</p>
         {event.shared.locationState === 'specified' && event.shared.locationAddress && <p className="event-muted">{event.shared.locationAddress}</p>}

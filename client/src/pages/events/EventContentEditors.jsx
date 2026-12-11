@@ -153,7 +153,7 @@ export function FaqEditor({ id }) {
   </>
 }
 
-const readImage = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file) })
+export const readImage = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file) })
 export function GalleryManager({ id, type }) {
   const { state, setState, error: loadError, retry, isCurrent } = useEventContent(id)
   const [busy, setBusy] = useState(false)
