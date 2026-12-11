@@ -19,11 +19,9 @@ function Geometry({ className }) {
     <rect x="104" y="104" width="14" height="14" transform="rotate(45 111 111)" strokeWidth="1.2" opacity=".5" />
   </svg>
 }
+// A true round-topped window drawn in CSS, so it never stretches with the card's height.
 function Arch() {
-  return <svg className="motif-arch" viewBox="0 0 300 420" preserveAspectRatio="none" aria-hidden="true" focusable="false" fill="none" stroke="currentColor">
-    <path d="M14 420 V150 A136 136 0 0 1 286 150 V420" strokeWidth="1.4" vectorEffect="non-scaling-stroke" opacity=".55" />
-    <path d="M26 420 V154 A124 124 0 0 1 274 154 V420" strokeWidth="1" vectorEffect="non-scaling-stroke" opacity=".28" />
-  </svg>
+  return <div className="motif-arch"><span className="arch-line is-outer" /><span className="arch-line is-inner" /></div>
 }
 function Flourish({ className }) {
   return <svg className={className} viewBox="0 0 80 80" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeLinecap="round">
