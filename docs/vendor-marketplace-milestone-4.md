@@ -104,7 +104,7 @@ Both are documented in the `.env.example` files. The local QA harness turns both
   - reports and holds;
   - nothing deleted on expiry;
   - the switch being off.
-- Client vitest: 282/282. Some tests needed `--testTimeout=60000` on the loaded machine.
+- Client vitest: 291/291, including 9 tests for the vendor screens (sign-in redirect, activation, trial consent, Paystack confirm, inquiries, browse and search, sending an inquiry, Super Admin only, verification and approval). Some tests needed `--testTimeout=60000` on the loaded machine.
 - ESLint is clean, and `vite build` passes.
 - Browser journey on the local QA app with synthetic accounts:
   1. an organizer switches to the vendor workspace;
@@ -115,7 +115,7 @@ Both are documented in the `.env.example` files. The local QA harness turns both
   6. the listing appears in search;
   7. a signed-out planner sends an inquiry;
   8. the inquiry shows up in the vendor's inbox.
-- Screens checked at 320, 390 and 1280 px, in light and dark, with no horizontal overflow.
+- Screens checked at 320, 375, 390, 768 and 1280 px, in light and dark, with no horizontal overflow.
 
 ## 6. Known limitations
 
@@ -125,12 +125,11 @@ Both are documented in the `.env.example` files. The local QA harness turns both
 - There are no reviews or ratings, and no map or distance search.
 - Super Admin access uses the existing hardcoded owner check. A role or permission system belongs to the Super Admin redesign.
 - Paystack ran in test mode only, through the harness's fake checkout. A real Paystack test-key run is still needed before launch.
-- There are no client unit tests for the vendor screens yet. They are covered by the browser journey and the API integration tests.
 
 ## 7. Next steps
 
 1. Run a Paystack test-key checkout on staging.
 2. Send vendors an email or WhatsApp notice for new inquiries, and renewal reminders 5 days and 1 day before a listing ends.
-3. Add client tests for the vendor workspace and marketplace.
+3. Add tests for the profile editor and portfolio upload screens.
 4. Decide the launch date, then turn both switches on.
 5. Fold vendor review into the Super Admin redesign.

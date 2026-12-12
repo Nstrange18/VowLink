@@ -101,7 +101,7 @@ function VendorPage({ slug }) {
   }, [slug, retry])
   useErrorToast(data || error === 'missing' ? '' : error, { title: 'Could not load this vendor' })
   const vendor = data?.vendor
-  const ask = name => { setPackageName(name); document.getElementById('vendor-contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('inquiry-message')?.focus(), 300) }
+  const ask = name => { setPackageName(name); document.getElementById('vendor-contact')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('inquiry-message')?.focus(), 300) }
   return <EventShell bare workspace="marketplace" className="vendor-market" title={vendor?.businessName || 'Vendor'}>
     <p className="vendor-back"><Link to="/vendors"><Icon icon="lucide:arrow-left" aria-hidden="true" />All vendors</Link></p>
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading vendor"><span /><span /><span /></div>}
