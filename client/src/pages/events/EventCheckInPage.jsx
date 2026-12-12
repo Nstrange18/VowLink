@@ -4,7 +4,8 @@ import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import './eventSetup.css'
 import './eventStudio.css'
-import { initials } from './EventUi'
+import { initials, LoadFailed } from './EventUi'
+import useErrorToast from '../../utils/useErrorToast'
 
 // Event-day entry for new Wedding/Birthday events. Legacy /check-in pages are untouched.
 const ACCESS_KEY = 'vowlink_event_checkin_access'
@@ -26,6 +27,7 @@ export function EventCheckInScanPage() {
   const { token } = useParams()
   const [record, setRecord] = useState(null)
   const [error, setError] = useState('')
+  useErrorToast(error, { title: 'Check-in problem' })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [needsPin, setNeedsPin] = useState(() => !storedAccess() && !localStorage.getItem('token'))
@@ -52,13 +54,13 @@ export function EventCheckInScanPage() {
     try { const response = await api.post(`/public-events/check-in/${token}/access`, { pin }, { skipAuth: true }); sessionStorage.setItem(ACCESS_KEY, response.data.accessToken); setBusy(false); await checkIn(response.data.accessToken) }
     catch (err) { setError(err.response?.data?.message || 'Invalid check-in PIN.'); setBusy(false) }
   }
-  if (!record) return <Frame title="Check-in">{error ? <p role="alert" className="event-error">{error}</p> : <p role="status">Loading guest…</p>}</Frame>
+  if (!record) return <Frame title="Check-in">{error ? <LoadFailed title="Guest pass did not load" retry={() => window.location.reload()} /> : <p role="status">Loading guest…</p>}</Frame>
   const { guest, event } = record
   const eligible = guest.response === 'Yes' && guest.confirmedGuests > 0
   return <Frame title={guest.guestName}>
     <p className="event-muted">{event.title}</p>
     <dl className="event-checkin-facts"><div><dt>Party</dt><dd>{eligible ? `${guest.confirmedGuests} confirmed of ${guest.allowedGuests}` : `${guest.allowedGuests} invited`}</dd></div><div><dt>RSVP</dt><dd>{guest.response === 'Yes' ? 'Attending' : guest.response === 'No' ? 'Declined' : 'No reply yet'}</dd></div><div><dt>Status</dt><dd className={guest.checkedIn ? 'is-done' : ''}>{guest.checkedIn ? `Checked in ${timeOf(guest.checkedInAt)}` : 'Not checked in'}</dd></div></dl>
-    {notice && <p role="status" className="event-notice">{notice}</p>}{error && <p role="alert" className="event-error">{error}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     {guest.checkedIn && !notice && <p role="status" className="event-notice">Already checked in at {timeOf(guest.checkedInAt)}. Do not admit this invitation twice.</p>}
     {!eligible && <p className="event-notice">This guest has not confirmed attendance, so they cannot be checked in.</p>}
     {eligible && !guest.checkedIn && (needsPin ? (record.pinEnabled ? <PinForm busy={busy} onSubmit={unlock} /> : <p className="event-notice">The organizer has not set an usher PIN. Ask them to set one, or sign in as the organizer.</p>)
@@ -74,6 +76,7 @@ export function EventCheckInStaffPage() {
   const [query, setQuery] = useState('')
   const [guests, setGuests] = useState(null)
   const [error, setError] = useState('')
+  useErrorToast(error, { title: 'Check-in problem' })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const eventId = params.get('event')
@@ -97,10 +100,10 @@ export function EventCheckInStaffPage() {
     catch (err) { setError(err.response?.data?.message || 'Check-in failed. Please retry.') }
     finally { setBusy(false) }
   }
-  if (!access) return <Frame title="Usher check-in">{error && <p role="alert" className="event-error">{error}</p>}
+  if (!access) return <Frame title="Usher check-in">
     {eventId ? <PinForm busy={busy} onSubmit={unlock} /> : <p className="event-notice">Open the usher link shared by the organizer, or scan a guest’s entry QR to start.</p>}</Frame>
   return <Frame title={eventTitle || 'Usher check-in'}>
-    {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     <form className="filter-row" role="search" onSubmit={event => { event.preventDefault(); search() }}><input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a guest by name" /><button type="submit">Search</button></form>
     {!guests && <p role="status">Loading guests…</p>}
     {guests?.length === 0 && <p className="event-muted">No guests match.</p>}

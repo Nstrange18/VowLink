@@ -13,13 +13,14 @@ import EventCheckInPanel from './EventCheckInPanel'
 import { SeatingManager, GiftsEditor } from './EventSeatingAndGifts'
 import EventPlanPage from './EventPlanPage'
 import EventGuests from './EventGuests'
-import { SaveBar } from './EventUi'
+import { LoadFailed, SaveBar } from './EventUi'
 import EventArt from './EventArt'
 import UiGlyph from './UiGlyph'
 import { EventNavGroups, NAV_LABELS } from './EventNavigation'
 import { formatEventDate, formatWeekday, daysUntil, countdownLabel, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
 import { eventMeta, scheduleShort, typeLabel } from './eventCatalog'
 import { formatEventTime } from './eventTime'
+import useErrorToast from '../../utils/useErrorToast'
 
 const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event.', invitation: 'Create an invitation that feels like your occasion.',
   schedule: 'Plan the moments guests will see on their invitation.', faq: 'Answer guest questions before they ask.', gallery: 'Photos shown on this event’s invitation.',
@@ -36,6 +37,7 @@ function Management({ id, view }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  useErrorToast(error, { title: 'Could not load this event', retry: () => setRefresh(value => value + 1) })
   useEffect(() => {
     let active = true
     api.get(`/events/${id}/dashboard`).then(response => { if (active && isCurrent() && response.data.event.id === id) { setData(response.data); setError('') } }).catch(err => {
@@ -56,7 +58,7 @@ function Management({ id, view }) {
     sidebar={event ? <StudioNav id={id} view={view} event={event} data={data} /> : null}
     drawerNav={event ? <EventNavGroups id={id} view={view} event={event} data={data} showNotes /> : null}>
     {!event && <header className="event-heading"><p className="event-eyebrow">Event workspace</p><h1>{error ? 'Event unavailable' : 'Loading your event'}</h1></header>}
-    {error && <div role="alert" className="event-error">{error}<button onClick={reload}>Retry</button></div>}
+    {!event && error && <LoadFailed title="This event did not load" retry={reload} />}
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading event"><span /><span /><span /></div>}
     {event && <>
         {view !== 'dashboard' && <Masthead event={event} data={data} intro={DESCRIPTIONS[view]} label={NAV_LABELS(event)[view]} />}

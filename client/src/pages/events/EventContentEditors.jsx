@@ -6,8 +6,9 @@ import api from '../../utils/api'
 import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
-import { initials, SaveBar } from './EventUi'
+import { initials, LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
+import useErrorToast from '../../utils/useErrorToast'
 
 // Shared loader for /events/:id/content. Content saves are revisioned against
 // the event, so every editor keeps the latest event revision it received.
@@ -26,7 +27,8 @@ function useEventContent(id) {
   return { state, setState, error, retry: () => setReload(value => value + 1), isCurrent }
 }
 function LoadState({ error, retry }) {
-  if (error) return <div role="alert" className="event-error">{error}<button type="button" onClick={retry}>Retry</button></div>
+  useErrorToast(error, { title: 'Could not load this section', retry })
+  if (error) return <LoadFailed retry={retry} />
   return <div className="event-panel event-skeleton" role="status" aria-label="Loading section"><span /><span /><span /></div>
 }
 // Locked tools explain themselves and expose no action that pretends to work.
@@ -159,6 +161,7 @@ export function GalleryManager({ id, type }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  useErrorToast(error, { title: 'Gallery not updated' })
   const input = useRef(null)
   if (!state) return <LoadState error={loadError} retry={retry} />
   if (!state.content.features.gallery.available) return <FeatureLocked title="Photo gallery" plans="Plus (5 photos) and Pro (15 photos)" reason={state.content.features.gallery.reason}>Share your favourite photos on the invitation.</FeatureLocked>
@@ -183,7 +186,7 @@ export function GalleryManager({ id, type }) {
     finally { if (isCurrent()) setBusy(false) }
   }
   return <>
-    {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel">
       <div className="event-section-heading"><div><h2>Photo gallery</h2><p className="event-muted">{photos.length} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. {type === 'wedding' ? 'Share your story with your guests.' : type === 'birthday' ? 'Share favourite moments of the guest of honour.' : 'Share highlights with your guests.'}</p></div>
         <label className={`event-primary event-upload${busy || photos.length >= maxPhotos ? ' is-disabled' : ''}`}><Icon icon="lucide:image-plus" aria-hidden="true" />{busy ? 'Working…' : 'Add photos'}<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= maxPhotos} onChange={e => upload(e.target.files)} /></label></div>
@@ -199,6 +202,7 @@ export function WishesManager({ id }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  useErrorToast(error, { title: 'Wishes not updated' })
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
@@ -222,7 +226,7 @@ export function WishesManager({ id }) {
   }
   const visible = wish => settings.requireApproval ? wish.status === 'approved' : wish.status !== 'hidden'
   return <>
-    {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel event-form">
       <div className="event-form-heading"><h2>Wish wall</h2><p>Guests leave a message when they RSVP. Wishes are shown under the guest name you entered, never a name typed by the guest.</p></div>
       <fieldset className="event-form-fields is-switches" disabled={busy}>

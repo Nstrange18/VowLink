@@ -12,6 +12,8 @@ import EventArt from './EventArt'
 import { Icon } from '@iconify/react'
 import './eventStudio.css'
 import './eventSetup.css'
+import useErrorToast from '../../utils/useErrorToast'
+import { DialogAlert } from './EventUi'
 
 export default function PublicEventInvitationPage() {
   const { token } = useParams()
@@ -23,6 +25,7 @@ function PublicInvitation({ token }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [show, setShow] = useState(false)
+  useErrorToast(data && !show ? error : '', { title: 'Something went wrong' })
   const mounted = useRef(false)
   const pending = useRef(false)
   const dialog = useRef(null)
@@ -77,7 +80,7 @@ function PublicInvitation({ token }) {
       <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading invitation…</p>}
-        {error && !show && <p className="event-error" role="alert">{error}</p>}
+        {error && !data && <div className="event-panel empty-state" role="alert"><Icon icon="lucide:mail-x" aria-hidden="true" /><h2>Invitation unavailable</h2><p className="event-muted">{error}</p></div>}
         {notice && <p role="status" className="event-notice">{notice}</p>}
         {data && <div className="invite-unfold"><EventInvitationCard {...data}>
           <div className="invite-rsvp">
@@ -94,6 +97,6 @@ function PublicInvitation({ token }) {
       <p>{data.response ? 'Need to change your reply?' : `${data.guest.guestName}, will you join us?`}</p>
       <button className="btn is-primary" tabIndex={stickyVisible ? 0 : -1} onClick={() => setShow(true)}>{rsvpLabel}</button>
     </div>}
-    {show && <dialog ref={dialog} className="event-rsvp-dialog" aria-label="Your RSVP" onCancel={event => { if (busy) event.preventDefault(); else setShow(false) }}>{error && <p className="event-error" role="alert">{error}</p>}<RsvpModal embedded eventNeutral setShowForm={() => { if (!busy) setShow(false) }} handleSubmit={form.handleSubmit} onRsvpSubmit={submit} setRsvpFormActive={() => {}} register={form.register} errors={form.formState.errors} control={form.control} attending={form.watch('attending')} invitedCount={data.guest.allowedGuests} isSubmitting={form.formState.isSubmitting} rsvpSubmitting={busy} /></dialog>}
+    {show && <dialog ref={dialog} className="event-rsvp-dialog" aria-label="Your RSVP" onCancel={event => { if (busy) event.preventDefault(); else setShow(false) }}><DialogAlert title="RSVP not sent">{error}</DialogAlert><RsvpModal embedded eventNeutral setShowForm={() => { if (!busy) setShow(false) }} handleSubmit={form.handleSubmit} onRsvpSubmit={submit} setRsvpFormActive={() => {}} register={form.register} errors={form.formState.errors} control={form.control} attending={form.watch('attending')} invitedCount={data.guest.allowedGuests} isSubmitting={form.formState.isSubmitting} rsvpSubmitting={busy} /></dialog>}
   </main>
 }

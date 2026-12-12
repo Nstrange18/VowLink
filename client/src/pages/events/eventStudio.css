@@ -887,3 +887,15 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
 .style-section .photo-field-actions { gap:8px 12px; }
 .style-section .photo-field .btn.event-upload { border-radius:var(--radius-pill); min-height:38px; padding:0 16px; font-size:13px; }
 @media (max-width:420px) { .design-choices.is-visual { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+/* Load failure empty state and in-dialog alerts (styled like the error popups). */
+.load-failed { display:grid; justify-items:center; gap:10px; padding:40px 24px; text-align:center; }
+.load-failed h2 { margin:0; font-size:18px; }
+.load-failed p { margin:0; max-width:380px; }
+.load-failed-mark, .dialog-alert-mark { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:color-mix(in srgb, var(--danger, #e5484d) 16%, transparent); color:var(--danger, #e5484d); font-weight:700; }
+.load-failed .btn { border-radius:var(--radius-pill); }
+.dialog-alert { display:flex; align-items:flex-start; gap:12px; margin:0 0 var(--space-3); padding:12px 14px; border:1px solid color-mix(in srgb, var(--danger, #e5484d) 35%, var(--line)); border-radius:var(--radius-md); background:var(--surface-2); text-align:left; }
+.dialog-alert-mark { width:24px; height:24px; flex-shrink:0; font-size:13px; }
+.dialog-alert strong { display:block; font-size:13.5px; font-weight:600; color:var(--ink); }
+.dialog-alert p { margin:2px 0 0; font-size:13px; color:var(--ink-muted); }
+.save-bar.is-error .error-dot { width:8px; height:8px; border-radius:50%; background:var(--danger, #e5484d); }

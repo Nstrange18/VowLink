@@ -6,6 +6,7 @@ import EventSetupPage from './EventSetupPage'
 import EventsPage from './EventsPage'
 import AdminLoginPage from '../admin/AdminLoginPage'
 import api from '../../utils/api'
+import { findErrorToast, errorToastText, pressErrorToastAction } from '../../test/errorToasts'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
@@ -94,11 +95,11 @@ test.each([
   const dialog = await leave(router)
   await user.click(within(dialog).getByRole('button', { name: 'Save draft and leave' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.getByRole('alert').textContent).toContain(message)
+  expect(errorToastText()).toContain(message)
   expect(screen.getByLabelText('Partner 1 name').value).toBe('Changed Alex')
   expect(screen.getByRole('group', { name: 'Event setup details' }).disabled).toBe(false)
   expect(router.state.location.pathname).toBe('/events/A1/setup')
-  expect(document.activeElement).toBe(_kind === 'validation' ? screen.getByLabelText('Timezone') : screen.getByRole('alert'))
+  if (_kind === 'validation') expect(document.activeElement).toBe(screen.getByLabelText('Timezone'))
   const retry = await leave(router)
   await user.click(within(retry).getByRole('button', { name: 'Save draft and leave' }))
   await screen.findByLabelText('Who is the birthday for?')
@@ -183,7 +184,7 @@ test('an account change during save-and-leave cannot proceed to the obsolete des
     localStorage.setItem('refreshToken', 'B-refresh')
     window.dispatchEvent(new StorageEvent('storage', { key: 'user' }))
   })
-  await screen.findByText('Event not found.')
+  await findErrorToast('Event not found.')
   await settle(pending)
   expect(router.state.location.pathname).toBe('/events/A1/setup')
   expect(screen.queryByText('Draft saved. You can return to it later.')).toBeNull()
@@ -265,8 +266,8 @@ test('conflict reload also requires an explicit discard and reloads the saved da
   api.put.mockRejectedValue({ response: { status: 409, data: { message: 'Changed elsewhere.' } } })
   mount(); const user = userEvent.setup(); await edit(user)
   await user.click(screen.getByRole('button', { name: 'Save draft', exact: true }))
-  await screen.findByText('Changed elsewhere.')
-  await user.click(screen.getByRole('button', { name: 'Reload saved setup' }))
+  await findErrorToast('Changed elsewhere.')
+  act(() => pressErrorToastAction())
   const dialog = await screen.findByRole('dialog')
   await user.click(within(dialog).getByRole('button', { name: 'Discard changes' }))
   await waitFor(() => expect(screen.getByLabelText('Partner 1 name').value).toBe('Alex'))

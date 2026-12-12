@@ -6,6 +6,9 @@ import EventSetupPage from './EventSetupPage'
 import EventsPage from './EventsPage'
 import api from '../../utils/api'
 import { notifyEventSessionChange } from '../../utils/eventSession'
+import { findErrorToast } from '../../test/errorToasts'
+import { toast } from '../../utils/toast'
+vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }))
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
@@ -53,7 +56,7 @@ test.each(['pageshow', 'focus', 'visibilitychange'])('restored tab reauthorizes 
     localStorage.setItem('user', JSON.stringify({ id: 'B', accountMode: 'events' }))
     ;(eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName))
   })
-  await screen.findByText('Event not found.')
+  await findErrorToast('Event not found.')
   expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Wedding A1' })).toBeNull()
   expect(api.get).toHaveBeenCalledTimes(2)
@@ -131,7 +134,7 @@ test.each(['fetch', 'save'])('account change reauthorizes the same URL; old %s c
     localStorage.setItem('user', JSON.stringify({ id: 'B', accountMode: 'events' }))
     window.dispatchEvent(new StorageEvent('storage', { key: 'user' }))
   })
-  await screen.findByText('Event not found.')
+  await findErrorToast('Event not found.')
   await finish(pending, A1)
   expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
   expect(screen.queryByText(/Draft saved/)).toBeNull()
@@ -147,7 +150,7 @@ test('foreign B1 denial never renders a workspace, and access-token refresh keep
   expect(input.value).toBe('Alex unsaved')
   expect(api.get).toHaveBeenCalledTimes(1)
   await go(router, '/events/B1/setup')
-  await screen.findByText('Event not found.')
+  await findErrorToast('Event not found.')
   expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
 })
 
@@ -170,10 +173,10 @@ test('workspace changes reset validation, saved status, location selection and u
   await user.selectOptions(screen.getByLabelText('Location status'), 'specified')
   await user.type(screen.getByLabelText('Location name'), 'Unsaved A1 venue')
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
-  await screen.findByText('A1 date required')
+  await findErrorToast('A1 date required')
   await go(router, '/events/A2/setup')
   await screen.findByLabelText('Who is the birthday for?')
-  expect(screen.queryByText('A1 date required')).toBeNull()
+  expect(toast.dismiss).toHaveBeenCalled()
   expect(screen.getByLabelText('Location status').value).toBe('')
   expect(screen.getByLabelText('Location name').value).toBe('')
   await go(router, '/events/A1/setup')

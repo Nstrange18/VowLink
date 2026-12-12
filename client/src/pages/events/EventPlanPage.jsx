@@ -4,6 +4,8 @@ import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { useEventScope } from './eventScope'
 import UiGlyph from './UiGlyph'
+import useErrorToast from '../../utils/useErrorToast'
+import { LoadFailed } from './EventUi'
 
 // Plan, checkout and publishing for one event. Prices, limits and payment
 // results always come from the server; nothing here assumes a payment worked.
@@ -40,9 +42,7 @@ export default function EventPlanPage({ id, dashboard, onActivated }) {
   const reference = params.get('reference') || params.get('trxref')
   const [overview, setOverview] = useState(null)
   const [error, setError] = useState('')
-  const errorRef = useRef(null)
   // Checkout is started from lower on the page; bring any error into view so it is not missed.
-  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) }, [error])
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState('')
   const [publishState, setPublishState] = useState('')
@@ -55,6 +55,7 @@ export default function EventPlanPage({ id, dashboard, onActivated }) {
     try { const response = await api.get(`/events/${id}/plan`); if (isCurrent()) { setOverview(response.data); setError('') } }
     catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Could not load plans for this event.') }
   }, [id, isCurrent])
+  useErrorToast(error, { title: overview ? 'Plan action failed' : 'Could not load plans', retry: overview ? undefined : load })
   const check = useCallback(async ref => {
     if (verifying.current) return
     verifying.current = true; setBusy('verify'); setError('')
@@ -87,12 +88,11 @@ export default function EventPlanPage({ id, dashboard, onActivated }) {
       if (isCurrent()) { setPublishState('done'); activated.current?.(); await load() }
     } catch (err) { if (isCurrent()) { setPublishState(''); setError(err.response?.data?.message || 'Could not publish. Please retry.') } }
   }
-  if (!overview) return error ? <div role="alert" className="event-error">{error}<button type="button" onClick={load}>Retry</button></div> : <div className="event-panel event-skeleton" role="status" aria-label="Loading plans"><span /><span /><span /></div>
+  if (!overview) return error ? <LoadFailed title="Plans did not load" retry={load} /> : <div className="event-panel event-skeleton" role="status" aria-label="Loading plans"><span /><span /><span /></div>
   const { plan, plans, usage } = overview
   const recommended = plans.find(item => item.guests >= usage.guests)?.tier
   const outcome = result && RESULT_COPY[result.status]
   return <div className="event-plan">
-    {error && <p ref={errorRef} role="alert" className="event-error">{error}</p>}
     {busy === 'verify' && <p role="status" className="event-notice event-plan-verifying"><Icon icon="lucide:loader-circle" aria-hidden="true" />Confirming your payment with Paystack…</p>}
     {outcome && busy !== 'verify' && <section className={`event-panel event-plan-result is-${result.status}`} aria-live="polite">
       <span className="event-icon" aria-hidden="true"><Icon icon={outcome[0]} /></span>

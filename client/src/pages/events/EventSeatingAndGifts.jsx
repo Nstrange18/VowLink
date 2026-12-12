@@ -5,8 +5,9 @@ import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
 import { FeatureLocked } from './EventContentEditors'
-import { SaveBar } from './EventUi'
+import { LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
+import useErrorToast from '../../utils/useErrorToast'
 
 const seatLabel = count => `${count} seat${count === 1 ? '' : 's'}`
 const guestSeats = guest => guest.response === 'No' ? 'Declined' : guest.response === 'Yes' ? `${seatLabel(guest.seats)} confirmed` : `${seatLabel(guest.seats)} held (awaiting reply)`
@@ -17,6 +18,7 @@ export function SeatingManager({ id, features }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  useErrorToast(error, { title: 'Seating not updated' })
   const [draft, setDraft] = useState({ name: '', shape: 'circle', capacity: 8 })
   const available = features?.seating?.available
   const load = useCallback(async () => {
@@ -33,7 +35,7 @@ export function SeatingManager({ id, features }) {
   }
   const tableOptions = data?.tables || []
   return <>
-    {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     <form className="event-panel event-form" onSubmit={event => { event.preventDefault(); if (event.currentTarget.reportValidity()) run(() => api.post(`/events/${id}/seating/tables`, { ...draft, name: draft.name.trim() }), `${draft.name.trim()} added.`).then(ok => { if (ok) setDraft(current => ({ ...current, name: '' })) }) }}>
       <div className="event-form-heading"><h2>Add a table</h2><p>Seats count each invitation’s confirmed party, or its full allowance while the reply is pending. Declined guests need no seat.</p></div>
       <fieldset className="event-form-fields table-fields" disabled={busy}>
@@ -69,6 +71,7 @@ export function GiftsEditor({ id, type }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  useErrorToast(state ? '' : error, { title: 'Could not load gift details', retry: () => window.location.reload() })
   useEffect(() => {
     let active = true
     api.get(`/events/${id}/content`).then(response => { if (active && isCurrent()) { setState(response.data); setValues(response.data.content.gifts); setSaved(response.data.content.gifts) } })
@@ -86,7 +89,7 @@ export function GiftsEditor({ id, type }) {
     finally { if (isCurrent()) setBusy(false) }
   }, [id, state, values, isCurrent])
   const blocker = useEventLeaveGuard(dirty, busy, isCurrent)
-  if (!state) return error ? <p role="alert" className="event-error">{error}</p> : <div className="event-panel event-skeleton" role="status" aria-label="Loading section"><span /><span /><span /></div>
+  if (!state) return error ? <LoadFailed retry={() => window.location.reload()} /> : <div className="event-panel event-skeleton" role="status" aria-label="Loading section"><span /><span /><span /></div>
   const change = patch => { setNotice(''); setValues(current => ({ ...current, ...patch })) }
   return <>
     <form id="gifts-form" className="event-panel event-form" onSubmit={event => { event.preventDefault(); save() }}>

@@ -6,10 +6,11 @@ import EventShell from './EventShell'
 import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import EventArt from './EventArt'
-import { Sheet } from './EventUi'
+import { DialogAlert, LoadFailed, Sheet } from './EventUi'
 import { formatEventDate, daysUntil, countdownLabel, placeLabel, eventNames } from './eventFormat'
 import { formatEventTime } from './eventTime'
 import { GROUPS, eventMeta, persona, typeLabel } from './eventCatalog'
+import useErrorToast from '../../utils/useErrorToast'
 
 export default function EventsPage() {
   return <AuthenticatedEventBoundary><AccountEvents /></AuthenticatedEventBoundary>
@@ -33,6 +34,7 @@ function AccountEvents() {
   const [reload, setReload] = useState(0)
   // A draft that is still being recovered reopens the dialog after a reload.
   const [creating, setCreating] = useState(() => Boolean(attempt))
+  useErrorToast(creating ? '' : error, { title: data ? 'Something went wrong' : 'Could not load your events', retry: data ? undefined : () => setReload(value => value + 1) })
   useEffect(() => {
     let active = true
     api.get('/events').then(response => { if (active && isCurrent()) { setData(response.data); setError('') } })
@@ -84,7 +86,7 @@ function AccountEvents() {
         </fieldset>
         <label>Event title<input value={title} onChange={event => setTitle(event.target.value)} required maxLength={200} disabled={busy || Boolean(attempt)} placeholder="Give your event a name" /></label>
         <p className="event-muted">You can change the title during setup.</p>
-        {hasEvents && error && <p role="alert" className="event-error">{error}</p>}
+        {hasEvents && creating && <DialogAlert title="Draft not created">{error}</DialogAlert>}
         <div className="event-create-actions">{hasEvents && <button type="button" className="btn" onClick={() => setCreating(false)} disabled={busy}>Cancel</button>}<button className="event-primary" disabled={busy || (!attempt && draftCount >= data.maxDrafts)}>{busy ? 'Creating draft…' : attempt ? 'Retry draft creation' : 'Create draft'}</button></div>
       </form>
   if (hasEvents) return <EventShell bare title="Your events">
@@ -94,7 +96,6 @@ function AccountEvents() {
       <p>Each occasion has its own guests, invitation and plan. Pick up where you left off, or start something new.</p>
       <div className="portfolio-actions"><button type="button" className="btn is-primary" onClick={() => setCreating(true)} aria-haspopup="dialog"><Icon icon="lucide:plus" aria-hidden="true" />Create an event</button></div>
     </section>
-    {error && !creating && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
     {creating && <Sheet title="Start another occasion" className="sheet-wide sheet-create" onClose={() => { if (!busy) setCreating(false) }}>{creationForm}</Sheet>}
     {featured && <FeaturedEvent item={featured} />}
     {(others.length > 0 || data.legacyWedding) && <section aria-labelledby="occasions-heading">
@@ -112,7 +113,7 @@ function AccountEvents() {
     <p className="draft-note"><Icon icon="lucide:info" aria-hidden="true" />{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
   </EventShell>
   return <EventShell step={data && !hasEvents ? 2 : undefined} eyebrow="A new occasion" title="What are you planning?" description="Weddings, birthdays, launches, dinners or something all your own. Pick a kind of event and give it a name. The rest can come together later.">
-    {error && <p role="alert" className="event-error">{error} <button type="button" onClick={() => setReload(value => value + 1)}>Reload events</button></p>}
+    {error && !data && <LoadFailed title="Your events did not load" retry={() => setReload(value => value + 1)} />}
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading your events"><span /><span /><span /></div>}
     {data && <>
       {showCreation && creationForm}

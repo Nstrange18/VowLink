@@ -11,6 +11,7 @@ import EventTimezoneSelect from './EventTimezoneSelect'
 import { FORMATS, detailKey, eventMeta, formatOf, typeLabel } from './eventCatalog'
 import { eventNames, hostName } from './eventFormat'
 import { formatEventTime } from './eventTime'
+import useErrorToast from '../../utils/useErrorToast'
 
 function setupNeeds(type, generic, format) {
   const items = ['a title', 'date', 'timezone', generic ? 'host' : 'names']
@@ -40,9 +41,10 @@ function WorkspaceSetup({ id }) {
   const [locationState, setLocationState] = useState('')
   const [format, setFormat] = useState('physical')
   const formRef = useRef(null)
-  const errorRef = useRef(null)
   const pending = useRef(null)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => isCurrent() && (dirty || busy) && currentLocation.key !== nextLocation.key)
+  const errorText = error ? [error, ...fields.map(field => field.message)].filter(Boolean).join(' ') : ''
+  useErrorToast(blocker.state === 'blocked' ? '' : errorText, { title: 'Setup not saved', retry: () => navigate(pathname, { replace: true, state: { setupReloadKey: crypto.randomUUID() } }), retryLabel: 'Reload saved setup' })
   useEffect(() => {
     let active = true
     setEvent(null); setError(''); setSaved(''); setFields([]); setLocationState(''); setFormat('physical')
@@ -58,7 +60,6 @@ function WorkspaceSetup({ id }) {
     const names = new Set(fields.map(item => item.path?.split('.').pop()))
     const field = [...(formRef.current?.elements || [])].find(element => names.has(element.name))
     if (field) field.focus()
-    else errorRef.current?.focus()
   }, [fields, error, busy, blocker.state, isCurrent])
   useEffect(() => {
     if (!dirty && !busy) return
@@ -131,7 +132,6 @@ function WorkspaceSetup({ id }) {
   const nav = ready ? <nav className="studio-nav surface" aria-label="Event navigation"><EventNavGroups id={id} view="settings" event={event} /></nav> : null
   return <EventShell currentEvent={event} persona={event?.type} sidebar={nav} drawerNav={ready ? <EventNavGroups id={id} view="settings" event={event} showNotes /> : null} step={event && !ready ? 3 : undefined} eyebrow={ready ? editing ? 'Edit event details' : 'Event overview' : 'The essentials'} title={event?.shared.title || 'Your event'} description={ready ? editing ? 'Update your event details, then save. All required details must stay filled in.' : 'A home for your occasion. Your details are saved here whenever you return.' : 'Tell us a little about the occasion. Save a draft whenever you need a break.'}>
     {!ready && <p className="event-back"><Link to="/events"><Icon icon="lucide:arrow-left" aria-hidden="true" />All your events</Link></p>}
-    {error && <div className="event-error" role="alert" tabIndex={-1} ref={errorRef}><p>{error}</p>{fields.map(field => <p key={field.path}>{field.message}</p>)}<button type="button" onClick={() => navigate(pathname, { replace: true, state: { setupReloadKey: crypto.randomUUID() } })}>Reload saved setup</button></div>}
     {saved && <p role="status" className="event-notice">{saved}</p>}
     {!event && !error && <div role="status" aria-label="Loading setup" className="event-panel event-skeleton"><span /><span /><span /></div>}
     {ready && !editing ? <div className="event-overview-layout"><section className="event-panel event-summary">

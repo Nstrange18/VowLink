@@ -8,6 +8,7 @@ import IdentitySignupPage from './IdentitySignupPage'
 import EventsPage from './EventsPage'
 import EventSetupPage from './EventSetupPage'
 import ProtectedRoute from '../../components/ProtectedRoute'
+import { findErrorToast } from '../../test/errorToasts'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
@@ -112,7 +113,7 @@ test('server validation opens errors and focuses the invalid input without losin
   api.put.mockRejectedValue({ response: { status: 400, data: { message: 'Check details.', fields: [{ path: 'shared.eventDate', message: 'An event date is required.' }] } } })
   setup(); const user = userEvent.setup(); await screen.findByLabelText('Who is the birthday for?')
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
-  await screen.findByText('An event date is required.')
+  await findErrorToast('An event date is required.')
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date')))
   expect(screen.getByLabelText('Who is the birthday for?').value).toBe('Robin')
 })

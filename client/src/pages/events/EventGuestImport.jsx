@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { toast } from '../../utils/toast'
-import { Sheet } from './EventUi'
+import { DialogAlert, Sheet } from './EventUi'
 
 const MAX_BYTES = 512 * 1024
 const ORDER = ['choose', 'preview', 'done']
@@ -66,7 +66,7 @@ export default function EventGuestImport({ id, event, onClose, onImported }) {
     <div className="import-flow">
       <ol className="import-steps" aria-label="Import steps">{[['choose', 'Upload'], ['preview', 'Review'], ['done', 'Report']].map(([key, label], index) =>
         <li key={key} className={index === ORDER.indexOf(step) ? 'is-current' : index < ORDER.indexOf(step) ? 'is-done' : ''} aria-current={step === key ? 'step' : undefined}><span>{index + 1}</span>{label}</li>)}</ol>
-      {error && <p role="alert" className="event-error">{error}</p>}
+      <DialogAlert title="Import problem">{error}</DialogAlert>
 
       {step === 'choose' && <>
         <div className="import-help">

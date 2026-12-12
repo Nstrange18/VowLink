@@ -5,10 +5,11 @@ import api from '../../utils/api'
 import { toast } from '../../utils/toast'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import { useEventScope } from './eventScope'
-import { initials, RowMenu, Sheet } from './EventUi'
+import { DialogAlert, initials, RowMenu, Sheet } from './EventUi'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
 import EventGuestImport, { downloadFile } from './EventGuestImport'
+import useErrorToast from '../../utils/useErrorToast'
 
 const PAGE_SIZE = 25
 const CATEGORIES = ['Guest', 'Family', 'Friend', 'Colleague', 'VIP']
@@ -54,6 +55,7 @@ export default function EventGuests({ id, published, event, deadline, counts, li
   const [selected, setSelected] = useState(() => new Set())
   const [error, setError] = useState('')
   const [formError, setFormError] = useState('')
+  useErrorToast(error, { title: 'Guest list problem' })
   const [editing, setEditing] = useState(null)
   const [importing, setImporting] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -206,7 +208,6 @@ export default function EventGuests({ id, published, event, deadline, counts, li
         <label className="select-field"><span className="sr-only">Group</span><select aria-label="Group" value={group} onChange={e => setGroup(e.target.value)}><option value="all">All groups</option><option value="">No group</option>{groups.map(item => <option key={item}>{item}</option>)}</select></label>
       </div>}
     </div>
-    {error && <p role="alert" className="event-error">{error}</p>}
     {!published && list?.total === 0 && <p className="event-notice">Guest links are currently unavailable. <Link to={`/events/${id}/invitation`}>Review invitation publishing</Link> before sharing.</p>}
     {list?.total > 0 && <div className={`list-head${selecting ? ' is-selecting' : ''}`}>
       <div className="list-head-left">
@@ -250,7 +251,7 @@ export default function EventGuests({ id, published, event, deadline, counts, li
     {editing && <Sheet key={editing.key || editing.id || 'new'} title={editing.id ? 'Edit guest' : 'Add a guest'} onClose={() => closeForm()}>
       <form ref={form} className="event-form sheet-form" onChange={() => { setDirty(true); setDiscarding(false) }} onSubmit={submit => { submit.preventDefault(); save(submit.nativeEvent.submitter?.value === 'another') }}>
         {editing.added && <p role="status" className="event-notice">{editing.added} saved. Add the next guest.</p>}
-        {formError && <p role="alert" className="event-error">{formError}</p>}
+        <DialogAlert title="Guest not saved">{formError}</DialogAlert>
         <fieldset className="event-form-fields" disabled={busy}>
           <label>Guest name<input name="guestName" required maxLength={160} defaultValue={editing.guestName || ''} data-autofocus autoComplete="off" /></label>
           <div className="event-field-grid is-paired"><label>People on this invitation<input name="allowedGuests" type="number" inputMode="numeric" min="1" max="10" step="1" required defaultValue={editing.allowedGuests || 1} /></label>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DialogAlert } from './EventUi'
 
 export default function UnsavedSetupDialog({ blocker, busy, dirty, error, save, isCurrent, completed = false }) {
   const dialog = useRef(null)
@@ -31,7 +32,7 @@ export default function UnsavedSetupDialog({ blocker, busy, dirty, error, save, 
   return <dialog ref={dialog} className="event-leave-dialog" aria-labelledby="leave-title" aria-describedby="leave-description" onCancel={cancel => { cancel.preventDefault(); stay() }}>
     <h2 id="leave-title">Leave this setup?</h2>
     <p id="leave-description">{busy ? 'A save is in progress. You can stay, or leave after it succeeds.' : error ? 'The save did not finish. Your entered details are still here.' : !dirty ? 'Your changes are saved. You can leave or stay here.' : 'Your changes have not been saved. Choose what to do before leaving.'}</p>
-    {blocked && error && <p role="alert">{error}</p>}
+    {blocked && <DialogAlert title="Save did not finish">{error}</DialogAlert>}
     <div className="event-leave-actions">
       <button ref={stayButton} type="button" onClick={stay}>Stay</button>
       <button type="button" disabled={busy || leaving} onClick={() => { attempt.current += 1; blocker.proceed() }}>Discard changes</button>

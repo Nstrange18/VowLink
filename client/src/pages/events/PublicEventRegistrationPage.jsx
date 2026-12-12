@@ -9,6 +9,7 @@ import EventPublicSections from './EventPublicSections'
 import EventArt from './EventArt'
 import './eventStudio.css'
 import './eventSetup.css'
+import useErrorToast from '../../utils/useErrorToast'
 
 // Open registration for a public event. Registrants get their own personal
 // invitation link (RSVP, details and entry pass); nothing about other guests
@@ -22,6 +23,7 @@ function Registration({ slug }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [formError, setFormError] = useState('')
+  useErrorToast(formError, { title: 'Registration not sent' })
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
   useEffect(() => {
@@ -58,7 +60,6 @@ function Registration({ slug }) {
             {registration.open ? <form className="register-form" onSubmit={submit} noValidate={false}>
               <h3>Register to attend</h3>
               <p className="event-muted">You’ll get a personal invitation link to manage your reply.</p>
-              {formError && <p role="alert" className="event-error">{formError}</p>}
               <fieldset disabled={busy}>
                 <label>Full name<input name="guestName" required maxLength={160} autoComplete="name" /></label>
                 <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" inputMode="email" /></label>

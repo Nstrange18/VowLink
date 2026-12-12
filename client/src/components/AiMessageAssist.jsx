@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import api from "../utils/api";
 import { toast } from "../utils/toast";
+import useErrorToast from "../utils/useErrorToast";
 import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
 
@@ -37,6 +38,7 @@ const AiMessageAssist = ({ guestName, coupleNames, weddingDate, currentMessage, 
   const [loading, setLoading] = useState(false);
   const [credits, setCredits] = useState(null); // { used, limit, remaining }
   const [error, setError] = useState("");
+  useErrorToast(error, { title: "AI message not generated" });
 
   // Fetch credits when panel opens
   const fetchCredits = useCallback(async () => {
@@ -277,13 +279,7 @@ const AiMessageAssist = ({ guestName, coupleNames, weddingDate, currentMessage, 
               </button>
             </div>
           )}
-
-          {/* Error state */}
-          {error && (
-            <div className="rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-xs text-red-400 leading-relaxed animate-fade-in">
-              {error}
-            </div>
-          )}
+
 
           {/* Generated text preview */}
           {generatedText && !loading && (

@@ -7,6 +7,7 @@ import PublicEventInvitationPage from './PublicEventInvitationPage'
 import { EventCheckInScanPage } from './EventCheckInPage'
 import api from '../../utils/api'
 import { toast } from '../../utils/toast'
+import { findErrorToast } from '../../test/errorToasts'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
@@ -203,7 +204,7 @@ test('a refused reminder closes the blank tab and explains the cooldown', async 
   const row = (await screen.findByRole('heading', { name: 'Guest Two' })).closest('li')
   await user.click(within(row).getByRole('button', { name: 'More actions for Guest Two' }))
   await user.click(within(row).getByRole('button', { name: 'WhatsApp reminder' }))
-  await screen.findByText('A reminder was already shared with this guest in the last 24 hours.')
+  await findErrorToast('A reminder was already shared with this guest in the last 24 hours.')
   expect(tab.close).toHaveBeenCalled()
   expect(tab.location.href).toBe('')
 })

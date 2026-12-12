@@ -1,13 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import UiGlyph from './UiGlyph'
+import useErrorToast from '../../utils/useErrorToast'
 
 // Shared building blocks for the event management screens.
 
 // Always-visible save state. Errors appear here too, so a long form never
 // hides them above the fold.
 export function SaveBar({ form, busy, dirty, notice, error, label = 'Save changes', disabled = false, region = 'Save changes' }) {
+  useErrorToast(error, { title: 'Changes not saved' })
   return <div className={`save-bar${error ? ' is-error' : dirty || busy ? ' is-dirty' : ''}`} role="region" aria-label={region}>
-    {error ? <p role="alert">{error}</p>
+    {error ? <p role="status"><span className="error-dot" aria-hidden="true" />Not saved</p>
       : <p role="status">{busy ? 'Saving…' : dirty ? <><span className="dirty-dot" aria-hidden="true" />Unsaved changes</> : <><span className="clean-dot" aria-hidden="true" />{notice || 'All changes saved'}</>}</p>}
     <button type="submit" form={form} className="btn is-primary" disabled={busy || !dirty || disabled}>{busy ? 'Saving…' : label}</button>
   </div>
@@ -49,3 +51,21 @@ export function RowMenu({ label, children }) {
 }
 
 export const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+
+// Shown when a whole section could not load, in place of a bare error box.
+// The error itself also appears as a popup (see useErrorToast).
+export function LoadFailed({ title = 'This section did not load', retry }) {
+  return <section className="event-panel empty-state load-failed" role="status">
+    <span className="load-failed-mark" aria-hidden="true">!</span>
+    <h2>{title}</h2>
+    <p className="event-muted">Check your connection, then try again. Nothing you saved has been lost.</p>
+    {retry && <button type="button" className="btn" onClick={retry}>Try again</button>}
+  </section>
+}
+
+// Errors inside an open dialog. Popups sit underneath a modal dialog, so these
+// stay in the dialog but use the same look as the popups.
+export function DialogAlert({ title = 'Something went wrong', children }) {
+  if (!children) return null
+  return <div className="dialog-alert" role="alert"><span className="dialog-alert-mark" aria-hidden="true">!</span><div><strong>{title}</strong><p>{children}</p></div></div>
+}

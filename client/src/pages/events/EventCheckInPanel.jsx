@@ -5,6 +5,7 @@ import { useEventScope } from './eventScope'
 import { FeatureLocked } from './EventContentEditors'
 import { entryUrl, useQrImage } from './eventQr'
 import { initials, Sheet } from './EventUi'
+import useErrorToast from '../../utils/useErrorToast'
 
 const REFRESH_MS = 15000
 function EntryQr({ guest, onClose }) {
@@ -22,6 +23,7 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [error, setError] = useState('')
+  useErrorToast(error, { title: 'Check-in problem' })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [pin, setPin] = useState('')
@@ -65,7 +67,7 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const expected = data?.totals?.eligible ?? eligible.length
   const staffLink = `${window.location.origin}/event-check-in/staff?event=${encodeURIComponent(id)}`
   return <>
-    {error && <p role="alert" className="event-error">{error}</p>}{notice && <p role="status" className="event-notice">{notice}</p>}
+    {notice && <p role="status" className="event-notice">{notice}</p>}
     {data && <div className="door-grid">
       <section className="event-panel door-progress" aria-labelledby="door-heading"><p className="event-eyebrow">Live on this page</p>
         <h2 id="door-heading"><strong>{checkedIn}</strong> of {expected} confirmed invitations checked in</h2>

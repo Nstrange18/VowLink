@@ -13,6 +13,7 @@ import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
 import { useConfirm } from '../../components/ui/alert-dialog'
+import useErrorToast from '../../utils/useErrorToast'
 
 // Curated accents per personality; any custom colour is still allowed.
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
@@ -42,6 +43,7 @@ export default function EventInvitationBuilder({ initial }) {
   const [savedValues, setSavedValues] = useState(initial.settings)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useErrorToast(error ? `${error} Your edits are kept. Reload this page to load changes from another tab.` : '', { title: 'Invitation not saved' })
   const [notice, setNotice] = useState('')
   const [device, setDevice] = useState('desktop')
   const [filter, setFilter] = useState(initial.event.type === 'custom' ? 'all' : 'suggested')
@@ -120,7 +122,6 @@ export default function EventInvitationBuilder({ initial }) {
     try { await navigator.clipboard.writeText(registrationLink); toast.success('Registration link copied') } catch { toast.error('Could not copy the link', { description: registrationLink }) }
   }
   return <>
-    {error && <p role="alert" className="event-error">{error} Your edits have been retained. Reload this page to load changes from another tab.</p>}
     <div className="builder">
       <form className="builder-controls" id="invitation-builder" onSubmit={submit => { submit.preventDefault(); save() }}>
         <fieldset className="event-form-fields" disabled={busy}>
