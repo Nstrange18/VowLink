@@ -168,6 +168,25 @@ test('seating seats only guests who need a seat and moves them with the event-sc
   await screen.findByText('Guest Two seated.')
 })
 
+test('deleting a table asks in a VowLink dialog, never a browser confirm', async () => {
+  premium = true
+  const user = userEvent.setup()
+  const native = vi.spyOn(window, 'confirm')
+  api.delete.mockResolvedValue({ data: { tables: [], unassigned: [] } })
+  mount('/events/B1/seating')
+  await user.click(await screen.findByRole('button', { name: 'Delete Table 1' }))
+  let dialog = await screen.findByRole('alertdialog')
+  expect(within(dialog).getByText('Delete Table 1?')).toBeTruthy()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(api.delete).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Delete Table 1' }))
+  dialog = await screen.findByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Delete table' }))
+  await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/events/B1/seating/tables/t1'))
+  expect(native).not.toHaveBeenCalled()
+  native.mockRestore()
+})
+
 test('gift details save without any payment wording that implies VowLink collects money', async () => {
   const user = userEvent.setup()
   api.put.mockImplementation(async (path, body) => ({ data: { event: { ...birthday, revision: 5 }, content: content(false, { gifts: { ...body, revision: undefined } }) } }))

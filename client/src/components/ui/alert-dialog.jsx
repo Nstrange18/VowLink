@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { Icon } from '@iconify/react'
 import './alert-dialog.css'
@@ -45,4 +45,19 @@ export function useConfirm() {
     </AlertDialogContent>}
   </AlertDialog>
   return [confirm, element]
+}
+
+// App-wide confirm for code outside a component tree that renders its own
+// useConfirm element (older admin and settings screens). App mounts one host.
+let showGlobalConfirm = null
+export function confirmDialog(options) {
+  return showGlobalConfirm ? showGlobalConfirm(options) : Promise.resolve(false)
+}
+export function ConfirmDialogHost() {
+  const [confirm, element] = useConfirm()
+  useEffect(() => {
+    showGlobalConfirm = confirm
+    return () => { if (showGlobalConfirm === confirm) showGlobalConfirm = null }
+  }, [confirm])
+  return element
 }

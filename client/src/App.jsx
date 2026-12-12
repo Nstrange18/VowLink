@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocati
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { Toaster } from './components/ui/sonner'
+import { ConfirmDialogHost } from './components/ui/alert-dialog'
 
 import ScrollToTop from './components/ScrollToTop'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -187,6 +188,7 @@ function AppContent() {
   return (
     <>
       <Toaster theme={theme === 'light' ? 'light' : 'dark'} duration={4000} />
+      <ConfirmDialogHost />
       {/* Event workspace pages place the theme switch in their own header. */}
       {!/^\/(events|vendor|vendors|vendor-review)(\/|$)/.test(location.pathname) && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />

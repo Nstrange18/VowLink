@@ -7,6 +7,7 @@ import useEventLeaveGuard from './useEventLeaveGuard'
 import { FeatureLocked } from './EventContentEditors'
 import { LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
+import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 
 const seatLabel = count => `${count} seat${count === 1 ? '' : 's'}`
@@ -14,6 +15,7 @@ const guestSeats = guest => guest.response === 'No' ? 'Declined' : guest.respons
 
 export function SeatingManager({ id, features }) {
   const isCurrent = useEventScope()
+  const [confirm, confirmElement] = useConfirm()
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -35,6 +37,7 @@ export function SeatingManager({ id, features }) {
   }
   const tableOptions = data?.tables || []
   return <>
+    {confirmElement}
     {notice && <p role="status" className="event-notice">{notice}</p>}
     <form className="event-panel event-form" onSubmit={event => { event.preventDefault(); if (event.currentTarget.reportValidity()) run(() => api.post(`/events/${id}/seating/tables`, { ...draft, name: draft.name.trim() }), `${draft.name.trim()} added.`).then(ok => { if (ok) setDraft(current => ({ ...current, name: '' })) }) }}>
       <div className="event-form-heading"><h2>Add a table</h2><p>Seats count each invitation’s confirmed party, or its full allowance while the reply is pending. Declined guests need no seat.</p></div>
@@ -54,7 +57,7 @@ export function SeatingManager({ id, features }) {
       {data.tables.length === 0 && <p className="event-notice">No tables yet. Add your first table above, then choose a table for each guest.</p>}
       <ul className="event-table-grid">{data.tables.map(table => <li key={table.id} className="event-panel">
         <div className="event-section-heading"><div><h3>{table.name}</h3><p className="event-muted">{table.shape === 'circle' ? 'Round' : 'Long'} · {table.seatsUsed} / {table.capacity} seats</p></div>
-          <button type="button" disabled={busy} aria-label={`Delete ${table.name}`} onClick={() => { if (window.confirm(`Delete ${table.name}? Its guests return to Not yet seated.`)) run(() => api.delete(`/events/${id}/seating/tables/${table.id}`), `${table.name} deleted.`) }}><UiGlyph name="trash" /></button></div>
+          <button type="button" disabled={busy} aria-label={`Delete ${table.name}`} onClick={async () => { if (await confirm({ title: `Delete ${table.name}?`, description: 'Its guests return to Not yet seated. Their invitations and replies are kept.', confirmLabel: 'Delete table', tone: 'danger' })) run(() => api.delete(`/events/${id}/seating/tables/${table.id}`), `${table.name} deleted.`) }}><UiGlyph name="trash" /></button></div>
         <meter min="0" max={table.capacity} value={table.seatsUsed} aria-label={`${table.name} seats used`} />
         {table.guests.length === 0 ? <p className="event-muted">No one seated yet.</p> : <ul className="event-seat-list">{table.guests.map(guest => <li key={guest.id}><div><strong>{guest.guestName}</strong><span className="event-muted">{guestSeats(guest)}</span></div><button type="button" disabled={busy} onClick={() => run(() => api.put(`/events/${id}/seating/guests/${guest.id}`, { tableId: null }), `${guest.guestName} unseated.`)}>Unseat</button></li>)}</ul>}
       </li>)}</ul>

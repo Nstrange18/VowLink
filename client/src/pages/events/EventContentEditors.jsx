@@ -8,6 +8,7 @@ import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
 import { initials, LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
+import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 
 // Shared loader for /events/:id/content. Content saves are revisioned against
@@ -158,6 +159,7 @@ export function FaqEditor({ id }) {
 export const readImage = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file) })
 export function GalleryManager({ id, type }) {
   const { state, setState, error: loadError, retry, isCurrent } = useEventContent(id)
+  const [confirm, confirmElement] = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -179,13 +181,14 @@ export function GalleryManager({ id, type }) {
     if (isCurrent()) { setBusy(false); if (added) setNotice(`${added} photo${added === 1 ? '' : 's'} added to the gallery.`); if (input.current) input.current.value = '' }
   }
   async function remove(photo, index) {
-    if (busy || !window.confirm(`Remove photo ${index + 1} from the gallery? Guests will no longer see it.`)) return
+    if (busy || !await confirm({ title: `Remove photo ${index + 1} from the gallery?`, description: 'Guests will no longer see it. This cannot be undone.', confirmLabel: 'Remove photo', tone: 'danger' })) return
     setBusy(true); setError(''); setNotice('')
     try { const response = await api.delete(`/events/${id}/gallery/${photo.id}`); if (isCurrent()) { setState(response.data); setNotice('Photo removed.') } }
     catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Could not remove the photo.') }
     finally { if (isCurrent()) setBusy(false) }
   }
   return <>
+    {confirmElement}
     {notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel">
       <div className="event-section-heading"><div><h2>Photo gallery</h2><p className="event-muted">{photos.length} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. {type === 'wedding' ? 'Share your story with your guests.' : type === 'birthday' ? 'Share favourite moments of the guest of honour.' : 'Share highlights with your guests.'}</p></div>
