@@ -216,7 +216,7 @@ test('mobile drawer lists every page once, explains locked tools and closes when
   const drawer = screen.getByRole('dialog', { name: 'Event navigation' })
   expect(document.activeElement).toBe(within(drawer).getByRole('button', { name: 'Close menu' }))
   const pages = within(drawer).getByRole('navigation', { name: 'Event pages' })
-  expect(within(pages).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['', '/setup', '/plan', '/guests', '/invitation', '/wishes', '/schedule', '/faq', '/gallery', '/gifts', '/seating', '/check-in'].map(path => `/events/W1${path}`))
+  expect(within(pages).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['', '/setup', '/plan', '/guests', '/invitation', '/whatsapp', '/wishes', '/schedule', '/faq', '/gallery', '/gifts', '/seating', '/check-in'].map(path => `/events/W1${path}`))
   expect(within(pages).getByRole('link', { name: /Overview/ }).getAttribute('aria-current')).toBe('page')
   expect(within(pages).getByText('Included in Pro')).toBeTruthy()
   await user.click(within(pages).getByRole('link', { name: 'Wishes' }))

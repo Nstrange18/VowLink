@@ -1214,6 +1214,12 @@ router.post("/paystack/webhook", async (req, res) => {
         await require("../services/eventPayments").applyWebhook(event.data);
         return res.status(200).send("Webhook received");
       }
+      // WhatsApp send packs bought inside an event workspace carry their own
+      // signed checkout record; legacy wedding packs continue below unchanged.
+      if (metadata?.paymentType === "whatsapp_send_pack" && metadata?.checkoutId) {
+        await require("../services/eventWhatsApp").applyPackWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       const paymentType = metadata?.paymentType || "couple_upgrade";
       const targetTier = metadata?.tier;
       

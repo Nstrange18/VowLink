@@ -106,7 +106,7 @@ test('birthday draft resumes persisted honoree, saves incomplete setup, and comp
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
   await screen.findByRole('heading', { name: 'Setup complete' })
   expect(screen.getByText(/No paid plan has been applied/)).not.toBeNull()
-  expect(screen.queryByRole('link', { name: /dashboard|invitations/i })).toBeNull()
+  expect(screen.queryByRole('link', { name: /dashboard|(?<!WhatsApp )invitations/i })).toBeNull()
 })
 test('server validation opens errors and focuses the invalid input without losing entered names', async () => {
   api.get.mockResolvedValue({ data: { event: birthday } })

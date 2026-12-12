@@ -527,6 +527,11 @@ router.post("/webhook", async (req, res) => {
         const messages = Array.isArray(change?.value?.messages) ? change.value.messages : [];
         if (messages.length > 0) {
           incomingMessages += messages.length;
+          for (const message of messages) {
+            if (await require("../services/eventWhatsApp").recordReplyOptOut(message)) {
+              console.info("[WHATSAPP WEBHOOK] Recorded a WhatsApp opt-out reply.");
+            }
+          }
           console.info("[WHATSAPP WEBHOOK] Incoming message update received.", {
             messages: messages.length,
             field: change.field,
@@ -540,6 +545,10 @@ router.post("/webhook", async (req, res) => {
             [error?.message, error?.title, error?.error_data?.details].filter((value) => typeof value === "string"),
           ).join("; ");
           if (await require("../services/whatsappReminders").applyReminderWebhook(update.id, update.status, failureReason)) {
+            matchedUpdates++;
+            continue;
+          }
+          if (await require("../services/eventWhatsApp").applyProviderStatus(update.id, update.status, failureReason)) {
             matchedUpdates++;
             continue;
           }

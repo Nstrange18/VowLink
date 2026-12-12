@@ -7,9 +7,10 @@ const { PLAN_PRICES_NGN, PRICING_VERSION } = require("./planPricing");
 const EVENT_PLAN_TIERS = Object.freeze(["free", "plus", "pro"]);
 const EVENT_PLAN_LIMITS = Object.freeze({
   // "free" is the legacy tier key for the paid Classic plan.
-  free: Object.freeze({ label: "Classic", guests: 20, galleryPhotos: 0, checkIn: false, staffCheckIn: false, seating: false }),
-  plus: Object.freeze({ label: "Plus", guests: 100, galleryPhotos: 5, checkIn: true, staffCheckIn: false, seating: false }),
-  pro: Object.freeze({ label: "Pro", guests: 500, galleryPhotos: 15, checkIn: true, staffCheckIn: true, seating: true }),
+  free: Object.freeze({ label: "Classic", guests: 20, galleryPhotos: 0, checkIn: false, staffCheckIn: false, seating: false, whatsappOneSend: false }),
+  plus: Object.freeze({ label: "Plus", guests: 100, galleryPhotos: 5, checkIn: true, staffCheckIn: false, seating: false, whatsappOneSend: false }),
+  // WhatsApp One-Send (Pro) uses purchased send credits; the plan includes none.
+  pro: Object.freeze({ label: "Pro", guests: 500, galleryPhotos: 15, checkIn: true, staffCheckIn: true, seating: true, whatsappOneSend: true }),
 });
 // Unpaid events can be fully prepared, up to the largest plan's guest list,
 // but cannot publish until a plan covering the list is active.

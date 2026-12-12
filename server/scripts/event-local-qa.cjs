@@ -74,7 +74,7 @@ async function main() {
     const ref = escape(req.params.reference);
     res.send(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Synthetic test checkout</title><body style="font:16px system-ui;max-width:440px;margin:40px auto;padding:0 20px;color:#203047">
 <p style="background:#fff1c6;padding:10px 14px;border-radius:8px"><b>Local test checkout.</b> Simulates Paystack test mode. No money moves and nothing leaves this computer.</p>
-<h1>Pay ₦${(c.amount / 100).toLocaleString("en-NG")}</h1><p>${escape(c.email)} · ${escape(c.metadata.tier)} plan</p>
+<h1>Pay ₦${(c.amount / 100).toLocaleString("en-NG")}</h1><p>${escape(c.email)} · ${c.metadata.packId ? escape(c.metadata.packId.replace("whatsapp_", "") + " WhatsApp sends") : escape(c.metadata.tier) + " plan"}</p>
 ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-paystack/${ref}/${o}"><button style="width:100%;padding:14px;margin:6px 0;font-size:16px">${{ success: "Pay successfully", failed: "Decline payment", ongoing: "Leave payment processing" }[o]}</button></form>`).join("")}</body>`);
   });
   app.post("/qa-paystack/:reference/:outcome", async (req, res) => {

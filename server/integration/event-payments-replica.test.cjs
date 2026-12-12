@@ -132,7 +132,7 @@ for (const type of ["wedding", "birthday"]) for (const [tier, amount] of [["free
     const features = (await as(request(server).get(`/events/${event._id}/dashboard`), token)).body.features;
     assert.equal(features.gallery.available, tier !== "free"); assert.equal(features.checkIn.available, tier !== "free");
     assert.equal(features.seating.available, tier === "pro"); assert.equal(features.staffCheckIn.available, tier === "pro");
-    assert.equal(features.whatsappCloud.available, false); assert.equal(features.giftPayments.available, false);
+    assert.equal(features.whatsappCloud.available, tier === "pro", "One-Send is Pro only"); assert.equal(features.giftPayments.available, false);
     // Legacy account tier and balances are untouched by event purchases.
     const account = await User.findById(user._id);
     assert.equal(account.tier, "unpaid"); assert.equal(account.whatsappCloudExtraSends, 0);

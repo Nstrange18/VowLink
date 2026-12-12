@@ -8,6 +8,7 @@ import EventShell from './EventShell'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import { templateName } from './EventInvitationCard'
 import EventInvitationBuilder from './EventInvitationBuilder'
+import EventWhatsAppOneSend from './EventWhatsAppOneSend'
 import { ScheduleEditor, FaqEditor, GalleryManager, WishesManager } from './EventContentEditors'
 import EventCheckInPanel from './EventCheckInPanel'
 import { SeatingManager, GiftsEditor } from './EventSeatingAndGifts'
@@ -26,7 +27,8 @@ const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event
   schedule: 'Plan the moments guests will see on their invitation.', faq: 'Answer guest questions before they ask.', gallery: 'Photos shown on this event’s invitation.',
   wishes: 'Messages guests leave with their RSVP. You decide what appears.', 'check-in': 'Event-day entry with QR codes and usher access.',
   seating: 'Tables and seats for the people you invited.', gifts: 'Optional gift note and transfer details for guests.',
-  plan: 'Prepare for free. Choose a plan when you are ready to publish.' }
+  plan: 'Prepare for free. Choose a plan when you are ready to publish.',
+  whatsapp: 'Send personalised WhatsApp invitations to the guests you choose, in one go.' }
 
 export default function EventManagementPage({ view = 'dashboard' }) {
   const { id } = useParams()
@@ -73,6 +75,7 @@ function Management({ id, view }) {
         {view === 'seating' && <SeatingManager key={id} id={id} features={data.features} />}
         {view === 'plan' && <EventPlanPage key={id} id={id} dashboard={data} onActivated={reload} />}
         {view === 'gifts' && <GiftsEditor key={id} id={id} type={event.type} />}
+        {view === 'whatsapp' && <EventWhatsAppOneSend key={id} id={id} />}
     </>}
   </EventShell>
 }

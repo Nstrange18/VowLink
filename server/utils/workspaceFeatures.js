@@ -15,9 +15,11 @@ const PLAN_FEATURES = Object.freeze({
   checkIn: (plan) => plan.checkIn,
   staffCheckIn: (plan) => plan.staffCheckIn,
   seating: (plan) => plan.seating,
+  // API-powered WhatsApp One-Send: Pro only, paid per message from send credits.
+  whatsappCloud: (plan) => plan.whatsappOneSend,
 });
-// Not adapted for workspaces: they need an approved credit/payout owner first.
-const DECISION_REQUIRED = Object.freeze(["whatsappCloud", "giftPayments"]);
+// Not adapted for workspaces: they need an approved payout owner first.
+const DECISION_REQUIRED = Object.freeze(["giftPayments"]);
 const FEATURES = Object.freeze([...INCLUDED_FEATURES, ...Object.keys(PLAN_FEATURES), ...DECISION_REQUIRED]);
 // Schema ceiling for gallery photos (Pro). The plan decides the actual limit.
 const GALLERY_MAX_PHOTOS = 15;

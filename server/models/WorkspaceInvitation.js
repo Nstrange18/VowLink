@@ -21,6 +21,14 @@ schema.add({
     invitationAt: Date, invitationCount: { type: Number, default: 0 },
     reminderAt: Date, reminderCount: { type: Number, default: 0 },
   }, { _id: false }), default: undefined },
+  // Latest API One-Send state for this guest (status mirrors WhatsAppEventSend).
+  // A guest in an active state cannot be claimed by another batch.
+  whatsappCloud: { type: new mongoose.Schema({
+    status: { type: String, enum: ["pending", "dispatching", "accepted", "sent", "delivered", "read", "failed", "undelivered", "unknown"] },
+    batchId: { type: mongoose.Schema.Types.ObjectId }, sendId: { type: mongoose.Schema.Types.ObjectId }, updatedAt: Date,
+  }, { _id: false }), default: undefined },
+  // Organizer recorded that this guest does not want WhatsApp messages.
+  whatsappOptOutAt: { type: Date, default: null },
   // Entry QR capability for this event only. Legacy /check-in tokens live on
   // Invitation and are never looked up here, so existing QR links are unaffected.
   checkInToken: { type: String },

@@ -214,6 +214,7 @@ function AppContent() {
         <Route path="/events/:id/setup" element={<EventSetupPage />} />
         <Route path="/events/:id" element={<EventManagementPage />} />
         <Route path="/events/:id/guests" element={<EventManagementPage view="guests" />} />
+        <Route path="/events/:id/whatsapp" element={<EventManagementPage view="whatsapp" />} />
         <Route path="/events/:id/invitation" element={<EventManagementPage view="invitation" />} />
         {['plan', 'schedule', 'faq', 'gallery', 'wishes', 'seating', 'gifts', 'check-in'].map(view => <Route key={view} path={`/events/:id/${view}`} element={<EventManagementPage view={view} />} />)}
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />

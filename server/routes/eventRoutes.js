@@ -10,7 +10,7 @@ router.use(protect);
 router.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 200, standardHeaders: true, legacyHeaders: false }));
 function errorResponse(error, res) {
   if (error.name === "VersionError") return res.status(409).json({ message: "This record changed elsewhere. Reload before saving." });
-  if (error.status) return res.status(error.status).json({ message: error.message, code: error.code });
+  if (error.status) return res.status(error.status).json({ message: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) });
   if (["ValidationError", "StrictModeError", "CastError"].includes(error.name)) return res.status(400).json({ message: "Check the highlighted event details.",
     fields: Object.keys(error.errors || {}).map((path) => ({ path, message: error.errors[path].message })) });
   // Name and code only: enough to diagnose, no guest or account details.
@@ -123,6 +123,18 @@ const checkoutLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHea
 router.get("/:id/plan", handle(req => payments.planOverview(req.user.id, req.params.id)));
 router.post("/:id/payments", checkoutLimit, handle(req => payments.initialize(req.user.id, req.params.id, req.body), 201));
 router.post("/:id/payments/:reference/verify", checkoutLimit, handle(req => payments.verify(req.user.id, req.params.id, req.params.reference)));
+// WhatsApp One-Send (Milestone 3): Pro events, purchased credits, simulated outside production.
+const oneSend = require("../services/eventWhatsApp");
+const sendLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: req => `account:${req.user.id}`, message: { message: "Too many sends in a short time. Please wait and try again." } });
+router.get("/:id/whatsapp", handle(req => oneSend.overview(req.user.id, req.params.id)));
+router.post("/:id/whatsapp/batches", sendLimit, async (req, res) => {
+  try { const result = await oneSend.createBatch(req.user.id, req.params.id, req.body); res.status(result.replay ? 200 : 202).json(result); } catch (error) { errorResponse(error, res); }
+});
+router.get("/:id/whatsapp/batches", handle(req => oneSend.listBatches(req.user.id, req.params.id)));
+router.get("/:id/whatsapp/batches/:batchId", handle(req => oneSend.getBatch(req.user.id, req.params.id, req.params.batchId)));
+router.put("/:id/whatsapp/guests/:guestId/opt-out", handle(req => oneSend.setOptOut(req.user.id, req.params.id, req.params.guestId, req.body)));
+router.post("/:id/whatsapp/packs", checkoutLimit, handle(req => oneSend.initializePack(req.user.id, req.params.id, req.body), 201));
+router.post("/:id/whatsapp/packs/:reference/verify", checkoutLimit, handle(req => oneSend.verifyPack(req.user.id, req.params.id, req.params.reference)));
 const seating = require("../services/workspaceSeating");
 router.get("/:id/seating", handle(req => seating.listSeating(req.user.id, req.params.id)));
 router.post("/:id/seating/tables", handle(req => seating.createTable(req.user.id, req.params.id, req.body), 201));

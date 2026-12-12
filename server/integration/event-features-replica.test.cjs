@@ -354,5 +354,5 @@ test("gift details are display-only, validated, owner-scoped and omitted publicl
   assert.equal((await save({ enabled: true, ...details })).status, 200);
   assert.deepEqual((await request(server).get(`/public-events/invitations/${guest.token}`)).body.content.gifts, details);
   const features = (await as(request(server).get(`/events/${event._id}/content`), token)).body.content.features;
-  assert.equal(features.giftPayments.available, false); assert.equal(features.whatsappCloud.available, false);
+  assert.equal(features.giftPayments.available, false); assert.equal(features.whatsappCloud.available, true); // Pro event: One-Send with purchased credits
 });
