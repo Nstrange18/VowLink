@@ -263,6 +263,14 @@ const AdminLayout = () => {
         )}
 
         <div className="px-4 pb-4">
+          {/* Way out to the event workspaces (birthdays, conferences, other events). */}
+          <Link
+            to="/events"
+            data-tour="admin-nav-events"
+            className="mb-1 flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-white/50 transition hover:bg-white/5 hover:text-white"
+          >
+            <Icon icon="lucide:layout-grid" className="w-4 h-4 shrink-0" /> Your events
+          </Link>
           <a
             href={`mailto:${SUPPORT_EMAIL}?subject=VowLink%20support%20request`}
             data-tour="admin-nav-support"
