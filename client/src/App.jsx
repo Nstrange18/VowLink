@@ -12,6 +12,7 @@ import SEO from './components/SEO'
 import VowLinkLoader from './components/VowLinkLoader'
 import NetworkStatusBanner from './components/NetworkStatusBanner'
 import { trackVisit } from './utils/visitTracker'
+import { vendorMarketplaceEnabled } from './utils/features'
 
 const InvitePage = lazy(() => import('./pages/InvitePage'))
 const CheckInPage = lazy(() => import('./pages/CheckInPage'))
@@ -33,6 +34,9 @@ const IdentitySignupPage = lazy(() => import('./pages/events/IdentitySignupPage'
 const EventsPage = lazy(() => import('./pages/events/EventsPage'))
 const EventSetupPage = lazy(() => import('./pages/events/EventSetupPage'))
 const EventManagementPage = lazy(() => import('./pages/events/EventManagementPage'))
+const VendorWorkspacePage = lazy(() => import('./pages/vendors/VendorWorkspacePage'))
+const VendorMarketplacePage = lazy(() => import('./pages/vendors/VendorMarketplacePage'))
+const VendorReviewPage = lazy(() => import('./pages/vendors/VendorReviewPage'))
 const PublicEventInvitationPage = lazy(() => import('./pages/events/PublicEventInvitationPage'))
 const PublicEventRegistrationPage = lazy(() => import('./pages/events/PublicEventRegistrationPage'))
 const EventCheckInScanPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInScanPage })))
@@ -82,6 +86,7 @@ const isPrivateRoute = (pathname) => (
   pathname.startsWith('/super-admin') ||
   pathname.startsWith('/signup') ||
   pathname.startsWith('/events') ||
+  pathname === '/vendor' || pathname.startsWith('/vendor/') || pathname.startsWith('/vendor-review') ||
   pathname.startsWith('/rsvp-response') ||
   pathname.startsWith('/check-in/') || pathname.startsWith('/event-check-in/') ||
   pathname.startsWith('/invite/') || pathname.startsWith('/event-invite/') || pathname.startsWith('/event-register/')
@@ -90,6 +95,10 @@ const isPrivateRoute = (pathname) => (
 const RouteMetadata = () => {
   const { pathname } = useLocation()
   const publicMeta = PUBLIC_ROUTE_META[pathname]
+  // Vendor marketplace pages stay unindexed while the marketplace is tested locally.
+  if (pathname === '/vendors' || pathname.startsWith('/vendors/')) return <SEO title="VowLink | Find event vendors" description="Find reviewed photographers, caterers, decorators, venues and more for your event." path={pathname} noindex />
+  if (pathname.startsWith('/vendor-review')) return <SEO title="VowLink | Vendor review" description="VowLink vendor review." path={pathname} noindex />
+  if (pathname === '/vendor' || pathname.startsWith('/vendor/')) return <SEO title="VowLink | Vendor workspace" description="Your VowLink vendor workspace." path={pathname} noindex />
 
   if (publicMeta) {
     return <SEO {...publicMeta} path={pathname} />
@@ -179,7 +188,7 @@ function AppContent() {
     <>
       <Toaster theme={theme === 'light' ? 'light' : 'dark'} duration={4000} />
       {/* Event workspace pages place the theme switch in their own header. */}
-      {!location.pathname.startsWith('/events') && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
+      {!/^\/(events|vendor|vendors|vendor-review)(\/|$)/.test(location.pathname) && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />
       {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-register/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
       <RouteMetadata />
@@ -217,6 +226,13 @@ function AppContent() {
         <Route path="/events/:id/whatsapp" element={<EventManagementPage view="whatsapp" />} />
         <Route path="/events/:id/invitation" element={<EventManagementPage view="invitation" />} />
         {['plan', 'schedule', 'faq', 'gallery', 'wishes', 'seating', 'gifts', 'check-in'].map(view => <Route key={view} path={`/events/:id/${view}`} element={<EventManagementPage view={view} />} />)}
+        {vendorMarketplaceEnabled && <>
+          <Route path="/vendor" element={<VendorWorkspacePage />} />
+          <Route path="/vendor/:tab" element={<VendorWorkspacePage />} />
+          <Route path="/vendors" element={<VendorMarketplacePage />} />
+          <Route path="/vendors/:slug" element={<VendorMarketplacePage />} />
+          <Route path="/vendor-review" element={<VendorReviewPage />} />
+        </>}
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />
         <Route path="/admin/reset-password/:token" element={<AdminResetPasswordPage />} />
 

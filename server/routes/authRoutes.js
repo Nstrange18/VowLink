@@ -1220,6 +1220,11 @@ router.post("/paystack/webhook", async (req, res) => {
         await require("../services/eventWhatsApp").applyPackWebhook(event.data);
         return res.status(200).send("Webhook received");
       }
+      // Vendor listing periods (Milestone 4): one payment, one 30-day period, never auto-renewed.
+      if (metadata?.paymentType === "vendor_listing") {
+        await require("../services/vendorListing").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       const paymentType = metadata?.paymentType || "couple_upgrade";
       const targetTier = metadata?.tier;
       

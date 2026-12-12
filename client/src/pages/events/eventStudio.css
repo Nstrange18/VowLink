@@ -899,3 +899,15 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
 .dialog-alert strong { display:block; font-size:13.5px; font-weight:600; color:var(--ink); }
 .dialog-alert p { margin:2px 0 0; font-size:13px; color:var(--ink-muted); }
 .save-bar.is-error .error-dot { width:8px; height:8px; border-radius:50%; background:var(--danger, #e5484d); }
+
+/* Milestone 4 */
+/* Account menu: workspace switch */
+.event-onboarding .menu-workspaces { display:grid; gap:2px; padding:4px 0; margin:4px 0; border-block:1px solid var(--line); }
+.event-onboarding .menu-item.menu-workspace > span { display:flex; flex-direction:column; gap:1px; flex:1; min-width:0; }
+.event-onboarding .menu-item.menu-workspace strong { font-weight:500; }
+.event-onboarding .menu-workspace small { color:var(--ink-faint); font-size:12px; }
+.event-onboarding .menu-workspace[aria-current=true] { background:var(--persona-soft); }
+.event-onboarding .menu-workspace[aria-current=true] svg:first-child { color:var(--persona); }
+.event-onboarding .hdr-workspace-label { text-decoration:none; color:var(--ink); }
+.event-onboarding .hdr-workspace-label:hover { text-decoration:none; }
+

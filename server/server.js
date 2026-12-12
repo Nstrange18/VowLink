@@ -116,6 +116,11 @@ app.get("/", (req, res) => {
 app.use("/api/accounts", require("./routes/accountRoutes"));
 app.use("/api/events", require("./routes/eventRoutes"));
 app.use("/api/public-events", require("./routes/publicEventRoutes"));
+// Vendor marketplace (Milestone 4): same account token; mounted before the legacy boundary so event accounts can use it.
+const vendorRoutes = require("./routes/vendorRoutes");
+app.use("/api/vendors", vendorRoutes.own);
+app.use("/api/marketplace", vendorRoutes.pub);
+app.use("/api/vendor-admin", vendorRoutes.review);
 app.use("/api", require("./middleware/legacyEventBoundary").legacyEventBoundary);
 app.use("/api/auth", authRoutes);
 app.use("/api/invitations", invitationRoutes);

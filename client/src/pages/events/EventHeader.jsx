@@ -8,6 +8,7 @@ import { useEventScope } from './eventScope'
 import { formatEventDate } from './eventFormat'
 import { eventMeta, persona, typeLabel } from './eventCatalog'
 import UiGlyph from './UiGlyph'
+import { vendorMarketplaceEnabled } from '../../utils/features'
 
 const readUser = () => { try { return JSON.parse(localStorage.getItem('user')) || null } catch { return null } }
 const initialsOf = name => (name || '').trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'V'
@@ -91,7 +92,36 @@ function ThemeSwitch({ compact = false }) {
   </button>
 }
 
-function AccountMenu() {
+// One account, two workspaces (Milestone 4): organizer tools and the vendor business.
+// Switching is a link; there is no second login.
+export const WORKSPACES = [
+  { key: 'events', to: '/events', icon: 'lucide:calendar-heart', label: 'Organizer', hint: 'Your events' },
+  { key: 'vendor', to: '/vendor', icon: 'lucide:store', label: 'Vendor', hint: 'Your business' },
+]
+function WorkspaceLinks({ workspace, onChoose }) {
+  if (!vendorMarketplaceEnabled) return null
+  return <div className="menu-workspaces" role="group" aria-label="Switch workspace">
+    {WORKSPACES.map(item => <Link key={item.key} className="menu-item menu-workspace" to={item.to} onClick={onChoose} aria-current={workspace === item.key ? 'true' : undefined}>
+      <Icon icon={item.icon} aria-hidden="true" /><span><strong>{item.label}</strong><small>{item.hint}</small></span>{workspace === item.key && <UiGlyph name="check" className="switch-current" label="Current workspace" />}
+    </Link>)}
+    <Link className="menu-item" to="/vendors" onClick={onChoose}><Icon icon="lucide:search" aria-hidden="true" /><span>Find vendors</span></Link>
+  </div>
+}
+// Shown in place of the event switcher outside event pages.
+const WORKSPACE_LABELS = {
+  vendor: { to: '/vendor', icon: 'lucide:store', small: 'Workspace', label: 'Vendor workspace' },
+  review: { to: '/vendor-review', icon: 'lucide:shield-check', small: 'VowLink team', label: 'Vendor review' },
+  marketplace: { to: '/vendors', icon: 'lucide:search', small: 'Marketplace', label: 'Find vendors' },
+}
+function WorkspaceLabel({ workspace }) {
+  const item = WORKSPACE_LABELS[workspace] || WORKSPACE_LABELS.marketplace
+  return <Link to={item.to} className="hdr-switcher-btn hdr-workspace-label">
+    <span className="switch-mark" aria-hidden="true"><Icon icon={item.icon} /></span>
+    <span className="hdr-switcher-copy"><small>{item.small}</small><strong>{item.label}</strong></span>
+  </Link>
+}
+
+function AccountMenu({ workspace }) {
   const { open, setOpen, root, trigger, close } = usePopover()
   const user = readUser()
   const panelId = useId()
@@ -100,7 +130,7 @@ function AccountMenu() {
     <button ref={trigger} type="button" className="hdr-avatar" aria-expanded={open} aria-controls={panelId} aria-label={`Account menu for ${name}`} onClick={() => setOpen(value => !value)}>{initialsOf(name)}</button>
     {open && <div id={panelId} className="hdr-popover hdr-account-panel" role="region" aria-label="Account">
       <div className="account-id"><strong>{name}</strong>{user?.email && user.email !== name && <small>{user.email}</small>}</div>
-      <Link className="menu-item" to="/events" onClick={() => close()}><UiGlyph name="grid" /><span>Your events</span></Link>
+      <WorkspaceLinks workspace={workspace} onChoose={() => close()} />
       <div className="menu-only-mobile"><ThemeSwitch compact /></div>
       <Link className="menu-item is-danger" to="/admin/login" state={{ eventSignOut: true }} onClick={() => close()}><UiGlyph name="logout" /><span>Sign out</span></Link>
     </div>}
@@ -113,7 +143,7 @@ function AccountMenu() {
 // Event pages remount the header on navigation. Remember a drawer navigation
 // briefly so the next page can put focus back on its own menu button.
 let drawerNavigatedAt = 0
-function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
+function NavDrawer({ open, onClose, currentEvent, children, returnFocus, workspace, label = 'Event navigation' }) {
   const dialog = useRef(null)
   const closeButton = useRef(null)
   const [switching, setSwitching] = useState(false)
@@ -127,7 +157,7 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
   }, [open])
   useEffect(() => () => document.documentElement.classList.remove('drawer-open'), [])
   const handleClose = () => { document.documentElement.classList.remove('drawer-open'); setSwitching(false); onClose(); returnFocus.current?.focus() }
-  return <dialog ref={dialog} className="nav-drawer" aria-label="Event navigation" onClose={handleClose} onCancel={event => { event.preventDefault(); dialog.current.close() }}
+  return <dialog ref={dialog} className="nav-drawer" aria-label={label} onClose={handleClose} onCancel={event => { event.preventDefault(); dialog.current.close() }}
     onClick={event => { if (event.target === dialog.current) dialog.current.close() }}>
     <div className="drawer-inner">
       <div className="drawer-head">
@@ -140,9 +170,9 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
         <button type="button" className="btn is-ghost" aria-expanded={switching} onClick={() => setSwitching(value => !value)}>{switching ? 'Done' : 'Switch'}</button>
       </div>}
       {switching && <div className="drawer-switch"><EventSwitchList open={switching} currentId={currentEvent?.id} onChoose={closeDrawer} /></div>}
-      <nav className="drawer-nav" aria-label="Event pages" onClick={event => { if (event.target.closest('a')) drawerNavigatedAt = Date.now() }}><DrawerCloseContext.Provider value={closeDrawer}>{children}</DrawerCloseContext.Provider></nav>
+      <nav className="drawer-nav" aria-label={workspace === 'vendor' ? 'Vendor pages' : 'Event pages'} onClick={event => { if (event.target.closest('a')) drawerNavigatedAt = Date.now() }}><DrawerCloseContext.Provider value={closeDrawer}>{children}</DrawerCloseContext.Provider></nav>
       <div className="drawer-foot">
-        <Link className="menu-item" to="/events" onClick={closeDrawer}><UiGlyph name="grid" /><span>Your events</span></Link>
+        <WorkspaceLinks workspace={workspace} onChoose={closeDrawer} />
         <ThemeSwitch compact />
         <Link className="menu-item is-danger" to="/admin/login" state={{ eventSignOut: true }} onClick={closeDrawer}><UiGlyph name="logout" /><span>Sign out</span></Link>
       </div>
@@ -150,7 +180,7 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus }) {
   </dialog>
 }
 
-export default function EventHeader({ currentEvent, drawerNav }) {
+export default function EventHeader({ currentEvent, drawerNav, workspace = 'events' }) {
   const signedIn = Boolean(localStorage.getItem('token'))
   const [drawer, setDrawer] = useState(false)
   const menuButton = useRef(null)
@@ -164,10 +194,10 @@ export default function EventHeader({ currentEvent, drawerNav }) {
       <Link to={signedIn ? '/events' : '/'} className="event-brand" aria-label="VowLink, your events"><img src="/vowlink-mark.webp" alt="" /><span className="brand-word">VowLink</span></Link>
       {signedIn ? <>
         <span className="hdr-divider" aria-hidden="true" />
-        <EventSwitcher currentEvent={currentEvent} />
-        <div className="hdr-actions"><span className="hdr-theme"><ThemeSwitch /></span><AccountMenu /></div>
+        {workspace === 'events' ? <EventSwitcher currentEvent={currentEvent} /> : <WorkspaceLabel workspace={workspace} />}
+        <div className="hdr-actions"><span className="hdr-theme"><ThemeSwitch /></span><AccountMenu workspace={workspace} /></div>
       </> : <div className="hdr-actions"><ThemeSwitch /><Link className="btn" to="/admin/login">Sign in</Link></div>}
     </div>
-    {drawerNav && <NavDrawer open={drawer} onClose={() => setDrawer(false)} currentEvent={currentEvent} returnFocus={menuButton}>{drawerNav}</NavDrawer>}
+    {drawerNav && <NavDrawer open={drawer} onClose={() => setDrawer(false)} currentEvent={currentEvent} returnFocus={menuButton} workspace={workspace} label={workspace === 'vendor' ? 'Vendor navigation' : 'Event navigation'}>{drawerNav}</NavDrawer>}
   </header>
 }

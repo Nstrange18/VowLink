@@ -92,7 +92,10 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   app.use("/api/accounts", require("../routes/accountRoutes"));
   app.use("/api/events", require("../routes/eventRoutes"));
   process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED = "true";
+  process.env.VENDOR_MARKETPLACE_ENABLED = "true";
   app.use("/api/public-events", require("../routes/publicEventRoutes"));
+  const vendorRoutes = require("../routes/vendorRoutes");
+  app.use("/api/vendors", vendorRoutes.own); app.use("/api/marketplace", vendorRoutes.pub); app.use("/api/vendor-admin", vendorRoutes.review);
   app.use("/api", require("../middleware/legacyEventBoundary").legacyEventBoundary);
   // Real legacy public RSVP is safe only with every email side effect stubbed.
   // External networking remains blocked; payments/messaging mutations are absent.
@@ -158,11 +161,43 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   console.log(`conference: ${origin}/events/${conference._id}`);
   const reunion = await Workspace.create({ ownerUserId: owner._id, type: "custom", setupState: "draft", shared: { title: "Class of 2016 reunion" }, host: { customCategory: "Class reunion" } });
   console.log(`custom draft: ${origin}/events/${reunion._id}/setup`);
+  // Vendor marketplace (Milestone 4): a synthetic Super Admin reviewer and three listed sample vendors.
+  require("../utils/superAdmin").setExtraSuperAdmins(["vendor-admin-qa@example.test"]);
+  await User.create({ email: "vendor-admin-qa@example.test", password, displayName: "Synthetic Vendor Reviewer", role: "admin", accountMode: "events" });
+  const zlib = require("node:zlib");
+  const png = (w, h, [r, g, b]) => { // solid-colour PNG with a soft diagonal band, generated locally
+    const rows = Buffer.alloc((w * 3 + 1) * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3, k = 1 - 0.18 * Math.abs(((x + y) % 240) - 120) / 120; rows[o] = r * k; rows[o + 1] = g * k; rows[o + 2] = b * k; }
+    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    return `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]).toString("base64")}`;
+  };
+  const storage = require("../services/mediaStorage").mediaStorage();
+  const samples = [
+    { name: "Golden Hour Studios", tagline: "Warm, candid wedding and party photography", categories: ["photography_video"], city: "Lagos", areas: ["Abuja", "Ibadan"], from: 350000, colour: [176, 132, 74], verified: true,
+      services: ["Photography", "Videography", "Drone coverage"], packages: [{ name: "Half day", priceNgn: 350000, includes: ["6 hours", "200 edited photos"] }, { name: "Full day", priceNgn: 650000, includes: ["12 hours", "Highlight film"] }] },
+    { name: "Ada's Kitchen", tagline: "Party jollof, small chops and buffets for 50 to 1,000 guests", categories: ["catering"], city: "Abuja", areas: ["Lagos"], from: 4500, colour: [168, 82, 54], verified: false,
+      services: ["Buffet", "Small chops", "Drinks service"], packages: [{ name: "Small chops tray", priceNgn: 4500, description: "Per guest", includes: ["Puff-puff", "Samosa", "Spring rolls"] }] },
+    { name: "Bloom & Lace Decor", tagline: "Floral design and stage styling", categories: ["decor"], city: "Port Harcourt", areas: ["Lagos", "Enugu"], from: 800000, colour: [118, 96, 140], verified: true,
+      services: ["Event decor", "Floral design", "Lighting"], packages: [] },
+  ];
+  for (const [index, sample] of samples.entries()) {
+    const seller = await User.create({ email: `vendor-sample-${index + 1}@example.test`, password, displayName: sample.name, accountMode: "events" });
+    const images = [];
+    for (let i = 0; i < 3; i++) images.push({ ...(await storage.upload(png(480, 320, sample.colour.map((c) => Math.min(255, c + i * 22))), { folder: "vowlink/vendors" })), caption: "" });
+    const now = new Date(), until = new Date(now.getTime() + 30 * 86400000);
+    await require("../models/VendorProfile").create({ userId: seller._id, slug: `${sample.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "")}-qa`, status: "approved",
+      businessName: sample.name, tagline: sample.tagline, description: `${sample.tagline}. Synthetic sample vendor for local testing only; not a real business.`, categories: sample.categories, services: sample.services,
+      primaryCity: sample.city, serviceAreas: sample.areas, priceFromNgn: sample.from, contacts: { publicEmail: seller.email, phone: "2348000000000", whatsapp: "2348000000000" }, socials: { instagram: "vowlink.sample" },
+      cover: images[0], portfolio: images, packages: sample.packages, verification: { verifiedAt: sample.verified ? now : null },
+      review: { submittedAt: now, reviewedAt: now, approvedAt: now }, listing: { paidThrough: until, visibleUntil: until } });
+  }
+  console.log(`Vendors: ${origin}/vendors | Reviewer: vendor-admin-qa@example.test / EventsLocalOnly123! at ${origin}/vendor-review`);
   await Promise.all([User.init(), require("../models/EventWorkspace").init()]);
   console.log("Synthetic onboarding API and replica set ready; no external providers configured.");
   if (checkOnly) { await stop(); return; }
   vite = spawn(process.execPath, [path.resolve(__dirname, "../../client/node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"],
-    { cwd: path.resolve(__dirname, "../../client"), windowsHide: true, stdio: "inherit", env: { ...process.env, VITE_API_URL: `http://127.0.0.1:${ports.api}/api`, VITE_GOOGLE_MAPS_API_KEY: "" } });
+    { cwd: path.resolve(__dirname, "../../client"), windowsHide: true, stdio: "inherit", env: { ...process.env, VITE_API_URL: `http://127.0.0.1:${ports.api}/api`, VITE_GOOGLE_MAPS_API_KEY: "", VITE_VENDOR_MARKETPLACE_ENABLED: "true" } });
   vite.once("error", () => stop(1));
   console.log(`Signup: ${origin}/signup | Resume: ${origin}/events`);
   console.log(`Legacy: ${origin}/invite/synthetic-legacy-qa | Login: legacy-events-qa@example.test / EventsLocalOnly123!`);
