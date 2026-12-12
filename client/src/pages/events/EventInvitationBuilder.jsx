@@ -10,6 +10,7 @@ import EventInvitationCard, { INVITATION_TEMPLATES, templateFits } from './Event
 import { SaveBar } from './EventUi'
 import EventArt from './EventArt'
 import { persona, typeLabel } from './eventCatalog'
+import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
 import { useConfirm } from '../../components/ui/alert-dialog'
 
@@ -27,8 +28,8 @@ const SAMPLE_GUEST = { guestName: 'Guest', allowedGuests: 1 }
 const PLACEMENTS = [['banner', 'Top photo', 'lucide:panel-top'], ['portrait', 'Framed portrait', 'lucide:circle-user-round']]
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'], PHOTO_LIMIT = 5 * 1024 * 1024
 
-function Choices({ name, label, options, value, onChange, render }) {
-  return <div className="design-choices" role="radiogroup" aria-label={label}>{options.map(([key, title, ...rest]) => <label key={key} className="design-choice">
+function Choices({ name, label, options, value, onChange, render, visual = false }) {
+  return <div className={`design-choices${visual ? ' is-visual' : ''}`} role="radiogroup" aria-label={label}>{options.map(([key, title, ...rest]) => <label key={key} className="design-choice">
     <input type="radio" name={name} value={key} checked={value === key} onChange={() => onChange(key)} aria-label={title} />
     <span className="design-choice-body">{render ? render(key, title, ...rest) : <><Icon icon={rest[0]} aria-hidden="true" />{title}</>}</span>
   </label>)}</div>
@@ -132,7 +133,7 @@ export default function EventInvitationBuilder({ initial }) {
               <strong>{template.name}{templateFits(template, event.type) && !template.fits.includes('all') && <em className="template-badge">Suggested</em>}</strong><small>{template.note}</small>
             </label>)}</div>
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-style"><h3 id="b-style"><span>2</span>Style</h3>
+          <section className="builder-section surface event-form style-section" aria-labelledby="b-style" style={{ '--thumb-accent': values.accent }}><h3 id="b-style"><span>2</span>Style</h3>
             <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>
               <div className="swatches" role="radiogroup" aria-labelledby="b-colour">{swatches.map(([name, hex]) => <label key={hex} className="swatch" title={name} style={{ '--swatch': hex }}>
                 <input type="radio" name="accent" value={hex} checked={values.accent.toLowerCase() === hex} onChange={() => change({ accent: hex })} aria-label={name} /><span />
@@ -140,8 +141,8 @@ export default function EventInvitationBuilder({ initial }) {
                 <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>
             <div className="design-group"><p className="design-label">Typography</p>
               <Choices name="font" label="Typography" options={FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
-            <div className="design-group"><p className="design-label">Layout</p><Choices name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} /></div>
-            <div className="design-group"><p className="design-label">Imagery</p><Choices name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} /></div>
+            <div className="design-group"><p className="design-label">Layout</p><Choices visual name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} render={(key, title) => <><StyleThumb kind="layout" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
+            <div className="design-group"><p className="design-label">Imagery</p><Choices visual name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} render={(key, title) => <><StyleThumb kind="imagery" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
             <div className="design-group"><p className="design-label" id="b-photo">Your photo or artwork</p>
               <div className="photo-field" aria-labelledby="b-photo" aria-busy={photoBusy}>
                 {savedValues.photo?.url ? <img className="photo-field-thumb" src={savedValues.photo.url} alt="Current invitation photo" referrerPolicy="no-referrer" /> : <span className="photo-field-thumb is-empty" aria-hidden="true"><Icon icon="lucide:image" /></span>}
@@ -151,9 +152,9 @@ export default function EventInvitationBuilder({ initial }) {
                   <small className="field-meta">JPEG, PNG or WebP, up to 5 MB. Saved straight away.</small>
                 </div>
               </div>
-              {savedValues.photo && <Choices name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} />}
+              {savedValues.photo && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}
             </div>
-            <div className="design-group"><p className="design-label">Card tone</p><Choices name="tone" label="Card tone" options={TONES} value={values.tone} onChange={tone => change({ tone })} /></div>
+            <div className="design-group"><p className="design-label">Card tone</p><Choices visual name="tone" label="Card tone" options={TONES} value={values.tone} onChange={tone => change({ tone })} render={(key, title) => <><StyleThumb kind="tone" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
           </section>
           <section className="builder-section surface event-form" aria-labelledby="b-words"><h3 id="b-words"><span>3</span>Words &amp; timing</h3>
             <p className="field-hint">The title, {event.type === 'wedding' ? 'couple' : 'hosts'}, date, venue and description come from <Link to={`/events/${event.id}/setup`}>event details</Link>.</p>

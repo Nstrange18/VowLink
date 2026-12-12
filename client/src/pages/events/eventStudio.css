@@ -863,3 +863,27 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
 .event-onboarding .list-head.is-selecting .btn { min-height:34px; padding:0 14px; font-size:13px; }
 .event-onboarding .list-head .select-all input:focus-visible { outline:2px solid var(--persona); outline-offset:2px; }
 .event-onboarding .list-head .select-all input:focus:not(:focus-visible) { outline:none; }
+
+/* Style section: drawn previews instead of icon-and-word boxes. */
+.style-section .design-group + .design-group { padding-top:var(--space-4); border-top:1px solid var(--line); }
+.design-sublabel { margin:var(--space-3) 0 6px; font-size:12px; color:var(--ink-muted); }
+.design-choices.is-visual { grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:10px; }
+.design-choices.is-visual .design-choice-body { flex-direction:column; align-items:stretch; gap:8px; min-height:0; padding:8px 8px 10px; border-radius:var(--radius-md); text-align:center; }
+.style-thumb { display:block; width:100%; height:auto; aspect-ratio:80/46; color:#203047; }
+.style-thumb .thumb-paper { fill:#fbf8f1; stroke:rgba(32,48,71,.12); }
+.style-thumb.is-tone-dark { color:#e9dcc0; }
+.style-thumb.is-tone-dark .thumb-paper { fill:#0f1626; stroke:rgba(233,220,192,.18); }
+.style-thumb.is-tone-dark { --thumb-accent:color-mix(in oklab, var(--thumb-accent) 45%, #f6e7c4); }
+.style-choice-label { font-size:12.5px; color:var(--ink-muted); }
+.design-choice input:checked + .design-choice-body .style-choice-label { color:var(--ink); font-weight:500; }
+.design-choices.is-visual .design-choice input:checked + .design-choice-body { box-shadow:inset 0 0 0 1px var(--persona), 0 6px 18px -10px var(--persona); }
+.design-choices.is-visual .design-choice:hover .style-thumb { transform:translateY(-1px); }
+.style-thumb { transition:transform var(--dur-1, .15s) ease; }
+
+/* Photo field as a card: dashed drop area when empty, thumbnail and actions when set. */
+.style-section .photo-field { padding:10px; border:1px dashed var(--line-strong); border-radius:var(--radius-md); background:var(--surface-2); align-items:center; }
+.style-section .photo-field:has(img) { border-style:solid; }
+.style-section .photo-field-thumb { border-radius:10px; }
+.style-section .photo-field-actions { gap:8px 12px; }
+.style-section .photo-field .btn.event-upload { border-radius:var(--radius-pill); min-height:38px; padding:0 16px; font-size:13px; }
+@media (max-width:420px) { .design-choices.is-visual { grid-template-columns:repeat(2, minmax(0,1fr)); } }
