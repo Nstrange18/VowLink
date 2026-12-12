@@ -12,8 +12,17 @@ const origin = `http://localhost:${ports.web}`;
 for (const key of Object.keys(process.env)) {
   if (!/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOME)$/i.test(key)) delete process.env[key];
 }
-Object.assign(process.env, { NODE_ENV: "development", JWT_SECRET: crypto.randomBytes(32).toString("hex"),
-  JWT_REFRESH_SECRET: crypto.randomBytes(32).toString("hex"), PUBLIC_SITE_URL: origin });
+// Signing keys for this QA port live in the OS temp folder (never the repo), so a restart
+// keeps people signed in when the data is restored. Delete the file to sign everyone out.
+const secretsFile = path.join(require("node:os").tmpdir(), `vowlink-qa-session-${ports.api}.json`);
+const qaSecrets = (() => {
+  try { const saved = JSON.parse(require("node:fs").readFileSync(secretsFile, "utf8")); if (/^[a-f0-9]{64}$/.test(saved.jwt) && /^[a-f0-9]{64}$/.test(saved.refresh)) return saved; } catch { /* first run */ }
+  const fresh = { jwt: crypto.randomBytes(32).toString("hex"), refresh: crypto.randomBytes(32).toString("hex") };
+  require("node:fs").writeFileSync(secretsFile, JSON.stringify(fresh), { mode: 0o600 });
+  return fresh;
+})();
+Object.assign(process.env, { NODE_ENV: "development", JWT_SECRET: qaSecrets.jwt,
+  JWT_REFRESH_SECRET: qaSecrets.refresh, PUBLIC_SITE_URL: origin });
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   const options = Array.isArray(args[0]) ? args[0][0] : args[0];
@@ -44,7 +53,9 @@ async function main() {
   // Synthetic QA keeps gallery uploads on local disk instead of Cloudinary and
   // replaces Paystack with a local test checkout (no money, no network).
   const fs = require("node:fs"), os = require("node:os");
-  const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), "vowlink-qa-media-"));
+  // One media folder per QA port, kept across restarts so restored data keeps its photos.
+  const mediaDir = path.join(os.tmpdir(), `vowlink-qa-media-${ports.api}`);
+  fs.mkdirSync(mediaDir, { recursive: true });
   app.use("/qa-media", express.static(mediaDir, { fallthrough: false }));
   require("../services/mediaStorage").setMediaStorage({
     async upload(dataUri) {
