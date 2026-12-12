@@ -171,3 +171,7 @@ html.vowlink-light .one-send-confirm .confirm-preview svg, html.vowlink-light .o
   .one-send-locked { flex-direction:column; padding:var(--space-5) var(--space-4); }
   .one-send-confirm .confirm-summary dd { font-size:17px; }
 }
+
+/* An open row menu sits above the floating send bar so its actions stay reachable. */
+.one-send-list .row-menu-panel { z-index:25; }
+.one-send-list > .guest-row:has(.row-menu-panel) { position:relative; z-index:24; }

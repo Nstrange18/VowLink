@@ -227,10 +227,18 @@ test("D: Classic and Plus events cannot use One-Send or buy credits, even throug
     const one = await guest(user, event, "Blocked guest", "08033330002");
     const response = await send(token, event, [one.id]);
     assert.equal(response.status, 403, String(tier)); assert.equal(response.body.code, "FEATURE_NOT_AVAILABLE");
+    // The plan gate comes before every other check: never a 402 "buy credits" or a 400 for these plans.
+    const empty = await send(token, event, []);
+    assert.equal(empty.status, 403, `${tier} empty selection`); assert.equal(empty.body.code, "FEATURE_NOT_AVAILABLE");
     assert.equal((await as(request(server).post(`/events/${event._id}/whatsapp/packs`), token).send({ packId: "whatsapp_100" })).status, 403);
     const overview = await as(request(server).get(`/events/${event._id}/whatsapp`), token);
     assert.equal(overview.body.access.available, false); assert.deepEqual(overview.body.guests, []);
   }
+  // A Plus event on an account with no credits at all is still told it needs Pro, not to buy credits.
+  const { user: broke, token: brokeToken } = await owner("plus-d-nocredit@example.test");
+  const plus = await proEvent(broke, { tier: "plus", title: "Plus no credits" });
+  const blocked = await send(brokeToken, plus, [(await guest(broke, plus, "No credit guest", "08033330003")).id]);
+  assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "FEATURE_NOT_AVAILABLE");
   assert.equal(dispatched.length, 0);
 });
 
