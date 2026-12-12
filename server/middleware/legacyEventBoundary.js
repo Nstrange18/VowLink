@@ -17,7 +17,9 @@ async function legacyEventBoundary(req, res, next) {
     let claims;
     try { claims = jwt.verify(token, process.env.JWT_SECRET); } catch { return next(); }
     const User = require("../models/User");
-    const user = await User.findById(claims.id).select("accountMode").lean();
+    const user = await User.findById(claims.id).select("accountMode role").lean();
+    // Platform staff accounts own no events; admin routes check their own permissions.
+    if (user?.role === "admin") return next();
     if (user?.accountMode === "events") return res.status(403).json({ message: "These tools are not available for new event accounts.", code: "EVENT_TOOLS_UNAVAILABLE" });
     return next();
   } catch { return res.status(503).json({ message: "Could not verify account access. Please retry." }); }

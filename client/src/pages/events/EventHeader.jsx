@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { useThemeControl } from '../../utils/themeControl'
 import { DrawerCloseContext } from './EventNavigation'
+import { hasAdminConsole } from '../../utils/adminSession'
 import { useEventScope } from './eventScope'
 import { formatEventDate } from './eventFormat'
 import { eventMeta, persona, typeLabel } from './eventCatalog'
@@ -112,6 +113,8 @@ const WORKSPACE_LABELS = {
   vendor: { to: '/vendor', icon: 'lucide:store', small: 'Workspace', label: 'Vendor workspace' },
   review: { to: '/vendor-review', icon: 'lucide:shield-check', small: 'VowLink team', label: 'Vendor review' },
   marketplace: { to: '/vendors', icon: 'lucide:search', small: 'Marketplace', label: 'Find vendors' },
+  admin: { to: '/super-admin', icon: 'lucide:shield-check', small: 'VowLink team', label: 'Super Admin' },
+  notifications: { to: '/notifications', icon: 'lucide:bell', small: 'Your account', label: 'Notifications' },
 }
 function WorkspaceLabel({ workspace }) {
   const item = WORKSPACE_LABELS[workspace] || WORKSPACE_LABELS.marketplace
@@ -131,6 +134,8 @@ function AccountMenu({ workspace }) {
     {open && <div id={panelId} className="hdr-popover hdr-account-panel" role="region" aria-label="Account">
       <div className="account-id"><strong>{name}</strong>{user?.email && user.email !== name && <small>{user.email}</small>}</div>
       <WorkspaceLinks workspace={workspace} onChoose={() => close()} />
+      <Link className="menu-item" to="/notifications" onClick={() => close()}><Icon icon="lucide:bell" aria-hidden="true" /><span>Notifications</span></Link>
+      {hasAdminConsole(user) && <Link className="menu-item" to="/super-admin" onClick={() => close()}><Icon icon="lucide:shield-check" aria-hidden="true" /><span>Super Admin</span></Link>}
       <div className="menu-only-mobile"><ThemeSwitch compact /></div>
       <Link className="menu-item is-danger" to="/admin/login" state={{ eventSignOut: true }} onClick={() => close()}><UiGlyph name="logout" /><span>Sign out</span></Link>
     </div>}
@@ -170,7 +175,7 @@ function NavDrawer({ open, onClose, currentEvent, children, returnFocus, workspa
         <button type="button" className="btn is-ghost" aria-expanded={switching} onClick={() => setSwitching(value => !value)}>{switching ? 'Done' : 'Switch'}</button>
       </div>}
       {switching && <div className="drawer-switch"><EventSwitchList open={switching} currentId={currentEvent?.id} onChoose={closeDrawer} /></div>}
-      <nav className="drawer-nav" aria-label={workspace === 'vendor' ? 'Vendor pages' : 'Event pages'} onClick={event => { if (event.target.closest('a')) drawerNavigatedAt = Date.now() }}><DrawerCloseContext.Provider value={closeDrawer}>{children}</DrawerCloseContext.Provider></nav>
+      <nav className="drawer-nav" aria-label={workspace === 'vendor' ? 'Vendor pages' : workspace === 'admin' ? 'Admin pages' : 'Event pages'} onClick={event => { if (event.target.closest('a')) drawerNavigatedAt = Date.now() }}><DrawerCloseContext.Provider value={closeDrawer}>{children}</DrawerCloseContext.Provider></nav>
       <div className="drawer-foot">
         <WorkspaceLinks workspace={workspace} onChoose={closeDrawer} />
         <ThemeSwitch compact />
@@ -198,6 +203,6 @@ export default function EventHeader({ currentEvent, drawerNav, workspace = 'even
         <div className="hdr-actions"><span className="hdr-theme"><ThemeSwitch /></span><AccountMenu workspace={workspace} /></div>
       </> : <div className="hdr-actions"><ThemeSwitch /><Link className="btn" to="/admin/login">Sign in</Link></div>}
     </div>
-    {drawerNav && <NavDrawer open={drawer} onClose={() => setDrawer(false)} currentEvent={currentEvent} returnFocus={menuButton} workspace={workspace} label={workspace === 'vendor' ? 'Vendor navigation' : 'Event navigation'}>{drawerNav}</NavDrawer>}
+    {drawerNav && <NavDrawer open={drawer} onClose={() => setDrawer(false)} currentEvent={currentEvent} returnFocus={menuButton} workspace={workspace} label={workspace === 'vendor' ? 'Vendor navigation' : workspace === 'admin' ? 'Admin navigation' : 'Event navigation'}>{drawerNav}</NavDrawer>}
   </header>
 }

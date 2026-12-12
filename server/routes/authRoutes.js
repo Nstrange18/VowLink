@@ -188,7 +188,8 @@ const userPayload = (user) => user.accountMode === "events" ? require("../utils/
   coupleOverlayOpacity: typeof user.coupleOverlayOpacity === "number" ? user.coupleOverlayOpacity : 0.45,
   musicUrl: user.musicUrl || "",
   shortlistedVenues: user.shortlistedVenues || [],
-  role: (user.role === "admin" && user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com") ? "admin" : "user",
+  role: require("../utils/adminAccess").isAdmin(user) ? "admin" : "user",
+  adminPermissions: require("../utils/adminAccess").permissionsFor(user),
   customTextAlign: user.customTextAlign || "center",
   userHasCustomAlignment: typeof user.userHasCustomAlignment === "boolean" ? user.userHasCustomAlignment : false,
   customHorizontalOffset: typeof user.customHorizontalOffset === "number" ? user.customHorizontalOffset : 0,
@@ -256,7 +257,8 @@ const userPublic = (user) => user.accountMode === "events" ? require("../utils/a
   customShareMessage: user.customShareMessage || "",
   shortlistedVenues: user.shortlistedVenues || [],
   pageBgTemplate: user.pageBgTemplate || "",
-  role: (user.role === "admin" && user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com") ? "admin" : "user",
+  role: require("../utils/adminAccess").isAdmin(user) ? "admin" : "user",
+  adminPermissions: require("../utils/adminAccess").permissionsFor(user),
   customTextAlign: user.customTextAlign || "center",
   userHasCustomAlignment: typeof user.userHasCustomAlignment === "boolean" ? user.userHasCustomAlignment : false,
   customHorizontalOffset: typeof user.customHorizontalOffset === "number" ? user.customHorizontalOffset : 0,
@@ -391,6 +393,9 @@ router.post("/login", loginLimiter, async (req, res) => {
 
     if (!isMatch)
       return res.status(401).json({ message: "Incorrect password." });
+    // Suspended accounts cannot start a session (Milestone 5).
+    if (user.accountStatus?.state === "suspended")
+      return res.status(403).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
 
     res.status(200).json({
       message: "Login successful",
@@ -413,6 +418,8 @@ router.post("/refresh", async (req, res) => {
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
     const user = await User.findById(decoded.id);
     if (!user) return res.status(401).json({ message: "User not found." });
+    // A suspension ends existing sessions at the next refresh (within an hour).
+    if (user.accountStatus?.state === "suspended") return res.status(401).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
     res.status(200).json({ accessToken: generateAccessToken(user) });
   } catch {
     return res.status(401).json({
@@ -806,28 +813,10 @@ router.post("/upgrade", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/auth/make-admin-dev — Dev local admin seeding ──────────────────────
-router.post("/make-admin-dev", async (req, res) => {
-  if (process.env.NODE_ENV !== "development") {
-    return res.status(403).json({ message: "Development admin seeding is disabled." });
-  }
-  try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ message: "Email is required." });
-    const targetEmail = email.toLowerCase().trim();
-    if (targetEmail !== "nwubachukwuemelie@gmail.com") {
-      return res.status(403).json({ message: "Access denied. Only nwubachukwuemelie@gmail.com can be elevated to Super Admin." });
-    }
-    const user = await User.findOne({ email: targetEmail });
-    if (!user) return res.status(404).json({ message: "User not found." });
-    
-    user.role = "admin";
-    await user.save();
-    res.status(200).json({ message: `${email} is now a Super Admin! `, user });
-  } catch (error) {
-    res.status(500).json({ message: "Seeding failed", error: error.message });
-  }
-});
+// ── POST /api/auth/make-admin-dev — retired in Milestone 5 ─────────────────────
+// Admin roles are no longer granted through any HTTP request, in any environment.
+// Use scripts/grant-admin-role.cjs from a machine with database access.
+router.post("/make-admin-dev", (req, res) => res.status(410).json({ message: "Admin roles cannot be granted through the API. Use the grant-admin-role script.", code: "ADMIN_GRANT_RETIRED" }));
 
 
 // ── POST /api/auth/forgot-password ───────────────────────────────────────────

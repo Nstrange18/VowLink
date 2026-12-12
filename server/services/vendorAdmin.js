@@ -17,7 +17,10 @@ const summary = (p, openReports = 0) => ({ id: String(p._id), slug: p.slug, busi
 
 async function list(query = {}) {
   const status = STATUSES.includes(query.status) ? query.status : "pending_review";
-  const profiles = await VendorProfile.find({ status }).sort({ "review.submittedAt": 1, updatedAt: -1 }).limit(100);
+  const filter = { status };
+  const q = typeof query.q === "string" ? query.q.trim().slice(0, 80) : "";
+  if (q) filter.businessName = new RegExp(require("./vendorMarketplace").escapeRegex(q), "i");
+  const profiles = await VendorProfile.find(filter).sort({ "review.submittedAt": 1, updatedAt: -1 }).limit(100);
   const reportCounts = await VendorReport.aggregate([{ $match: { status: "open", profileId: { $in: profiles.map((p) => p._id) } } }, { $group: { _id: "$profileId", n: { $sum: 1 } } }]);
   const counts = new Map(reportCounts.map((r) => [String(r._id), r.n]));
   const totals = await VendorProfile.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]);
@@ -41,7 +44,7 @@ async function detail(id) {
   return { vendor: { ...ownerView(profile), verification: { note: profile.verification.note, verified: Boolean(profile.verification.verifiedAt), checks },
     review: { note: profile.review?.note || "", submittedAt: profile.review?.submittedAt || null, approvedAt: profile.review?.approvedAt || null },
     activity: profile.activity.slice(-30).reverse() },
-    owner: owner ? { email: owner.email, name: owner.displayName || "", joinedAt: owner.createdAt } : null,
+    owner: owner ? { id: String(owner._id), email: owner.email, name: owner.displayName || "", joinedAt: owner.createdAt } : null,
     reports: reports.map(reportView), payments: payments.map((p) => ({ reference: p.reference, amountNgn: p.amountKobo / 100, status: p.status, paidAt: p.paidAt || null, periodEnd: p.periodEnd || null })),
     inquiries, setup: completeness(profile) };
 }
@@ -53,7 +56,7 @@ async function reserveTrialSlot() {
   return program ? program.granted : null;
 }
 
-async function decide(id, input = {}) {
+async function applyDecision(id, input = {}) {
   const action = input.action;
   const note = cleanText(input.note, 1000);
   const profile = await VendorProfile.findById(id);
@@ -102,7 +105,7 @@ async function decide(id, input = {}) {
   throw fail(400, "Choose approve, request changes, decline, suspend, reinstate, hold or release.");
 }
 
-async function setChecks(id, input = {}) {
+async function applyChecks(id, input = {}) {
   const profile = await VendorProfile.findById(id);
   if (!profile) throw fail(404, "Vendor not found.");
   const base = profile.verification.checks?.length ? profile.verification.checks : checksFor(profile.categories[0]).map((c) => ({ ...c, verified: false }));
@@ -124,7 +127,7 @@ async function reports(query = {}) {
     status: byId.get(String(r.profileId)).status, moderationHold: byId.get(String(r.profileId)).moderationHold } : null })) };
 }
 
-async function resolveReport(id, input = {}) {
+async function applyReport(id, input = {}) {
   const status = ["resolved", "dismissed"].includes(input.status) ? input.status : null;
   if (!status) throw fail(400, "Choose resolved or dismissed.");
   const report = await VendorReport.findOneAndUpdate({ _id: id }, { $set: { status, adminNote: cleanText(input.note, 1000), reviewedAt: new Date() } }, { returnDocument: "after" });
@@ -132,4 +135,51 @@ async function resolveReport(id, input = {}) {
   return { report: reportView(report) };
 }
 
-module.exports = { list, detail, decide, setChecks, reports, resolveReport, reserveTrialSlot };
+// Audited wrappers (Milestone 5): every reviewer action is recorded with the
+// reviewer, and the vendor gets an in-app notice for decisions they must see.
+const audit = require("./adminAudit");
+const { notifySafely } = require("./notifications");
+const VENDOR_NOTICE = {
+  approve: ["Your vendor profile is approved", "You can now start your listing."],
+  request_changes: ["Changes requested on your vendor profile", "See the reviewer's note in your workspace."],
+  reject: ["Your vendor profile was declined", "See the reviewer's note in your workspace."],
+  suspend: ["Your vendor profile is suspended", "Your profile is hidden. See the note in your workspace or contact VowLink support."],
+  reinstate: ["Your vendor profile is reinstated", "Your profile can be listed again."],
+};
+async function decide(id, input = {}, admin) {
+  const before = await VendorProfile.findById(id).select("status moderationHold userId businessName").lean();
+  const result = await applyDecision(id, input);
+  if (admin) await audit.record(admin, { action: `vendor.${input.action}`, targetType: "vendor", targetId: id, summary: `${String(input.action).replace("_", " ")}: ${before?.businessName || "vendor"}`,
+    reason: cleanText(input.note, 1000), before: before && { status: before.status, hidden: before.moderationHold }, after: { status: result.vendor.status, hidden: result.vendor.moderationHold } });
+  if (before && VENDOR_NOTICE[input.action]) notifySafely(before.userId, { audience: "vendor", kind: "vendor_review", title: VENDOR_NOTICE[input.action][0], body: VENDOR_NOTICE[input.action][1], link: "/vendor/profile" });
+  return { ...result, audit: await audit.forTarget("vendor", id) };
+}
+async function setChecks(id, input = {}, admin) {
+  const before = await VendorProfile.findById(id).select("verification businessName").lean();
+  const result = await applyChecks(id, input);
+  if (admin) await audit.record(admin, { action: "vendor.verification_checks", targetType: "vendor", targetId: id, summary: `Verification checks updated: ${before?.businessName || "vendor"}`,
+    before: { verified: Boolean(before?.verification?.verifiedAt), checks: (before?.verification?.checks || []).filter((c) => c.verified).map((c) => c.key) },
+    after: { verified: result.vendor.verification.verified, checks: result.vendor.verification.checks.filter((c) => c.verified).map((c) => c.key) } });
+  return { ...result, audit: await audit.forTarget("vendor", id) };
+}
+async function resolveReport(id, input = {}, admin) {
+  const result = await applyReport(id, input);
+  const profileId = (await VendorReport.findById(id).select("profileId").lean())?.profileId;
+  if (admin && profileId) await audit.record(admin, { action: `vendor_report.${input.status}`, targetType: "vendor", targetId: profileId, summary: `Vendor report ${input.status}`, reason: cleanText(input.note, 1000) });
+  return result;
+}
+// Verification (is this business real?) and listing eligibility (may it appear
+// in search, and on what terms?) are shown separately.
+async function detailWithAudit(id) {
+  const base = await detail(id);
+  const profile = await VendorProfile.findById(id).select("listing status").lean();
+  const l = profile.listing || {};
+  const cases = await require("../models/ModerationCase").find({ targetType: "vendor", targetId: profile._id }).select("category severity status createdAt reports autoHoldAt").sort({ createdAt: -1 }).limit(10).lean();
+  return { ...base, audit: await audit.forTarget("vendor", id),
+    eligibility: { approved: profile.status === "approved", trialSlot: l.trialSlot || null, trialOfferedAt: l.trialOfferedAt || null, trialStartedAt: l.trialAuthorizedAt || null, trialEndsAt: l.trialEndsAt || null,
+      paidThrough: l.paidThrough || null, pausedAt: l.pausedAt || null, slotsLeft: await trialSlotsLeft(), slots: TRIAL_SLOTS,
+      billing: "Manual renewal: each ₦3,000 payment adds 30 days. Nothing renews or charges automatically." },
+    cases: cases.map((c) => ({ id: String(c._id), category: c.category, severity: c.severity, status: c.status, reports: c.reports.length, autoHold: Boolean(c.autoHoldAt), createdAt: c.createdAt })) };
+}
+
+module.exports = { list, detail: detailWithAudit, decide, setChecks, reports, resolveReport, reserveTrialSlot, detailRaw: detail };

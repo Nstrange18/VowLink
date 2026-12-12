@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const VendorProfile = require("../models/VendorProfile");
 const VendorInquiry = require("../models/VendorInquiry");
 const VendorReport = require("../models/VendorReport");
-const { CATEGORIES, CATEGORY_KEYS, REPORT_REASONS, SEVERE_REASONS } = require("../utils/vendorCatalog");
+const { CATEGORIES, CATEGORY_KEYS, REPORT_REASONS } = require("../utils/vendorCatalog");
 const { clean, cleanText, email, phone, log, fail, DAY } = require("./vendorWorkspace");
 
 // Free public vendor discovery (Milestone 4). Only live listings are returned:
@@ -80,6 +80,8 @@ async function inquire(slug, input = {}, { ip, userId } = {}) {
   await VendorInquiry.create({ profileId: p._id, vendorUserId: p.userId, fromUserId: userId || null, name, email: from, phone: phone(input.phone, "phone"),
     eventType: clean(input.eventType, 60), eventDate, guests, packageName: p.packages.some((i) => i.name === packageName) ? packageName : "", message, senderHash });
   await VendorProfile.updateOne({ _id: p._id }, { $inc: { "stats.inquiries": 1 } });
+  // In-app alert for the vendor (Milestone 5). Shows the sender's name only; details stay in the inbox.
+  await require("./notifications").notifySafely(p.userId, { audience: "vendor", kind: "vendor_inquiry", title: "New inquiry", body: `${name} sent you a message${eventDate ? ` about an event on ${eventDate}` : ""}.`, link: "/vendor/inquiries" });
   return { sent: true };
 }
 
@@ -92,12 +94,13 @@ async function report(slug, input = {}, { ip, userId } = {}) {
   const reporterHash = hashSender(ip);
   const duplicate = await VendorReport.exists({ profileId: p._id, reporterHash, createdAt: { $gt: new Date(Date.now() - DAY) } });
   if (duplicate) return { received: true, duplicate: true };
-  await VendorReport.create({ profileId: p._id, reason: input.reason, message, reporterEmail: input.email ? email(input.email) : "", reporterUserId: userId || null, reporterHash });
-  // Serious reports from two different people hide the listing until a reviewer looks.
-  if (SEVERE_REASONS.has(input.reason)) {
-    const reporters = await VendorReport.distinct("reporterHash", { profileId: p._id, status: "open", reason: { $in: [...SEVERE_REASONS] } });
-    if (reporters.length >= 2) await VendorProfile.updateOne({ _id: p._id, moderationHold: false }, { $set: { moderationHold: true }, ...log("system", "Hidden after serious reports; waiting for review") });
-  }
+  const reporterEmail = input.email ? email(input.email) : "";
+  await VendorReport.create({ profileId: p._id, reason: input.reason, message, reporterEmail, reporterUserId: userId || null, reporterHash });
+  // The report also joins the vendor's moderation case (Milestone 5). The case
+  // decides whether a temporary hold is justified; see services/moderation.js.
+  const { autoHold } = await require("./moderation").fileReport({ targetType: "vendor", targetId: p._id, targetLabel: p.businessName, reason: input.reason,
+    message, reporterEmail, reporterUserId: userId || null, reporterHash });
+  if (autoHold) await VendorProfile.updateOne({ _id: p._id, moderationHold: false }, { $set: { moderationHold: true }, ...log("system", "Temporarily hidden after serious reports from established reporters; waiting for review") });
   return { received: true };
 }
 

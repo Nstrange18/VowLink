@@ -75,8 +75,7 @@ before(async () => {
   await Promise.all([User.init(), Profile.init(), Program.init(), Payment.init(), Inquiry.init(), Report.init()]);
   require("../services/paystackClient").setPaystackAdapter(fakePaystack);
   require("../services/mediaStorage").setMediaStorage(fakeStorage);
-  require("../utils/superAdmin").setExtraSuperAdmins(["reviewer@example.test"]);
-  const admin = await User.create({ email: "reviewer@example.test", password: "x", displayName: "Reviewer", role: "admin", accountMode: "events" });
+  const admin = await User.create({ email: "reviewer@example.test", password: "x", displayName: "Reviewer", role: "admin", accountMode: "events", adminRoles: ["moderator"] });
   adminToken = session(admin);
   const app = express();
   app.set("trust proxy", 1);
@@ -291,14 +290,17 @@ test("G: inquiries reach the vendor workspace only; reports and moderation hide 
   const read = await as(request(server).patch(`/vendors/me/inquiries/${inbox.body.inquiries[0].id}`), token).send({ status: "read" });
   assert.equal(read.body.inquiry.status, "read");
   assert.equal((await as(request(server).patch(`/vendors/me/inquiries/${inbox.body.inquiries[0].id}`), organizer.token).send({ status: "archived" })).status, 404);
-  // One serious report keeps the listing up; a second distinct reporter hides it.
+  // Milestone 5 rule: anonymous serious reports never hide a listing on their own;
+  // the case is escalated for a person to review.
   const r1 = await request(server).post(`/marketplace/vendors/${profile.slug}/reports`).set("X-Forwarded-For", "10.0.0.1").send({ reason: "scam_pricing", message: "Asked for a deposit to a personal account." });
   assert.equal(r1.status, 200);
   const dup = await request(server).post(`/marketplace/vendors/${profile.slug}/reports`).set("X-Forwarded-For", "10.0.0.1").send({ reason: "scam_pricing", message: "Asked again for a deposit." });
   assert.equal(dup.body.duplicate, true);
   assert.equal((await request(server).get(`/marketplace/vendors/${profile.slug}`)).status, 200);
   await request(server).post(`/marketplace/vendors/${profile.slug}/reports`).set("X-Forwarded-For", "10.0.0.2").send({ reason: "fake_listing", message: "These photos belong to another studio." });
-  assert.equal((await request(server).get(`/marketplace/vendors/${profile.slug}`)).status, 404, "hidden pending review");
+  assert.equal((await request(server).get(`/marketplace/vendors/${profile.slug}`)).status, 200, "two anonymous reporters do not hide a listing");
+  await as(request(server).post(`/vendor-admin/vendors/${profile.id}/decision`), adminToken).send({ action: "hold" });
+  assert.equal((await request(server).get(`/marketplace/vendors/${profile.slug}`)).status, 404, "a reviewer can hide it while checking");
   const reports = await as(request(server).get("/vendor-admin/reports"), adminToken);
   assert.equal(reports.body.reports.filter((r) => r.vendor?.id === profile.id).length, 2);
   for (const r of reports.body.reports.filter((x) => x.vendor?.id === profile.id)) await as(request(server).patch(`/vendor-admin/reports/${r.id}`), adminToken).send({ status: "dismissed", note: "Checked with the vendor." });

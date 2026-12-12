@@ -200,6 +200,7 @@ async function saveSettings(accountId, id, input) {
   const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS) };
   const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
+  if (input.published && event.adminRestriction?.restricted) throw Object.assign(fail(403, "VowLink has restricted this event. Contact support before publishing."), { code: "EVENT_RESTRICTED" });
   if (input.published && !event.invitationSettings?.published) {
     // Publishing needs this event's own plan, covering its current guest list.
     const tier = entitlementOf(event)?.tier;
@@ -237,7 +238,7 @@ async function publicInvitation(token, session) {
   // Legacy account deletion does not cascade this additive collection. An
   // orphaned capability must never remain public after its owner disappears.
   if (!await User.exists({ _id: guest.userId, role: "user" }).session(session || null)) throw fail(404, "Invitation not available.");
-  const event = await EventWorkspace.findOne({ _id: guest.workspaceId, ownerUserId: guest.userId, dataSource: "workspace", setupState: "ready", "invitationSettings.published": true }).session(session || null);
+  const event = await EventWorkspace.findOne({ _id: guest.workspaceId, ownerUserId: guest.userId, dataSource: "workspace", setupState: "ready", "invitationSettings.published": true, "adminRestriction.restricted": { $ne: true } }).session(session || null);
   if (!event) throw fail(404, "Invitation not available.");
   // Defense in depth: a published flag without this event's own plan is not public.
   if (!entitlementOf(await attachEntitlement(event, session))) throw fail(404, "Invitation not available.");

@@ -107,7 +107,13 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   app.use("/api/public-events", require("../routes/publicEventRoutes"));
   const vendorRoutes = require("../routes/vendorRoutes");
   app.use("/api/vendors", vendorRoutes.own); app.use("/api/marketplace", vendorRoutes.pub); app.use("/api/vendor-admin", vendorRoutes.review);
+  // Super Admin control centre (Milestone 5).
+  const adminRoutes = require("../routes/adminRoutes");
+  app.use("/api/admin", adminRoutes.admin); app.use("/api/notifications", adminRoutes.notifications); app.use("/api/reports", adminRoutes.reports);
   app.use("/api", require("../middleware/legacyEventBoundary").legacyEventBoundary);
+  // Original wedding Super Admin page (kept working): couples, plans, site traffic.
+  app.use("/api/super-admin", require("../routes/superAdminRoutes"));
+  app.use("/api/analytics", require("../routes/analyticsRoutes"));
   // Real legacy public RSVP is safe only with every email side effect stubbed.
   // External networking remains blocked; payments/messaging mutations are absent.
   const email = require("../utils/email");
@@ -173,8 +179,9 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   const reunion = await Workspace.create({ ownerUserId: owner._id, type: "custom", setupState: "draft", shared: { title: "Class of 2016 reunion" }, host: { customCategory: "Class reunion" } });
   console.log(`custom draft: ${origin}/events/${reunion._id}/setup`);
   // Vendor marketplace (Milestone 4): a synthetic Super Admin reviewer and three listed sample vendors.
-  require("../utils/superAdmin").setExtraSuperAdmins(["vendor-admin-qa@example.test"]);
-  await User.create({ email: "vendor-admin-qa@example.test", password, displayName: "Synthetic Vendor Reviewer", role: "admin", accountMode: "events" });
+  // Synthetic platform staff (Milestone 5): one Super Admin and one Support agent with read-only access.
+  await User.create({ email: "vendor-admin-qa@example.test", password, displayName: "Synthetic Super Admin", role: "admin", accountMode: "events", adminRoles: ["super_admin"] });
+  await User.create({ email: "support-qa@example.test", password, displayName: "Synthetic Support Agent", role: "admin", accountMode: "events", adminRoles: ["support"] });
   const zlib = require("node:zlib");
   const png = (w, h, [r, g, b]) => { // solid-colour PNG with a soft diagonal band, generated locally
     const rows = Buffer.alloc((w * 3 + 1) * h);
@@ -204,6 +211,9 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
       review: { submittedAt: now, reviewedAt: now, approvedAt: now }, listing: { paidThrough: until, visibleUntil: until } });
   }
   console.log(`Vendors: ${origin}/vendors | Reviewer: vendor-admin-qa@example.test / EventsLocalOnly123! at ${origin}/vendor-review`);
+  // Synthetic admin data (Milestone 5): extra organizers, payments, reports and notifications.
+  await require("./admin-qa-seed.cjs").seed({ password });
+  console.log(`Super Admin: ${origin}/super-admin | vendor-admin-qa@example.test (Super Admin), support-qa@example.test (Support, read-only) / EventsLocalOnly123!`);
   await Promise.all([User.init(), require("../models/EventWorkspace").init()]);
   console.log("Synthetic onboarding API and replica set ready; no external providers configured.");
   if (checkOnly) { await stop(); return; }

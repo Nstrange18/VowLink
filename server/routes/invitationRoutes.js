@@ -77,9 +77,12 @@ const getOptionalUserFromRequest = (req) => {
   }
 };
 
-const isSuperAdminUser = (authUser) =>
-  authUser?.role === "admin" &&
-  authUser?.email?.toLowerCase() === "nwubachukwuemelie@gmail.com";
+// Staff check-in override: read from the stored admin roles, never the token claims.
+const isSuperAdminUser = async (authUser) => {
+  if (!authUser?.id) return false;
+  const account = await User.findById(authUser.id).select("role adminRoles accountStatus").lean();
+  return require("../utils/adminAccess").isSuperAdmin(account);
+};
 
 const canUseCheckIn = (user) => ["plus", "pro"].includes(user?.tier || "unpaid");
 const canUseAdvancedCheckIn = (user) => (user?.tier || "unpaid") === "pro";
@@ -135,7 +138,7 @@ const getCheckInAccessForEvent = async (req, userId) => {
 const getCheckInAuthority = async (req, userId) => {
   const authUser = getOptionalUserFromRequest(req);
   const isOwner = authUser && String(userId) === String(authUser.id);
-  const isSuperAdmin = isSuperAdminUser(authUser);
+  const isSuperAdmin = await isSuperAdminUser(authUser);
   const hasCheckInAccess = await getCheckInAccessForEvent(req, userId);
   const via = isSuperAdmin ? "admin" : isOwner ? "couple" : hasCheckInAccess ? "pin" : "unknown";
 

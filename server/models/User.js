@@ -306,6 +306,27 @@ const userSchema = new mongoose.Schema(
     },
     resetPasswordToken: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
+    // Platform administration (Milestone 5). Only Super Admins can change these,
+    // through /api/admin, or the grant-admin-role script; no account route writes them.
+    adminRoles: { type: [{ type: String, enum: ["super_admin", "moderator", "finance", "support"] }], default: undefined },
+    accountStatus: {
+      type: new mongoose.Schema({
+        state: { type: String, enum: ["active", "suspended"], default: "active" },
+        reason: { type: String, default: "", maxlength: 500 },
+        changedAt: { type: Date },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      }, { _id: false }),
+      default: undefined,
+    },
+    notificationPrefs: {
+      type: new mongoose.Schema({
+        vendorInquiries: { type: Boolean, default: true },
+        listingReminders: { type: Boolean, default: true },
+        vendorReview: { type: Boolean, default: true },
+        adminAlerts: { type: Boolean, default: true },
+      }, { _id: false }),
+      default: undefined,
+    },
 
   },
   { timestamps: true },

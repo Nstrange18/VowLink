@@ -10,6 +10,7 @@ import AuthLayout from "../../components/auth/AuthLayout";
 import PasswordInput from "../../components/auth/PasswordInput";
 import { eventSessionVersion, notifyEventSessionChange } from "../../utils/eventSession";
 import { authDestination } from "../../utils/authDestination";
+import { hasAdminConsole } from "../../utils/adminSession";
 
 const AdminLoginPage = () => {
   const submitting = useRef(false);
@@ -46,11 +47,8 @@ const AdminLoginPage = () => {
       localStorage.setItem("user", JSON.stringify(res.data.user));
       notifyEventSessionChange();
       toast.success("Welcome back!");
-      if (
-        res.data.user?.role === "admin" &&
-        res.data.user?.email?.toLowerCase() === "nwubachukwuemelie@gmail.com"
-      ) {
-        navigate("/super-admin/dashboard");
+      if (hasAdminConsole(res.data.user)) {
+        navigate("/super-admin");
       } else {
         const intended = authDestination(location.state?.returnTo || new URLSearchParams(location.search).get('returnTo'));
         navigate(res.data.user?.accountMode === 'events' && intended.startsWith('/admin/') ? '/events' : intended, { replace: true });

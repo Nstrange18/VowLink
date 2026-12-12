@@ -2,7 +2,7 @@ const express = require("express");
 const rateLimit = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const { protect } = require("../middleware/auth");
-const { protectSuperAdmin } = require("../utils/superAdmin");
+const { requirePermission } = require("../utils/adminAccess");
 const workspace = require("../services/vendorWorkspace");
 const listing = require("../services/vendorListing");
 const admin = require("../services/vendorAdmin");
@@ -62,13 +62,13 @@ pub.post("/vendors/:slug/reports", limiter(5, 60 * 60 * 1000), handle((req) => m
 
 // ── /api/vendor-admin: Super Admin approval, verification and moderation ────
 const review = express.Router();
-review.use(featureGate, noStore, protect, protectSuperAdmin, accountLimiter(300));
+review.use(featureGate, noStore, protect, requirePermission("vendors.review"), accountLimiter(300));
 review.get("/access", (req, res) => res.json({ ok: true }));
 review.get("/vendors", handle((req) => admin.list(req.query)));
 review.get("/vendors/:id", handle((req) => admin.detail(String(req.params.id))));
-review.post("/vendors/:id/decision", handle((req) => admin.decide(String(req.params.id), req.body)));
-review.put("/vendors/:id/checks", handle((req) => admin.setChecks(String(req.params.id), req.body)));
+review.post("/vendors/:id/decision", handle((req) => admin.decide(String(req.params.id), req.body, req.admin)));
+review.put("/vendors/:id/checks", handle((req) => admin.setChecks(String(req.params.id), req.body, req.admin)));
 review.get("/reports", handle((req) => admin.reports(req.query)));
-review.patch("/reports/:id", handle((req) => admin.resolveReport(String(req.params.id), req.body)));
+review.patch("/reports/:id", handle((req) => admin.resolveReport(String(req.params.id), req.body, req.admin)));
 
 module.exports = { own, pub, review, marketplaceEnabled };

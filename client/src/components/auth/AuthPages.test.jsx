@@ -21,7 +21,7 @@ function page(path = '/admin/login') {
     <Route path="/admin/reset-password/:token" element={<AdminResetPasswordPage />} />
     <Route path="/events" element={<p>Your events destination</p>} />
     <Route path="/admin/dashboard" element={<p>Existing wedding destination</p>} />
-    <Route path="/super-admin/dashboard" element={<p>Platform destination</p>} />
+    <Route path="/super-admin" element={<p>Platform destination</p>} />
   </Routes></MemoryRouter>)
 }
 async function credentials(user) {
@@ -96,7 +96,8 @@ test('sign-in validates and focuses errors, retains credentials after failure, a
 test.each([
   [{ id: 'events-owner', role: 'user', accountMode: 'events' }, 'Your events destination'],
   [{ id: 'legacy-owner', role: 'user' }, 'Your events destination'],
-  [{ id: 'platform', role: 'admin', email: 'nwubachukwuemelie@gmail.com' }, 'Platform destination'],
+  [{ id: 'platform', role: 'admin', email: 'platform-admin-qa@example.test', adminPermissions: ['overview.read'] }, 'Platform destination'],
+  [{ id: 'old-owner-email', role: 'admin', email: 'nwubachukwuemelie@gmail.com' }, 'Your events destination'],
 ])('sign-in preserves session and redirect for %j', async (account, destination) => {
   let resolve
   api.post.mockReturnValue(new Promise(yes => { resolve = yes }))

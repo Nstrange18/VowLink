@@ -1,3 +1,5 @@
+import { hasAdminConsole } from "../../utils/adminSession";
+
 export const getStoredSession = () => {
   if (typeof window === "undefined") return null;
 
@@ -15,12 +17,10 @@ export const getStoredSession = () => {
       .map((name) => name.trim()[0])
       .filter(Boolean)
       .join(" & ");
-    const isSuperAdmin =
-      user.role === "admin" ||
-      user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com";
+    const isSuperAdmin = hasAdminConsole(user);
 
     return {
-      dashboardPath: isSuperAdmin ? "/super-admin/dashboard" : user.accountMode === "events" ? "/events" : "/admin/dashboard",
+      dashboardPath: isSuperAdmin ? "/super-admin" : user.accountMode === "events" ? "/events" : "/admin/dashboard",
       displayName:
         partner1 && partner2
           ? `${partner1} & ${partner2}`

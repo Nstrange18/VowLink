@@ -224,6 +224,8 @@ async function submit(userId) {
     { $set: { status: "pending_review", "review.submittedAt": new Date(), "verification.checks": checksFor(profile.categories[0]).map((c) => ({ ...c, verified: false })) },
       $inc: { revision: 1 }, ...log("vendor", "Submitted for review") }, { returnDocument: "after" });
   if (!updated) throw fail(409, "This profile changed in another tab. Reload and try again.", "REVISION_CONFLICT");
+  await require("./notifications").notifyAdmins({ title: "Vendor waiting for review", body: updated.businessName || "A vendor profile", link: `/super-admin/vendors/${updated._id}`,
+    permission: "vendors.review", dedupeKey: `vendor-submit:${updated._id}:${updated.revision}` }).catch(() => {});
   return { profile: ownerView(updated) };
 }
 

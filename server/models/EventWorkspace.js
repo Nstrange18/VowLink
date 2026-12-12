@@ -47,6 +47,13 @@ const schema = new mongoose.Schema({
   schemaVersion: { type: Number, enum: [1], default: 1, required: true },
   // Internal snapshot for the compatibility signup ONLY. Never render from it.
   content: { type: contentSchema, default: undefined },
+  // Super Admin restriction (Milestone 5): hides public pages and blocks publishing until lifted.
+  adminRestriction: { type: new mongoose.Schema({
+    restricted: { type: Boolean, required: true },
+    reason: { type: String, default: "", maxlength: 500 },
+    at: { type: Date, required: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // empty for an automatic hold
+  }, { _id: false, versionKey: false }), default: undefined },
   sourceRevision: { type: Number, min: 0, default: 0, required: true },
   creationKey: { type: String, immutable: true, select: false },
   creationFingerprint: { type: String, immutable: true, select: false },

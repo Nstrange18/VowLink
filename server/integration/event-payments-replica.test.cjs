@@ -449,7 +449,7 @@ test("plans bought at earlier prices are sent to support instead of upgrading", 
 
 test("admins reconcile flagged payments and record refunds; nothing calls Paystack", async () => {
   const reviews = require("../services/eventPaymentReviews");
-  const admin = await User.create({ email: "nwubachukwuemelie@gmail.com", password: "synthetic-hash", role: "admin", partner1Name: "Admin", partner2Name: "Synthetic" });
+  const admin = await User.create({ email: "payments-admin-qa@example.test", password: "synthetic-hash", role: "admin", adminRoles: ["finance"], partner1Name: "Admin", partner2Name: "Synthetic" });
   const adminToken = jwt.sign({ id: admin._id, email: admin.email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
   const app = express(); app.use(express.json()); app.use("/super-admin", require("../routes/superAdminRoutes"));
   const { user, token } = await owner("refunds@example.test");

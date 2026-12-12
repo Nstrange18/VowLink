@@ -22,7 +22,7 @@ const ALREADY = "This email or phone number is already registered for this event
 // Published, paid, ready events whose organizer switched registration on.
 async function registrationEvent(slug, session) {
   if (!invitationsEnabled() || typeof slug !== "string" || !/^[a-f0-9]{24}$/.test(slug)) throw fail(404, UNAVAILABLE);
-  const event = await EventWorkspace.findOne({ "invitationSettings.registration.slug": slug, "invitationSettings.registration.enabled": true, "invitationSettings.published": true, dataSource: "workspace", setupState: "ready" }).session(session || null);
+  const event = await EventWorkspace.findOne({ "invitationSettings.registration.slug": slug, "invitationSettings.registration.enabled": true, "invitationSettings.published": true, "adminRestriction.restricted": { $ne: true }, dataSource: "workspace", setupState: "ready" }).session(session || null);
   if (!event || !await User.exists({ _id: event.ownerUserId, role: "user" }).session(session || null)) throw fail(404, UNAVAILABLE);
   if (!entitlementOf(await attachEntitlement(event, session))) throw fail(404, UNAVAILABLE);
   return event;

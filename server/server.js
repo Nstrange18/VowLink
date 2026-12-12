@@ -121,6 +121,11 @@ const vendorRoutes = require("./routes/vendorRoutes");
 app.use("/api/vendors", vendorRoutes.own);
 app.use("/api/marketplace", vendorRoutes.pub);
 app.use("/api/vendor-admin", vendorRoutes.review);
+// Super Admin control centre and in-app notifications (Milestone 5).
+const adminRoutes = require("./routes/adminRoutes");
+app.use("/api/admin", adminRoutes.admin);
+app.use("/api/notifications", adminRoutes.notifications);
+app.use("/api/reports", adminRoutes.reports);
 app.use("/api", require("./middleware/legacyEventBoundary").legacyEventBoundary);
 app.use("/api/auth", authRoutes);
 app.use("/api/invitations", invitationRoutes);

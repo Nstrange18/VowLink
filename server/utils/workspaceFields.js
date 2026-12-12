@@ -13,7 +13,8 @@ const WEDDING_FIELDS = Object.freeze([
   "smartLayoutEnabled", "registryEnabled", "registryBankName", "registryAccountName", "registryAccountNumber",
   "registryNotes", "honeymoonFundTarget", "weddingEmailSent", "timeline", "aiGeneratedImages", "weddingSite",
 ]);
-const ACCOUNT_IDENTITY_FIELDS = Object.freeze(["email", "password", "role", "resetPasswordToken", "resetPasswordExpires", "accountMode", "displayName", "phone"]);
+const ACCOUNT_IDENTITY_FIELDS = Object.freeze(["email", "password", "role", "resetPasswordToken", "resetPasswordExpires", "accountMode", "displayName", "phone",
+  "adminRoles", "accountStatus", "notificationPrefs"]); // last three: platform administration (Milestone 5)
 const ACCOUNT_BILLING_FIELDS = Object.freeze([
   "tier", "honeymoonFundCurrent", "aiCreditsUsed", "aiImageCreditsUsed",
   "whatsappCloudIncludedSends", "whatsappCloudExtraSends", "whatsappCloudSendsUsed",

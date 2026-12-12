@@ -51,6 +51,8 @@ const AdminSeatingPage = lazy(() => import('./pages/admin/AdminSeatingPage'))
 const AdminForgotPasswordPage = lazy(() => import('./pages/admin/AdminForgotPasswordPage'))
 const AdminLayout = lazy(() => import('./components/AdminLayout'))
 const SuperAdminDashboardPage = lazy(() => import('./pages/admin/SuperAdminDashboardPage'))
+const AdminConsolePage = lazy(() => import('./pages/superadmin/AdminConsolePage'))
+const NotificationsPage = lazy(() => import('./pages/superadmin/NotificationsPage'))
 
 const APP_THEME_KEY = 'vowlink-theme'
 const GUEST_THEME_PREFIX = 'vowlink_guest_theme_'
@@ -84,7 +86,7 @@ const PUBLIC_ROUTE_META = {
 
 const isPrivateRoute = (pathname) => (
   pathname.startsWith('/admin') ||
-  pathname.startsWith('/super-admin') ||
+  pathname.startsWith('/super-admin') || pathname === '/notifications' ||
   pathname.startsWith('/signup') ||
   pathname.startsWith('/events') ||
   pathname === '/vendor' || pathname.startsWith('/vendor/') || pathname.startsWith('/vendor-review') ||
@@ -99,6 +101,7 @@ const RouteMetadata = () => {
   // Vendor marketplace pages stay unindexed while the marketplace is tested locally.
   if (pathname === '/vendors' || pathname.startsWith('/vendors/')) return <SEO title="VowLink | Find event vendors" description="Find reviewed photographers, caterers, decorators, venues and more for your event." path={pathname} noindex />
   if (pathname.startsWith('/vendor-review')) return <SEO title="VowLink | Vendor review" description="VowLink vendor review." path={pathname} noindex />
+  if (pathname.startsWith('/super-admin')) return <SEO title="VowLink | Super Admin" description="VowLink platform administration." path={pathname} noindex />
   if (pathname === '/vendor' || pathname.startsWith('/vendor/')) return <SEO title="VowLink | Vendor workspace" description="Your VowLink vendor workspace." path={pathname} noindex />
 
   if (publicMeta) {
@@ -190,7 +193,7 @@ function AppContent() {
       <Toaster theme={theme === 'light' ? 'light' : 'dark'} duration={4000} />
       <ConfirmDialogHost />
       {/* Event workspace pages place the theme switch in their own header. */}
-      {!/^\/(events|vendor|vendors|vendor-review)(\/|$)/.test(location.pathname) && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
+      {!/^\/(events|vendor|vendors|vendor-review|notifications)(\/|$)/.test(location.pathname) && !(/^\/super-admin(\/|$)/.test(location.pathname) && location.pathname !== '/super-admin/dashboard') && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <NetworkStatusBanner />
       {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-register/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
       <RouteMetadata />
@@ -261,7 +264,12 @@ function AppContent() {
           <Route path="templates" element={<AdminTemplatesPage />} />
         </Route>
 
-        {/* Super admin route */}
+        {/* Super Admin control centre (Milestone 5). The server checks every request. */}
+        <Route path="/super-admin" element={<AdminConsolePage />} />
+        <Route path="/super-admin/:section" element={<AdminConsolePage />} />
+        <Route path="/super-admin/:section/:id" element={<AdminConsolePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        {/* Original wedding Super Admin page, kept working */}
         <Route
           path="/super-admin/dashboard"
           element={

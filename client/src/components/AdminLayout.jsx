@@ -3,6 +3,7 @@ import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-do
 import { toast } from '../utils/toast'
 import { Icon } from '@iconify/react'
 import api from '../utils/api'
+import { hasAdminConsole } from '../utils/adminSession'
 
 const sidebarGroups = [
   { type: 'link', to: '/admin/dashboard', label: 'Dashboard', icon: 'lucide:layout-dashboard', tourId: 'admin-nav-dashboard' },
@@ -48,7 +49,7 @@ const AdminLayout = () => {
   const [openGroups, setOpenGroups] = useState({ invitations: true })
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const user = JSON.parse(localStorage.getItem('user') || '{}')
-  const isSuperAdmin = user.role === 'admin' && user.email?.toLowerCase() === 'nwubachukwuemelie@gmail.com'
+  const isSuperAdmin = hasAdminConsole(user)
   const tier = user.tier || 'unpaid'
   const isUnpaid = tier === 'unpaid'
   const p1 = user.partner1Name || ''

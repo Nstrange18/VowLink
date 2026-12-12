@@ -24,6 +24,7 @@ router.get("/session", protect, async (req, res) => {
   try {
     const user = await require("../models/User").findById(req.user.id);
     if (!user) return res.status(401).json({ message: "Account no longer exists." });
+    if (user.accountStatus?.state === "suspended") return res.status(403).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
     return res.json(accountPublic(user));
   } catch { return res.status(500).json({ message: "Could not load account." }); }
 });
