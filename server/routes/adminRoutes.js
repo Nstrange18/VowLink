@@ -99,6 +99,7 @@ admin.get("/audit", can("audit.read"), handle((req) => audit.list(req.query)));
 const own = express.Router();
 own.use(noStore, protect, rateLimit({ windowMs: 60 * 1000, max: 120, keyGenerator: keyByUser, standardHeaders: true, legacyHeaders: false }));
 own.get("/", handle((req) => notifications.mine(req.user.id, req.query)));
+own.get("/count", handle((req) => notifications.unreadCount(req.user.id)));
 own.post("/read", handle((req) => notifications.markRead(req.user.id, req.body?.ids)));
 own.put("/preferences", handle((req) => notifications.setPrefs(req.user.id, req.body)));
 

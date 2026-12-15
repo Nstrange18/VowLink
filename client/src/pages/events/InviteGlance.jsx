@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react'
 import { daysUntil, formatEventDate, formatWeekday, timezoneCity, placeLabel } from './eventFormat'
-import { formatEventTime } from './eventTime'
+import { formatEventTime, startInstant } from './eventTime'
+import useCountdown from '../../hooks/useCountdown'
 
 // A calendar file for the guest's own calendar app. Built in the browser, so
 // nothing about the guest is sent anywhere.
@@ -27,6 +28,14 @@ function addToCalendar(event) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// Days always; hours, minutes and seconds once the organizer has set a start time.
+function Countdown({ event, days }) {
+  const left = useCountdown(days > 0 ? startInstant(event.shared) : undefined)
+  if (days === 0) return <p className="invite-countdown is-today"><strong>Today</strong></p>
+  if (!left) return <p className="invite-countdown"><strong>{days}</strong><span>{days === 1 ? 'day to go' : 'days to go'}</span></p>
+  return <div className="invite-countdown is-live" role="img" aria-label={`${left.days} days and ${left.hours} hours to go`}>{[['days', left.days], ['hours', left.hours], ['minutes', left.minutes], ['seconds', left.seconds]].map(([label, value]) => <span key={label} className="countdown-unit"><strong key={value}>{String(value).padStart(2, '0')}</strong><small>{label}</small></span>)}</div>
+}
+
 // The essentials beside the card: when, where, and the guest's own reply.
 export default function InviteGlance({ data, onRsvp }) {
   const { event, lifecycle, response, closed } = data
@@ -37,7 +46,7 @@ export default function InviteGlance({ data, onRsvp }) {
   const physical = s.format !== 'virtual' && s.locationState === 'specified' && (s.locationAddress || s.locationName)
   const mapUrl = physical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.locationName, s.locationAddress].filter(Boolean).join(', '))}` : null
   return <section className="invite-glance" aria-label="At a glance">
-    {!tba && !cancelled && days !== null && days >= 0 && <div className="invite-countdown"><strong>{days === 0 ? 'Today' : days}</strong>{days > 0 && <span>{days === 1 ? 'day to go' : 'days to go'}</span>}</div>}
+    {!tba && !cancelled && days !== null && days >= 0 && <Countdown event={event} days={days} />}
     <div className="invite-glance-grid">
       <article className="invite-glance-card">
         <span className="invite-glance-icon" aria-hidden="true"><Icon icon="lucide:calendar-days" /></span>

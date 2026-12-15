@@ -4,7 +4,7 @@ import ThemeOrnaments from '../../components/invitation/ThemeOrnaments'
 import { formatEventDate, formatWeekday, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
 import { formatEventTime } from './eventTime'
 import { eventMeta, persona, typeLabel } from './eventCatalog'
-import InvitationMotif from './InvitationMotif'
+import InvitationMotif, { SummitField } from './InvitationMotif'
 import './invitationDesigns.css'
 
 // Template registry: the builder lists these, so adding a template is one entry
@@ -23,14 +23,15 @@ export const INVITATION_TEMPLATES = [
 ]
 export const templateFits = (template, type) => template.fits.includes('all') || template.fits.includes(type)
 export const templateName = id => INVITATION_TEMPLATES.find(template => template.id === id)?.name || 'Minimalist'
-const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light', showDescription: true }
+const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light', showDescription: true, template: 'minimalist' }
 
 // One card for the builder preview, the guest view and registration, so what
 // the organizer designs is exactly what guests see.
 export default function EventInvitationCard({ event, settings, guest, lifecycle, children }) {
   const design = { ...DESIGN, ...settings }
   const layout = getTemplateLayout(design.template)
-  const block = name => getBlockStyles(name, layout, design.layout === 'centered' ? 'center' : 'left', false, 'invite')
+  // Minimalist and Floral keep the original block styles; the others are set in CSS.
+  const block = name => (['minimalist', 'floral'].includes(design.template) ? getBlockStyles(name, layout, design.layout === 'centered' ? 'center' : 'left', design.layout !== 'centered', 'invite') : undefined)
   const wedding = event.type === 'wedding'
   // The original two templates keep their exact ornaments.
   const classic = ['minimalist', 'floral'].includes(design.template) && design.imagery === 'motif'
@@ -43,7 +44,7 @@ export default function EventInvitationCard({ event, settings, guest, lifecycle,
   return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent }}>
     {classic && <FrameBorder frameBorder={layout.frameBorder || 'minimalist'} />}
     {classic && (wedding ? <ThemeOrnaments theme={design.template} pri={design.accent} sec={design.accent} ter={design.accent} isFreeUser /> : <div className="card-confetti" aria-hidden="true" />)}
-    {!classic && <InvitationMotif template={design.template} imagery={design.imagery} />}
+    {design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : !classic && <InvitationMotif template={design.template} imagery={design.imagery} />}
     <div className="event-invitation-content">
       <header className="card-head">
         {design.photoPlacement !== 'portrait' && photo}

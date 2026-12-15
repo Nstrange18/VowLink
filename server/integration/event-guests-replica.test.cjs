@@ -259,6 +259,17 @@ test("invitation photo upload is owner-only, survives design saves, replaces cle
   assert.equal(response.body.settings.photo.url, first);
   assert.equal(response.body.settings.photoPlacement, "portrait");
   assert.equal((await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "x", published: false, rsvpDeadline: null, revision: response.body.event.revision, photoPlacement: "background" })).status, 400);
+  // Openings: an unchosen one is only suggested on a draft, a saved choice sticks, unknown ones are refused.
+  const design = (extra, revision) => as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "Celebrate.", published: false, rsvpDeadline: null, photoPlacement: "portrait", revision, ...extra });
+  assert.equal((await design({ opening: "fireworks" }, response.body.event.revision)).status, 400);
+  response = await design({ opening: "digital" }, response.body.event.revision);
+  assert.equal(response.body.settings.opening, "digital");
+  response = await design({}, response.body.event.revision);
+  assert.equal(response.body.settings.opening, "digital");
+  const { settings: readSettings } = require("../services/workspaceInvitations");
+  const designOf = (published) => ({ type: "wedding", invitationSettings: { template: "floral", published, toObject() { return { template: "floral", published }; } } });
+  assert.equal(readSettings(designOf(true)).opening, "direct");
+  assert.equal(readSettings(designOf(false)).opening, "classic");
   // Replacing deletes the old file; parallel replacements leave no orphan.
   const before = destroyed.length;
   const burst = await Promise.all([put(PNG), put(PNG), put(PNG)]);

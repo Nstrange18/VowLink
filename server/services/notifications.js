@@ -49,6 +49,8 @@ async function mine(userId, query = {}) {
   const user = await User.findById(userId).select("notificationPrefs role adminRoles").lean();
   return { notifications: items.map(view), unread, prefs: prefsOf(user) };
 }
+// For the header bell, which asks often: a count and nothing else.
+const unreadCount = async (userId) => ({ unread: await Notification.countDocuments({ userId, readAt: null }) });
 async function markRead(userId, ids) {
   const filter = { userId, readAt: null };
   if (Array.isArray(ids) && ids.length) filter._id = { $in: ids.filter((id) => /^[a-f0-9]{24}$/i.test(String(id))) };
@@ -89,4 +91,4 @@ async function runListingReminders(now = new Date()) {
   return { checked: profiles.length, created };
 }
 
-module.exports = { notify, notifySafely, notifyAdmins, mine, markRead, setPrefs, runListingReminders, DEFAULT_PREFS, PREF_FOR_KIND };
+module.exports = { notify, notifySafely, notifyAdmins, mine, unreadCount, markRead, setPrefs, runListingReminders, DEFAULT_PREFS, PREF_FOR_KIND };

@@ -224,6 +224,10 @@ test("H: notifications are private to each account", async () => {
   const note = await notifications.notify(one.user._id, { audience: "vendor", kind: "vendor_inquiry", title: "New inquiry" });
   assert.equal((await as(request(server).get("/api/notifications"), two.token)).body.notifications.length, 0);
   await as(request(server).post("/api/notifications/read"), two.token).send({ ids: [String(note._id)] });
+  // The header bell's count is private too.
+  assert.deepEqual((await as(request(server).get("/api/notifications/count"), one.token)).body, { unread: 1 });
+  assert.deepEqual((await as(request(server).get("/api/notifications/count"), two.token)).body, { unread: 0 });
+  assert.equal((await request(server).get("/api/notifications/count")).status, 401);
   const mine = await as(request(server).get("/api/notifications"), one.token);
   assert.equal(mine.body.unread, 1, "another account cannot mark it read");
   await as(request(server).put("/api/notifications/preferences"), one.token).send({ vendorInquiries: false });

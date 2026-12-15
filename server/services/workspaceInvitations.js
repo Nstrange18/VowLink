@@ -9,7 +9,7 @@ const { editableEvent, workspacePublic } = require("./eventSetup");
 const { runRsvpTransaction } = require("../utils/rsvpTransactions");
 const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
-const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS } = require("../utils/eventInvitationContracts");
+const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
@@ -55,7 +55,10 @@ const settings = event => {
   const registration = saved.registration ? { enabled: Boolean(saved.registration.enabled), slug: saved.registration.slug || null, maxPeople: saved.registration.maxPeople ?? null, partyMax: saved.registration.partyMax || 1 } : { enabled: false, slug: null, maxPeople: null, partyMax: 1 };
   // The storage id never leaves the server.
   const photo = saved.photo?.url ? { url: saved.photo.url, updatedAt: saved.photo.updatedAt } : null;
-  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, photo, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
+  // A live invitation never gains an opening its organizer did not choose; a
+  // draft starts on the one suggested for its event type.
+  const opening = saved.opening || (saved.published ? "direct" : suggestedOpening(event.type));
+  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, photo, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
 };
 // Stored when the organizer leaves them blank (the legacy schema requires both).
 // Never shown as a personal greeting or note.
@@ -88,7 +91,7 @@ async function dashboard(accountId, id) {
   const responses = (await currentResponses(id)).filter(response => active.has(String(response.invitationId)));
   const checkedIn = guests.filter(guest => guest.checkedIn);
   const attendingById = new Map(responses.filter(response => response.attending === "Yes").map(response => [String(response.invitationId), response.numberOfGuests]));
-  return { event: workspacePublic(event), settings: settings(event), publicationEnabled: invitationsEnabled(), features: featureMap(event),
+  return { event: workspacePublic(event), settings: settings(event), suggestedOpening: suggestedOpening(event.type), publicationEnabled: invitationsEnabled(), features: featureMap(event),
     plan: planSummary(event), guestLimit: guestLimit(entitlementOf(event)?.tier), counts: {
     checkedIn: checkedIn.length, checkedInPeople: checkedIn.reduce((sum, guest) => sum + (attendingById.get(String(guest._id)) || 0), 0),
     invitations: guests.length, invited: guests.reduce((sum, guest) => sum + guest.allowedGuests, 0),
@@ -186,7 +189,7 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
   });
 }
 async function saveSettings(accountId, id, input) {
-  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "showDescription", "photoPlacement", "registration"]);
+  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "showDescription", "photoPlacement", "opening", "registration"]);
   revision(input.revision);
   const event = await ready(accountId, id);
   if (event.__v !== input.revision) throw fail(409, "This event changed in another tab. Reload before saving.");
@@ -198,7 +201,7 @@ async function saveSettings(accountId, id, input) {
     if (!allowed.includes(input[key])) throw fail(400, "Check invitation settings.");
     return input[key];
   };
-  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS) };
+  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS) };
   const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
   if (input.published && !event.invitationSettings?.published && ["cancelled", "archived"].includes(lifecycleRules.stateOf(event))) throw Object.assign(fail(409, "A cancelled or archived event cannot be published."), { code: "EVENT_NOT_PUBLISHABLE" });

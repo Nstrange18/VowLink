@@ -8,6 +8,7 @@ import EventShell from '../events/EventShell'
 import { useEventScope } from '../events/eventScope'
 import { LoadFailed } from '../events/EventUi'
 import { hasAdminConsole, readStoredUser } from '../../utils/adminSession'
+import { notificationsChanged } from '../events/NotificationBell'
 import { apiError, dateTime } from './adminUi'
 import '../events/eventStudio.css'
 import './superAdmin.css'
@@ -35,8 +36,10 @@ function Inbox() {
     return () => { active = false }
   }, [isCurrent, tick])
   async function markAll() {
-    try { await api.post('/notifications/read', {}); setTick(t => t + 1) } catch (err) { toast.error('Not updated', { description: apiError(err, 'Please try again.') }) }
+    try { await api.post('/notifications/read', {}); notificationsChanged(); setTick(t => t + 1) } catch (err) { toast.error('Not updated', { description: apiError(err, 'Please try again.') }) }
   }
+  // Opening one counts as reading it. The page it leads to matters more than a failed update.
+  function markOne(n) { if (!n.readAt) api.post('/notifications/read', { ids: [n.id] }).then(notificationsChanged).catch(() => {}) }
   async function setPref(key, value) {
     try { const response = await api.put('/notifications/preferences', { [key]: value }); setData(current => ({ ...current, prefs: response.data.prefs })); toast.success(value ? 'Turned on' : 'Turned off') }
     catch (err) { toast.error('Setting not saved', { description: apiError(err, 'Please try again.') }) }
@@ -53,7 +56,7 @@ function Inbox() {
       <section className="event-panel"><h2>Recent</h2>
         {data.notifications.length === 0 ? <p className="event-muted">No notifications yet.</p> : <ul className="sa-notice-list">{data.notifications.map(n => <li key={n.id} className={n.readAt ? '' : 'is-unread'}>
           <span className="sa-notice-dot" aria-label={n.readAt ? undefined : 'Unread'} />
-          <div><p><strong>{n.title}</strong></p>{n.body && <p>{n.body}</p>}<p className="event-muted">{dateTime(n.createdAt)}{n.link && <> · <Link to={n.link}>Open</Link></>}</p></div></li>)}</ul>}
+          <div><p><strong>{n.title}</strong></p>{n.body && <p>{n.body}</p>}<p className="event-muted">{dateTime(n.createdAt)}{n.link && <> · <Link to={n.link} onClick={() => markOne(n)}>Open</Link></>}</p></div></li>)}</ul>}
       </section>
       <section className="event-panel"><h2>What to notify me about</h2>
         <ul className="sa-status-list">{prefs.map(([key, name, hint]) => <li key={key}><span><strong>{name}</strong><small>{hint}</small></span>

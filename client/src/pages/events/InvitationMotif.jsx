@@ -51,3 +51,15 @@ export default function InvitationMotif({ template, imagery }) {
   if (template === 'laurel') return <div className="card-motif motif-rule" aria-hidden="true" />
   return null
 }
+
+// Summit's backdrop: a lit grid with slow orbits and a small constellation.
+const NODES = [[642, 62], [742, 34], [868, 70], [972, 236], [940, 420], [812, 452], [676, 418]]
+const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [0, 2]]
+export function SummitField() {
+  return <div className="summit-field" aria-hidden="true"><span className="summit-grid" /><span className="summit-glow" />
+    <svg viewBox="0 0 1000 480" preserveAspectRatio="xMaxYMin slice" focusable="false" fill="none" stroke="currentColor">
+      <g className="summit-orbits">{[92, 148, 210].map((r, i) => <ellipse key={r} cx="760" cy="226" rx={r * 1.5} ry={r} strokeWidth="1" opacity={0.34 - i * 0.09} strokeDasharray={i === 1 ? '3 9' : undefined} />)}</g>
+      {LINKS.map(([a, b], i) => <path key={i} className="summit-link" style={{ '--i': i }} d={`M${NODES[a]} L${NODES[b]}`} pathLength="1" strokeWidth="1" />)}
+      {NODES.map(([x, y], i) => <circle key={i} className="summit-node" style={{ '--i': i }} cx={x} cy={y} r={i % 3 === 1 ? 5 : 3.2} fill="currentColor" stroke="none" />)}
+    </svg></div>
+}

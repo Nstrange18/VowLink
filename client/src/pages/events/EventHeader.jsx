@@ -12,6 +12,7 @@ import UiGlyph from "./UiGlyph";
 import { vendorMarketplaceEnabled } from "../../utils/features";
 import { useConfirm } from "../../components/ui/alert-dialog";
 import Wordmark from "../../components/Wordmark";
+import NotificationBell from "./NotificationBell";
 
 const readUser = () => {
   try {
@@ -609,6 +610,7 @@ export default function EventHeader({
               <WorkspaceLabel workspace={workspace} />
             )}
             <div className="hdr-actions">
+              <NotificationBell />
               <span className="hdr-theme">
                 <ThemeSwitch />
               </span>

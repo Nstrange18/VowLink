@@ -7,6 +7,13 @@ const INVITATION_LAYOUTS = Object.freeze(["centered", "left", "split"]);
 const INVITATION_IMAGERY = Object.freeze(["motif", "botanical", "geometric", "confetti", "none"]);
 const INVITATION_TONES = Object.freeze(["light", "dark"]);
 const INVITATION_PHOTO_PLACEMENTS = Object.freeze(["banner", "portrait"]);
+// How the invitation opens for a guest. Decoration only: every style can be
+// skipped, and the invitation never depends on it.
+const INVITATION_OPENINGS = Object.freeze(["classic", "modern", "digital", "direct"]);
+const OPENING_FOR_TYPE = Object.freeze({ wedding: "classic", anniversary: "classic", religious: "classic", graduation: "classic",
+  birthday: "modern", party: "modern", dinner: "modern", social: "modern", corporate: "modern", custom: "modern",
+  conference: "digital", seminar: "digital", community: "direct" });
+const suggestedOpening = type => OPENING_FOR_TYPE[type] || "direct";
 // The organizer's own photograph or artwork. Set only by the upload route;
 // storageId stays server-side so a client can never point at another file.
 const photoSchema = new mongoose.Schema({
@@ -35,10 +42,12 @@ const invitationSettingsSchema = new mongoose.Schema({
   showDescription: { type: Boolean, default: true },
   photo: { type: photoSchema, default: undefined },
   photoPlacement: { type: String, enum: INVITATION_PHOTO_PLACEMENTS, default: "banner" },
+  // No default: blank means the organizer has not chosen yet (see settings()).
+  opening: { type: String, enum: INVITATION_OPENINGS },
   published: { type: Boolean, default: false },
   registration: { type: registrationSchema, default: undefined },
 }, { _id: false, strict: "throw" });
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS };
+module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening };

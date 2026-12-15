@@ -5014,3 +5014,10 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger {
 .event-onboarding .hdr-workspace-label {
   padding-right: 16px;
 }
+
+/* Header bell with the unread count. */
+.hdr-bell { position: relative; text-decoration: none; }
+.hdr-bell svg { width: 20px; height: 20px; }
+.hdr-bell-count { position: absolute; top: 2px; right: 0; display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border: 2px solid var(--surface-1); border-radius: 999px; background: #c8372d; color: #fff; font: 600 11px/1 var(--font-ui); font-variant-numeric: tabular-nums lining-nums; animation: bell-count 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes bell-count { from { transform: scale(0.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hdr-bell-count { animation: none; } }

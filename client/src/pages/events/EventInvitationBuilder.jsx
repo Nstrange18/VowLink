@@ -8,7 +8,9 @@ import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
 import EventInvitationCard, { INVITATION_TEMPLATES, templateFits } from './EventInvitationCard'
 import { SaveBar } from './EventUi'
-import EventArt from './EventArt'
+import InvitationScene from './InvitationScene'
+import InvitationPreviewDialog from './InvitationPreviewDialog'
+import { OPENINGS, openingOf } from './invitationOpenings'
 import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
@@ -48,6 +50,8 @@ export default function EventInvitationBuilder({ initial }) {
   const [device, setDevice] = useState('desktop')
   const [filter, setFilter] = useState(initial.event.type === 'custom' ? 'all' : 'suggested')
   const [sampleNote, setSampleNote] = useState(false)
+  const [preview, setPreview] = useState(null)
+  const sampleGuest = sampleNote ? { ...SAMPLE_GUEST, greeting: 'Dear Amaka,', customMessage: 'It would mean so much to have you there.' } : SAMPLE_GUEST
   const pending = useRef(null)
   const photoInput = useRef(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -157,13 +161,22 @@ export default function EventInvitationBuilder({ initial }) {
             </div>
             <div className="design-group"><p className="design-label">Card tone</p><Choices visual name="tone" label="Card tone" options={TONES} value={values.tone} onChange={tone => change({ tone })} render={(key, title) => <><StyleThumb kind="tone" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-words"><h3 id="b-words"><span>3</span>Words &amp; timing</h3>
+          <section className="builder-section surface event-form" aria-labelledby="b-opening"><h3 id="b-opening"><span>3</span>Opening</h3>
+            <p className="field-hint">What guests see first. It plays once per visit, and they can skip it at any time.</p>
+            <div className="opening-picker" role="radiogroup" aria-labelledby="b-opening">{OPENINGS.map(item => <label key={item.id} className="opening-option">
+              <input type="radio" name="opening" value={item.id} checked={openingOf(values) === item.id} onChange={() => change({ opening: item.id })} aria-label={item.name} />
+              <span className="opening-option-icon" aria-hidden="true"><Icon icon={item.icon} /></span>
+              <span><strong>{item.name}{initial.suggestedOpening === item.id && <em className="template-badge">Suggested</em>}</strong><small>{item.note}</small></span>
+            </label>)}</div>
+            {openingOf(values) !== 'direct' && <button type="button" className="btn opening-play" onClick={() => setPreview({ play: true })}><Icon icon="lucide:play" aria-hidden="true" />Preview opening</button>}
+          </section>
+          <section className="builder-section surface event-form" aria-labelledby="b-words"><h3 id="b-words"><span>4</span>Words &amp; timing</h3>
             <p className="field-hint">The title, {event.type === 'wedding' ? 'couple' : 'hosts'}, date, venue and description come from <Link to={`/events/${event.id}/setup`}>event details</Link>.</p>
             <div><label>Invitation message<textarea required maxLength={2000} rows={5} value={values.message} onChange={e => change({ message: e.target.value })} aria-describedby="message-meta" /></label><p id="message-meta" className="field-meta"><span>Shown to every guest. Add personal notes per guest on the guest list.</span><span>{values.message.length} / 2000</span></p></div>
             {event.shared.description && <label className="publish-row"><input type="checkbox" checked={values.showDescription !== false} onChange={e => change({ showDescription: e.target.checked })} /><span><strong>Show the event description</strong><small>Appears under the title on the card.</small></span></label>}
             <label>RSVP deadline (optional, UTC)<input type="datetime-local" value={values.rsvpDeadline ? values.rsvpDeadline.slice(0, 16) : ''} onChange={e => change({ rsvpDeadline: e.target.value ? `${e.target.value}:00.000Z` : null })} /></label>
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-links"><h3 id="b-links"><span>4</span>Guest links</h3>
+          <section className="builder-section surface event-form" aria-labelledby="b-links"><h3 id="b-links"><span>5</span>Guest links</h3>
             <p className="field-hint">Every guest on your list gets a private, personal link with their own greeting and allowance. <Link to={`/events/${event.id}/guests`}>Manage guests and links</Link>.</p>
             <label className="publish-row is-switch"><span><strong>Also allow open registration</strong><small>Anyone with the registration link can sign up once with their email. Registrations count towards your plan's guest limit.</small></span>
               <input type="checkbox" role="switch" checked={Boolean(values.registration?.enabled)} onChange={e => changeRegistration({ enabled: e.target.checked })} /></label>
@@ -175,7 +188,7 @@ export default function EventInvitationBuilder({ initial }) {
               ? <div className="link-field"><input readOnly value={registrationLink} aria-label="Registration link" onFocus={e => e.target.select()} /><button type="button" className="btn" onClick={copyRegistration}><Icon icon="lucide:copy" aria-hidden="true" />Copy</button></div>
               : <p className="event-muted">The registration link goes live when this invitation is published.</p>)}
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>5</span>Publish</h3>
+          <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>6</span>Publish</h3>
             <label className={`publish-row is-switch${values.published ? ' is-on' : ''}`}><span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span>
               <input type="checkbox" role="switch" checked={values.published} disabled={!canPublish} onChange={e => togglePublished(e.target.checked)} /></label>
             {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}
@@ -185,14 +198,16 @@ export default function EventInvitationBuilder({ initial }) {
       <section className="builder-stage" aria-label="Invitation preview">
         <div className="stage-toolbar"><p className="eyebrow">Live preview</p>
           <div className="stage-tools">
+            <button type="button" className="btn stage-full" onClick={() => setPreview({ play: false })}><Icon icon="lucide:maximize-2" aria-hidden="true" />View as guest</button>
             <label className="stage-note-toggle"><input type="checkbox" checked={sampleNote} onChange={e => setSampleNote(e.target.checked)} />Sample personal note</label>
             <div className="segmented" role="group" aria-label="Preview size">{[['desktop', 'Desktop'], ['mobile', 'Phone']].map(([key, label]) => <button key={key} type="button" aria-pressed={device === key} onClick={() => setDevice(key)}><Icon icon={key === 'desktop' ? 'lucide:monitor' : 'lucide:smartphone'} aria-hidden="true" /> {label}</button>)}</div>
           </div></div>
-        <div className="stage"><EventArt event={event} /><div className={`stage-frame is-${device}`}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleNote ? { ...SAMPLE_GUEST, greeting: 'Dear Amaka,', customMessage: 'It would mean so much to have you there.' } : SAMPLE_GUEST} /></div></div></div>
+        <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} /><div className={`stage-frame is-${device}`}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
       </section>
     </div>
     <SaveBar form="invitation-builder" region="Save invitation" busy={busy} dirty={dirty} notice={notice} />
     <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
+    {preview && <InvitationPreviewDialog event={event} settings={values} guest={sampleGuest} playOpening={preview.play} onClose={() => setPreview(null)} />}
     {confirmElement}
   </>
 }

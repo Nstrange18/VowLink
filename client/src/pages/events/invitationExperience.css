@@ -1,0 +1,197 @@
+/* The guest page: one setting per template, staged reveals and the big moments.
+   Motion uses transform and opacity only, and rests when off screen. */
+html.invite-opening { overflow:hidden; }
+.invite-experience { --ease-out:cubic-bezier(.16,1,.3,1); position:relative; outline:none; }
+.invite-loading { position:relative; display:grid; justify-items:center; gap:14px; color:var(--ink-muted); }
+.invite-loading img { width:64px; height:64px; object-fit:contain; animation:mark-breathe 1.8s ease-in-out infinite; }
+.invite-loading p { margin:0; }
+
+/* ---------- Scenes ---------- */
+.invite-scene { position:absolute; inset:0; overflow:hidden; background:var(--surface-0); }
+.invite-scene.is-resting * { animation-play-state:paused !important; }
+.scene-light, .scene-shaft { position:absolute; inset:0; }
+.scene-piece { position:absolute; left:var(--x); top:var(--y); scale:var(--s); animation:piece-drift var(--t) var(--d) ease-in-out infinite alternate; }
+/* Minimalist: quiet paper light. */
+.invite-scene.is-minimalist .scene-light { background:radial-gradient(60% 55% at 50% 30%, color-mix(in oklab, var(--invitation-accent) 20%, transparent), transparent 70%); }
+.invite-scene.is-minimalist.has-florals .event-art { opacity:.3; }
+/* Floral: petals on a slow breeze. */
+.invite-scene.is-floral .scene-light { background:radial-gradient(70% 60% at 80% 10%, color-mix(in oklab, var(--invitation-accent) 26%, transparent), transparent 70%), radial-gradient(60% 50% at 10% 90%, color-mix(in oklab, var(--invitation-accent) 20%, transparent), transparent 70%); }
+.is-floral .scene-piece { width:16px; height:22px; border-radius:70% 8% 70% 30%; background:linear-gradient(140deg, color-mix(in oklab, var(--invitation-accent) 30%, #ffe9e2), color-mix(in oklab, var(--invitation-accent) 60%, #f0b9ad)); opacity:.55; rotate:var(--r); animation-name:petal-fall; animation-direction:normal; animation-timing-function:linear; top:-8%; }
+/* Atelier: fine gold dust over midnight. */
+.invite-scene.is-atelier { background:#0b101d; }
+.invite-scene.is-atelier .scene-light { background:repeating-conic-gradient(from 0deg at 50% 118%, color-mix(in oklab, var(--invitation-accent) 24%, transparent) 0 .35deg, transparent .35deg 6deg); -webkit-mask-image:linear-gradient(0deg, #000, transparent 78%); mask-image:linear-gradient(0deg, #000, transparent 78%); }
+.is-atelier .scene-piece { width:4px; height:4px; border-radius:50%; background:color-mix(in oklab, var(--invitation-accent) 55%, #ffe9b8); box-shadow:0 0 10px color-mix(in oklab, var(--invitation-accent) 60%, #ffe9b8); animation-name:dust; }
+html.vowlink-light .invite-scene.is-atelier { background:#ece4d2; }
+.event-onboarding .scene-atelier .invite-hero-art::after { background:none; }
+/* Summit fills its own stage, so the page behind stays calm. */
+.invite-scene.is-summit .scene-light { background:radial-gradient(50% 60% at 80% 0%, color-mix(in oklab, var(--invitation-accent) 24%, transparent), transparent 70%); }
+/* Laurel: honours light, turning very slowly. */
+.invite-scene.is-laurel .scene-light { inset:-60%; background:repeating-conic-gradient(color-mix(in oklab, var(--invitation-accent) 20%, transparent) 0 5deg, transparent 5deg 15deg); -webkit-mask-image:radial-gradient(closest-side, #000, transparent 62%); mask-image:radial-gradient(closest-side, #000, transparent 62%); animation:slow-turn 160s linear infinite; }
+.is-laurel .scene-piece { width:7px; height:16px; border-radius:100% 0; background:color-mix(in oklab, var(--invitation-accent) 60%, #e7c977); opacity:.5; rotate:var(--r); }
+/* Sanctuary: shafts of light falling through a tall window. */
+.invite-scene.is-sanctuary .scene-light { background:radial-gradient(46% 60% at 50% 0%, color-mix(in oklab, var(--invitation-accent) 34%, #fff4d6 14%), transparent 72%); opacity:.6; }
+.scene-shaft { left:20%; right:auto; width:22%; top:-20%; bottom:-10%; background:linear-gradient(180deg, color-mix(in oklab, var(--invitation-accent) 30%, #fff1cc), transparent 82%); opacity:.16; rotate:16deg; transform-origin:50% 0; animation:shaft 14s ease-in-out infinite alternate; }
+.scene-shaft.is-second { left:58%; width:15%; rotate:-12deg; animation-duration:18s; }
+.is-sanctuary .scene-piece { width:5px; height:5px; border-radius:50%; background:#fff1cc; opacity:.4; }
+/* Confetti: bold paper shapes. */
+.invite-scene.is-confetti { background:color-mix(in oklab, var(--invitation-accent) 24%, #1b1420); }
+html.vowlink-light .invite-scene.is-confetti { background:color-mix(in oklab, var(--invitation-accent) 22%, #fff3e8); }
+.is-confetti .scene-piece { width:22px; height:22px; background:#f6c35b; rotate:var(--r); opacity:.9; }
+.is-confetti .scene-piece.is-1 { border-radius:50%; background:#e86a8a; } .is-confetti .scene-piece.is-2 { height:8px; width:30px; border-radius:8px; background:#5fb3a1; } .is-confetti .scene-piece.is-3 { border-radius:50% 50% 0 0; height:12px; background:#f2906b; }
+/* Blank: one plain colour, chosen by the organizer. */
+.invite-scene.is-blank { background:color-mix(in oklab, var(--invitation-accent) 16%, var(--surface-0)); }
+.event-onboarding :is(.scene-confetti, .scene-blank, .scene-sanctuary, .scene-summit, .scene-laurel) .invite-hero-art::after { background:none; }
+.stage > .invite-scene { border-radius:inherit; }
+
+/* ---------- Cards ---------- */
+/* Any notice on a card follows the card's own paper, not the page theme. */
+.event-onboarding .event-invitation-card :is(.event-lifecycle-notice, .event-notice) { background:color-mix(in srgb, currentColor 6%, transparent); border-color:color-mix(in srgb, currentColor 20%, transparent); color:inherit; }
+.event-onboarding .event-invitation-card .event-lifecycle-notice svg { color:var(--invitation-accent); }
+.event-invitation-card.tone-dark .rsvp-deadline { color:rgba(241,235,221,.68); }
+.event-onboarding .invite-stack .event-invitation-card h2.card-names { font-size:clamp(38px, 8.6vw, 62px) !important; line-height:1.06; text-wrap:balance; }
+.invite-hero .invite-stack:has(.event-template-confetti) { width:min(100%, 680px); }
+.event-onboarding .event-invitation-card.event-template-confetti { border:3px solid var(--invitation-accent) !important; border-radius:28px; box-shadow:10px 12px 0 color-mix(in oklab, var(--invitation-accent) 70%, #000 18%); }
+.event-onboarding .invite-stack .event-template-confetti.font-script h2.card-names { font-size:clamp(52px, 13vw, 104px) !important; line-height:1; }
+/* Keep words and buttons clear of the printed frame on narrow cards. */
+@container (max-width:520px) { .event-onboarding .event-template-minimalist.imagery-motif .event-invitation-content { padding:14px 14px 34px; } }
+/* Sanctuary's paper is itself the window. */
+.event-onboarding .event-invitation-card.event-template-sanctuary { border-radius:1000px 1000px 10px 10px / 560px 560px 10px 10px; }
+/* Laurel opens out like a certificate when there is room. */
+.invite-hero .invite-stack:has(.event-template-laurel) { width:min(100%, 860px); }
+.event-onboarding .event-invitation-card.event-template-laurel { outline:1px solid color-mix(in srgb, var(--invitation-accent) 45%, transparent); outline-offset:-9px; }
+.event-invitation-card.event-template-laurel .motif-crest { width:112px; }
+@container (min-width:700px) { .event-template-laurel .card-body { display:grid; justify-items:center; max-width:640px; margin:0 auto; } }
+
+/* ---------- Summit: a stage, not a card ---------- */
+.invite-hero:has(.invite-stack .event-template-summit) { padding:84px clamp(10px, 2vw, 28px) 28px; min-height:0; }
+.invite-hero:has(.invite-stack .event-template-summit)::after { display:none; }
+.invite-stack:has(.event-template-summit) { width:min(100%, 1320px); }
+.event-invitation-card.event-template-summit.event-template-summit.event-template-summit { --glow:color-mix(in oklab, var(--invitation-accent) 60%, #31c6e8); border:1px solid color-mix(in srgb, var(--invitation-accent) 26%, transparent) !important; border-radius:clamp(16px, 2.4vw, 30px); text-align:left; }
+.event-invitation-card.event-template-summit.tone-light.tone-light.tone-light { background:radial-gradient(60% 80% at 92% 0%, color-mix(in oklab, var(--invitation-accent) 24%, transparent), transparent 70%), radial-gradient(50% 70% at 0% 100%, color-mix(in oklab, var(--glow) 18%, transparent), transparent 70%), #f7f9fc; }
+.event-invitation-card.event-template-summit.tone-dark.tone-dark.tone-dark { --accent-on-dark:color-mix(in oklab, var(--invitation-accent) 58%, #fff); background:radial-gradient(60% 85% at 92% 0%, color-mix(in oklab, var(--invitation-accent) 55%, transparent), transparent 70%), radial-gradient(55% 75% at 0% 100%, color-mix(in oklab, var(--glow) 30%, transparent), transparent 70%), #090c18; color:#f3f4fa; }
+.event-invitation-card.event-template-summit.layout-centered { text-align:center; }
+.event-onboarding .event-template-summit .card-names { margin:14px 0 !important; font-weight:600 !important; letter-spacing:-.045em !important; line-height:.96 !important; }
+.event-onboarding .event-template-summit.font-modern .card-names { color:inherit !important; }
+.event-onboarding .event-template-summit:not(.font-modern) .card-names { letter-spacing:-.02em !important; font-weight:500 !important; }
+.event-template-summit .event-eyebrow { display:inline-flex; align-items:center; gap:10px; margin:0; letter-spacing:.02em !important; text-transform:none !important; font-size:15px !important; }
+.event-template-summit .event-eyebrow::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; animation:live-dot 2.4s ease-out infinite; }
+.event-template-summit .event-invitation-title { font-size:17px; opacity:.86; }
+.event-template-summit .card-body > hr { display:none; }
+.event-template-summit .card-head { display:flex; flex-direction:column; align-items:flex-start; }
+.event-template-summit.layout-centered .card-head { align-items:center; }
+.event-template-summit .card-photo.is-portrait { order:-1; width:88px; margin:0 0 22px !important; padding:0; border-radius:22px; background:none; box-shadow:0 0 0 1px color-mix(in srgb, currentColor 22%, transparent), 0 18px 44px color-mix(in oklab, var(--invitation-accent) 45%, transparent); }
+.event-template-summit .card-photo.is-portrait img { border-radius:22px; }
+.event-template-summit .card-photo.is-banner { order:9; margin:26px 0 0; aspect-ratio:16/9; border-radius:18px; box-shadow:0 26px 60px rgba(4,8,20,.34); }
+.event-template-summit .card-body { margin-top:26px; padding:22px; border:1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius:20px; background:color-mix(in oklab, var(--invitation-accent) 7%, rgba(255,255,255,.93)); box-shadow:0 24px 60px rgba(4,8,20,.16); }
+.event-template-summit.tone-dark .card-body { background:color-mix(in oklab, var(--invitation-accent) 12%, rgba(14,18,34,.93)); }
+.event-template-summit .card-body > p { margin:8px 0; }
+.event-template-summit .card-date { margin:20px 0 2px !important; font:500 24px/1.22 var(--font-ui) !important; letter-spacing:-.02em !important; }
+.event-template-summit .invite-rsvp { justify-items:start; text-align:left; margin-top:20px; }
+.event-onboarding .event-template-summit .invite-rsvp .btn.is-primary { width:100%; border-radius:12px; }
+.event-template-summit.layout-centered :is(.invite-rsvp) { justify-items:center; text-align:center; }
+.invite-stack .event-invitation-card.event-template-summit { padding:clamp(28px, 4.6vw, 72px) clamp(18px, 5vw, 76px); }
+.invite-stack .event-invitation-card.event-template-summit.layout-split .card-head { margin:0; padding:0; background:none; border:0; }
+@container (min-width:820px) {
+  .event-invitation-card.event-template-summit:not(.layout-centered) .event-invitation-content { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,.8fr); gap:clamp(32px, 5cqi, 80px); align-items:center; min-height:min(62svh, 560px); }
+  .event-onboarding .event-template-summit:not(.layout-centered) h2.card-names { font-size:clamp(56px, 8.6cqi, 124px) !important; }
+  .event-template-summit:not(.layout-centered) .card-body { margin:0; padding:30px; }
+  .event-template-summit.layout-centered .event-invitation-content { max-width:860px; margin:0 auto; }
+}
+.summit-field { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; color:color-mix(in oklab, var(--invitation-accent) 80%, currentColor); }
+.summit-grid { position:absolute; inset:-60px; background-image:linear-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px); background-size:60px 60px; -webkit-mask-image:radial-gradient(70% 80% at 80% 10%, #000, transparent 76%); mask-image:radial-gradient(70% 80% at 80% 10%, #000, transparent 76%); animation:grid-slide 16s linear infinite; }
+.summit-glow { position:absolute; width:46%; aspect-ratio:1; right:-6%; top:-20%; border-radius:50%; background:radial-gradient(closest-side, color-mix(in oklab, var(--invitation-accent) 60%, transparent), transparent); opacity:.6; animation:glow-drift 12s ease-in-out infinite alternate; }
+.summit-field svg { position:absolute; inset:0; width:100%; height:100%; opacity:.6; }
+.summit-orbits ellipse { transform-origin:760px 226px; animation:slow-turn 70s linear infinite; } .summit-orbits ellipse:nth-child(2) { animation-duration:110s; animation-direction:reverse; }
+.summit-link { opacity:.5; stroke-dasharray:1; }
+.summit-node { transform-box:fill-box; transform-origin:center; animation:node 4.6s calc(var(--i) * .55s) ease-in-out infinite; }
+.template-thumb :is(.summit-field, .card-confetti) *, .template-thumb .event-eyebrow::before { animation:none !important; }
+
+/* ---------- Reveals ---------- */
+.invite-experience.is-waiting .invite-unfold { animation:none; opacity:0; }
+.invite-experience .event-invitation-content > * > * { animation:line-in .7s var(--ease-out) both; }
+.invite-experience .card-head > :nth-child(1) { animation-delay:.16s; } .invite-experience .card-head > :nth-child(2) { animation-delay:.24s; } .invite-experience .card-head > :nth-child(3) { animation-delay:.32s; } .invite-experience .card-head > :nth-child(n+4) { animation-delay:.4s; }
+.invite-experience .card-body > :nth-child(-n+4) { animation-delay:.44s; } .invite-experience .card-body > :nth-child(n+5) { animation-delay:.52s; }
+.invite-experience.is-waiting .event-invitation-content > * > * { animation:none; }
+.invite-experience .summit-link { animation:link-draw 1.1s calc(.4s + var(--i) * .1s) var(--ease-out) both; }
+/* Sections arrive as they are scrolled to, where the browser supports it. No script, and never hidden without support. */
+@media (prefers-reduced-motion:no-preference) { @supports (animation-timeline:view()) {
+  .invite-experience :is(.invite-glance-card, .event-public-section, .event-faq) { animation:section-in linear both; animation-timeline:view(); animation-range:entry 0% entry 55%; }
+} }
+.invite-countdown.is-today strong { font-size:44px; }
+.invite-countdown.is-live { gap:clamp(8px, 2vw, 14px); letter-spacing:0; text-transform:none; }
+.countdown-unit { display:grid; justify-items:center; gap:6px; min-width:clamp(66px, 19vw, 92px); padding:14px 8px 12px; border:1px solid var(--line); border-radius:16px; background:color-mix(in srgb, var(--surface-1) 88%, transparent); }
+.invite-countdown .countdown-unit strong { font-size:clamp(30px, 8vw, 42px); font-variant-numeric:tabular-nums lining-nums; animation:tick .3s var(--ease-out); }
+.countdown-unit small { color:var(--ink-muted); font-size:13px; }
+.invite-glance-card { transition:transform .25s var(--ease), border-color .25s var(--ease); } .invite-glance-card:hover { border-color:color-mix(in srgb, var(--persona) 50%, var(--line)); }
+
+@container (max-width:600px) { .summit-link, .summit-node { display:none; } }
+.invite-sections .event-public-sections { width:100%; }
+/* Sections speak the template's language, in the organizer's accent. */
+/* --persona-ink is the text ON an accent fill, so the two always change together. */
+.event-onboarding .invite-experience { --persona:color-mix(in oklab, var(--invitation-accent) 52%, #fff); --persona-ink:#10131c; --persona-soft:color-mix(in oklab, var(--invitation-accent) 22%, transparent); }
+html.vowlink-light .event-onboarding .invite-experience { --persona:color-mix(in oklab, var(--invitation-accent) 88%, #000); --persona-ink:#fff; --persona-soft:color-mix(in oklab, var(--invitation-accent) 12%, transparent); }
+/* Organizers can pick any accent: keep very dark or very pale ones readable. */
+@supports (color:oklch(from red l c h)) {
+  .event-onboarding .invite-experience { --persona:oklch(from var(--invitation-accent) max(l, .76) min(c, .13) h); }
+  html.vowlink-light .event-onboarding .invite-experience { --persona:oklch(from var(--invitation-accent) min(l, .5) c h); }
+  .event-invitation-card.event-invitation-card.tone-light { --accent-on-light:oklch(from var(--invitation-accent) min(l, .55) c h); }
+  .event-invitation-card.tone-light > * { --invitation-accent:var(--accent-on-light); }
+  .event-invitation-card.event-template-summit.event-template-summit.tone-dark.tone-dark.tone-dark { --accent-on-dark:oklch(from var(--invitation-accent) max(l, .76) min(c, .13) h); }
+}
+.event-onboarding .scene-summit .event-schedule-list time, .event-onboarding .scene-summit .event-schedule-list li > :first-child { color:var(--persona); }
+.scene-summit :is(.invite-countdown strong, .invite-glance-card p) { font-family:var(--font-ui); letter-spacing:-.02em; }
+.event-onboarding .scene-summit .invite-glance, .scene-summit .invite-sections { width:min(100% - 20px, 1240px); max-width:1240px; }
+.event-onboarding .scene-summit :is(.event-public-section, .event-faq) > h2 { font:500 clamp(28px, 4vw, 44px)/1.05 var(--font-ui) !important; letter-spacing:-.035em; text-align:left; }
+.event-onboarding .scene-summit :is(.event-public-section, .event-faq) > h2::before { margin-left:0; height:3px; border-radius:3px; }
+.event-onboarding .scene-summit .event-entry-pass > h2::before { margin-left:auto; }
+.scene-confetti :is(.invite-glance-card, .event-public-section, .event-faq, .countdown-unit) { border-radius:26px !important; border-width:2px; }
+.scene-sanctuary .invite-glance-card { text-align:center; } .scene-sanctuary .invite-glance-card::before { opacity:0; }
+
+/* ---------- Yes! ---------- */
+.celebration { position:fixed; inset:0; z-index:70; overflow:hidden; pointer-events:none; }
+.celebration i { position:absolute; left:50%; top:46%; width:11px; height:11px; border-radius:50%; background:#d8b76a; opacity:0; animation:burst 2.3s var(--d) cubic-bezier(.12,.8,.3,1) both; }
+.celebration .is-1 { background:#f4e3b5; width:7px; height:15px; border-radius:70% 8% 70% 30%; } .celebration .is-2 { background:#b98f3f; width:6px; height:6px; }
+.celebration.is-birthday .is-0 { background:#e86a8a; } .celebration.is-birthday .is-1 { background:#f6c35b; border-radius:3px; } .celebration.is-birthday .is-2 { background:#5fb3a1; width:14px; height:6px; border-radius:4px; } .celebration.is-birthday .is-3 { background:#f2906b; }
+.celebration.is-occasion i { border-radius:2px; background:#7fb9d8; width:10px; height:4px; } .celebration.is-occasion .is-1 { background:#d8b76a; } .celebration.is-occasion .is-2 { background:#5fb3a1; }
+
+/* ---------- Organizer: choose and preview an opening ---------- */
+.opening-picker { display:grid; gap:10px; }
+.event-onboarding .event-form label.opening-option { position:relative; display:grid; grid-template-columns:42px minmax(0,1fr); gap:14px; align-items:center; margin:0; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface-1); cursor:pointer; transition:border-color .16s, background .16s; }
+.opening-option:hover { border-color:var(--line-strong); }
+.event-onboarding .event-form label.opening-option:has(input:checked) { border-color:var(--persona); background:var(--persona-soft); }
+.opening-option:has(input:focus-visible) { outline:2px solid var(--persona); outline-offset:2px; }
+.event-onboarding .opening-option input { position:absolute; width:1px; height:1px; min-height:0; opacity:0; }
+.opening-option-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:var(--surface-2); color:var(--persona); } .opening-option-icon svg { width:20px; height:20px; }
+.opening-option strong { display:block; color:var(--ink); font-weight:500; } .opening-option small { display:block; color:var(--ink-muted); font-size:13px; line-height:1.4; }
+.opening-play { justify-self:start; }
+.invite-preview { width:100vw; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border:0; background:var(--surface-0, #0a0f1a); overflow:hidden auto; }
+.invite-preview::backdrop { background:#05080f; }
+.invite-preview .invite-page-v2 { padding-bottom:110px !important; }
+.invite-preview-bar { position:sticky; bottom:16px; z-index:50; display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; width:fit-content; max-width:calc(100% - 24px); margin:-100px auto 16px; padding:10px 10px 10px 20px; border:1px solid rgba(216,183,106,.32); border-radius:20px; background:#101726; color:#f4efe4; box-shadow:0 18px 50px rgba(0,0,0,.45); font-family:'Jost',system-ui,sans-serif; }
+.invite-preview-bar p { margin:0; font-size:13px; } .invite-preview-bar p span { display:block; color:rgba(244,239,228,.7); }
+.invite-preview-bar .btn { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:8px 16px; border:1px solid rgba(244,239,228,.26); border-radius:12px; background:transparent; color:inherit; font:500 14px 'Jost',sans-serif; cursor:pointer; } .invite-preview-bar .btn.is-primary { background:#d8b76a; border-color:#d8b76a; color:#1a1305; }
+.invite-preview:has(.opening:not(.is-leaving)) .invite-preview-bar { visibility:hidden; }
+
+/* RSVP sheet arrives instead of appearing. */
+.event-rsvp-dialog[open] { animation:sheet-in .32s cubic-bezier(.16,1,.3,1); } .event-rsvp-dialog[open]::backdrop { animation:backdrop-in .24s ease-out; }
+
+@keyframes mark-breathe { 50% { transform:scale(1.08); opacity:.7; } }
+@keyframes piece-drift { to { transform:translate(22px,-38px) rotate(50deg); } }
+@keyframes petal-fall { to { transform:translate(90px,118vh) rotate(320deg); } }
+@keyframes dust { 0% { opacity:.1; } 50% { opacity:.85; } 100% { opacity:.1; transform:translate(16px,-44px); } }
+@keyframes slow-turn { to { transform:rotate(360deg); } }
+@keyframes shaft { to { transform:rotate(5deg); opacity:.26; } }
+@keyframes live-dot { 0% { box-shadow:0 0 0 0 currentColor; } 70%, 100% { box-shadow:0 0 0 9px transparent; } }
+@keyframes grid-slide { to { transform:translate(60px,60px); } }
+@keyframes glow-drift { to { transform:translate(-18%,14%) scale(1.12); } }
+@keyframes node { 50% { transform:scale(1.7); opacity:.5; } }
+@keyframes link-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+@keyframes line-in { from { opacity:0; transform:translateY(16px); } }
+@keyframes section-in { from { opacity:.15; transform:translateY(36px); } }
+@keyframes tick { from { transform:translateY(-5px); opacity:.4; } }
+@keyframes burst { 0% { opacity:0; transform:translate(-50%,-50%) scale(.3); } 12% { opacity:1; } 60% { opacity:1; } 100% { opacity:0; transform:translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 30vh)) rotate(var(--spin)); } }
+@keyframes sheet-in { from { opacity:0; transform:translateY(26px) scale(.98); } }
+@keyframes backdrop-in { from { opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .invite-page-v2 *, .invite-page-v2 *::before, .invite-page-v2 *::after, .stage *, .event-rsvp-dialog { animation:none !important; } .invite-experience.is-waiting .invite-unfold { opacity:1; } .scene-piece.is-floral, .is-floral .scene-piece { top:var(--y); } .celebration { display:none; } }
+.event-onboarding .event-rsvp-dialog button:not([type=submit]) { border-color:color-mix(in srgb, currentColor 34%, transparent); }
+.event-onboarding .opening-option .template-badge { margin-left:8px; }

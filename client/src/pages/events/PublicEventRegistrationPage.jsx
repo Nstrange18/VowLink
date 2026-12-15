@@ -7,7 +7,7 @@ import { toast } from '../../utils/toast'
 import { persona as personaOf } from './eventCatalog'
 import EventInvitationCard from './EventInvitationCard'
 import EventPublicSections from './EventPublicSections'
-import EventArt from './EventArt'
+import InvitationScene from './InvitationScene'
 import './eventStudio.css'
 import './eventSetup.css'
 import useErrorToast from '../../utils/useErrorToast'
@@ -49,9 +49,9 @@ function Registration({ slug }) {
   }
   const persona = data ? personaOf(data.event.type) : 'occasion'
   const registration = data?.registration
-  return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}`}>
+  return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}${data ? ` scene-${data.settings.template}` : ''}`} style={data ? { '--invitation-accent': data.settings.accent } : undefined}>
     <section className="invite-hero" aria-label="Event registration">
-      {data && <div className="invite-hero-art"><EventArt event={data.event} /></div>}
+      {data && <div className="invite-hero-art"><InvitationScene event={data.event} template={data.settings.template} /></div>}
       <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading event…</p>}

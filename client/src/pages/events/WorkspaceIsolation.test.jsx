@@ -12,6 +12,8 @@ vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(),
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
+// The bell makes its own request; these tests script the order of page requests.
+vi.mock('./NotificationBell', () => ({ default: () => null, notificationsChanged: () => {} }))
 const A1 = { id: 'A1', type: 'wedding', setupState: 'draft', revision: 0, shared: { title: 'Wedding A1' }, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } }
 const A2 = { id: 'A2', type: 'birthday', setupState: 'draft', revision: 0, shared: { title: 'Birthday A2' }, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } }
 function deferred() {
