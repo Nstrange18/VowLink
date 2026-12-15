@@ -8,36 +8,66 @@ import { useAdminData, Loading, Failed, Empty, SectionHead, Segmented, Select, P
 export function PlatformSection({ can = () => false }) {
   const { data, error, reload } = useAdminData('/admin/platform', null, { title: 'Could not load platform status' })
   return <>
-    <SectionHead eyebrow="Super Admin" title="Platform" intro="Switches, providers and health. Read-only: configuration is changed on the server host, never from this page. Keys and secrets are never shown." />
+    <SectionHead eyebrow="Super Admin" title="Platform" intro="How this server is set up: switches, connected services and scheduled jobs. Read-only: settings change on the server host, never here, and keys are never shown." />
     {!data && !error && <Loading />}
     {!data && error && <Failed retry={reload} />}
-    {data && <div className="sa-detail-grid">
-      <section className="event-panel"><h2>Health</h2>
-        <Facts items={[['Database', data.database.state === 'up' ? `Up · ${data.database.name} · ${data.database.latencyMs} ms` : 'Down'], ['Environment', `${data.environment.nodeEnv}${data.environment.production ? ' (production)' : ''}`],
-          ['Version', data.environment.commit], ['Uptime', `${data.environment.uptimeMinutes} min`], ['Node', data.environment.node]]} />
-      </section>
-      <section className="event-panel"><h2>Feature switches</h2>
-        <ul className="sa-status-list">{data.flags.map(f => <li key={f.key}><span><strong>{f.label}</strong><small>{f.key}{f.note ? ` · ${f.note}` : ''}</small></span>
-          {'on' in f ? <Chip tone={f.on ? 'is-success' : 'is-quiet'}>{f.on ? 'On' : 'Off'}</Chip> : <Chip>{label(f.value)}</Chip>}</li>)}</ul>
-      </section>
-      <section className="event-panel"><h2>Providers</h2>
-        <ul className="sa-status-list">{data.providers.map(p => <li key={p.key}><span><strong>{p.label}</strong>{p.mode && <small>Mode: {label(p.mode)}</small>}</span>
-          <Chip tone={p.configured ? 'is-success' : 'is-warning'}>{p.configured ? 'Configured' : 'Not configured'}</Chip></li>)}</ul>
-      </section>
-      <section className="event-panel"><h2>Templates</h2>
-        <ul className="sa-status-list">{data.templates.whatsapp.map(t => <li key={t.name}><span><strong>WhatsApp: {t.name}</strong><small>{t.use} · {t.language}</small></span><Chip tone={t.approved ? 'is-success' : 'is-warning'}>{t.approved ? 'Approved' : 'Not approved'}</Chip></li>)}
-          {data.templates.email.map(t => <li key={t.name}><span><strong>Email: {t.name}</strong></span><Chip>In code</Chip></li>)}</ul>
-        <p className="event-muted">{data.templates.note}</p>
-      </section>
-      <section className="event-panel"><h2>Media and storage</h2>
-        <Facts items={[['Approved vendors without photos', data.media.approvedVendorsWithoutPhotos]]} /><p className="event-muted">{data.media.note}</p>
-      </section>
-      <section className="event-panel"><h2>Background jobs</h2>
-        <ul className="sa-status-list">{data.jobs.map(j => <li key={j.name}><span><strong>{j.name}</strong>{j.note && <small>{j.note}</small>}</span><Chip tone={j.state === 'off' || j.state === 'none' ? 'is-quiet' : 'is-accent'}>{label(j.state)}</Chip></li>)}</ul>
-      </section>
-    </div>}
+    {data && <PlatformBody data={data} />}
     {data && <LifecyclePreview can={can} />}
   </>
+}
+
+const PROVIDER_ICONS = { paystack: 'lucide:credit-card', whatsapp: 'lucide:message-circle', email: 'lucide:mail', media: 'lucide:image', ai: 'lucide:sparkles' }
+const PROVIDER_USE = { paystack: 'Event plans, WhatsApp credits, vendor listings', whatsapp: 'One-Send invitations', email: 'Account, RSVP and reminder emails', media: 'Event artwork and vendor photos', ai: 'Invitation wording suggestions' }
+
+function PlatformBody({ data }) {
+  const db = data.database, env = data.environment
+  const ready = data.providers.filter(p => p.configured).length
+  const wa = data.templates.whatsapp
+  // Things still standing between this server and a live launch, worked out
+  // from what the server reports. Informational only.
+  const gaps = [
+    ...data.providers.filter(p => !p.configured && p.key !== 'ai').map(p => `${p.label} is not connected`),
+    data.providers.find(p => p.key === 'paystack' && p.configured && p.mode === 'test') && 'Paystack is in test mode',
+    ...wa.filter(t => !t.approved).map(t => `WhatsApp template ${t.name} is not approved by Meta`),
+  ].filter(Boolean)
+  const switches = data.flags.filter(f => 'on' in f), modes = data.flags.filter(f => !('on' in f))
+  return <>
+    <div className="sa-tiles sa-platform-tiles">
+      <PlatformTile icon="lucide:database" label="Database" value={db.state === 'up' ? 'Up' : 'Down'} note={db.state === 'up' ? `${db.name} · ${db.latencyMs} ms` : 'Not reachable'} tone={db.state === 'up' ? 'is-success' : 'is-danger'} />
+      <PlatformTile icon="lucide:server" label="Environment" value={env.production ? 'Production' : label(env.nodeEnv)} note={`Version ${env.commit} · Node ${env.node}`} />
+      <PlatformTile icon="lucide:timer" label="Running for" value={env.uptimeMinutes < 120 ? `${env.uptimeMinutes} min` : `${Math.round(env.uptimeMinutes / 60)} h`} note="Since the last restart" />
+      <PlatformTile icon="lucide:plug" label="Services connected" value={`${ready} of ${data.providers.length}`} note={ready === data.providers.length ? 'All connected' : 'See below'} tone={ready === data.providers.length ? 'is-success' : 'is-warning'} />
+    </div>
+    {gaps.length > 0 && <section className="event-panel sa-launch-gaps"><h2><Icon icon="lucide:rocket" aria-hidden="true" />Before going live <small>{gaps.length}</small></h2>
+      <ul>{gaps.map(g => <li key={g}><Icon icon="lucide:circle-dashed" aria-hidden="true" />{g}</li>)}</ul></section>}
+    <div className="sa-detail-grid">
+      <section className="event-panel"><h2>Connected services</h2>
+        <ul className="sa-service-list">{data.providers.map(p => <li key={p.key}><span className="sa-service-icon" aria-hidden="true"><Icon icon={PROVIDER_ICONS[p.key] || 'lucide:plug'} /></span>
+          <span><strong>{p.label}</strong><small>{PROVIDER_USE[p.key]}{p.mode ? ` · ${label(p.mode)} mode` : ''}</small></span>
+          <Chip tone={p.configured ? 'is-success' : 'is-warning'}>{p.configured ? 'Connected' : 'Not set up'}</Chip></li>)}</ul>
+        <p className="sa-footnote"><Icon icon="lucide:image" aria-hidden="true" />{data.media.approvedVendorsWithoutPhotos} approved vendor{data.media.approvedVendorsWithoutPhotos === 1 ? '' : 's'} without photos. {data.media.note}</p>
+      </section>
+      <section className="event-panel"><h2>Feature switches</h2>
+        <ul className="sa-switch-list">{switches.map(f => <li key={f.key}><span><strong>{f.label}</strong><small>{f.note || f.key}</small></span>
+          <span className={`sa-state${f.on ? ' is-on' : ''}`}><span aria-hidden="true" />{f.on ? 'On' : 'Off'}</span></li>)}</ul>
+        {modes.length > 0 && <dl className="sa-mode-list">{modes.map(f => <div key={f.key}><dt>{f.label}</dt><dd><Chip>{label(f.value)}</Chip></dd></div>)}</dl>}
+      </section>
+      <section className="event-panel"><h2>Scheduled jobs</h2>
+        <ul className="sa-status-list">{data.jobs.map(j => <li key={j.name}><span><strong>{j.name}</strong>{j.note && <small>{j.note}</small>}</span><Chip tone={j.state === 'off' || j.state === 'none' ? 'is-quiet' : 'is-accent'}>{label(j.state)}</Chip></li>)}</ul>
+      </section>
+      <section className="event-panel"><h2>Message templates</h2>
+        <ul className="sa-status-list">{wa.map(t => <li key={t.name}><span><strong>WhatsApp · {t.name}</strong><small>{t.use} · {t.language}</small></span><Chip tone={t.approved ? 'is-success' : 'is-warning'}>{t.approved ? 'Approved' : 'Awaiting Meta'}</Chip></li>)}</ul>
+        <details className="sa-template-details"><summary>{data.templates.email.length} email templates, kept in code</summary>
+          <ul>{data.templates.email.map(t => <li key={t.name}>{t.name}</li>)}</ul></details>
+        <p className="event-muted sa-small">{data.templates.note}</p>
+      </section>
+    </div>
+  </>
+}
+
+function PlatformTile({ icon, label: name, value, note, tone = '' }) {
+  return <div className="sa-tile surface"><span className={`sa-tile-icon ${tone}`} aria-hidden="true"><Icon icon={icon} /></span>
+    <span className="sa-tile-copy"><small>{name}</small><strong>{value}</strong>{note && <em>{note}</em>}</span></div>
 }
 
 export function NotificationsSection({ can }) {

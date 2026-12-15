@@ -191,3 +191,66 @@ html.vowlink-light .sa-dialog-fields textarea, html.vowlink-light .sa-dialog-fie
   .super-admin .vendor-review-flags .chip { white-space:normal; max-width:100%; text-align:left; }
   .super-admin .vendor-review-list a > svg:last-child { grid-area:chev; }
 }
+
+/* Vendor profile card (admin vendor detail) */
+.sa-vendor-profile { display:grid; gap:var(--space-5); }
+.sa-vendor-profile-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px var(--space-4); }
+.sa-vendor-profile-head h2 { margin:0 !important; }
+.sa-vendor-profile-head p { margin:0; font-size:13px; }
+.sa-vendor-profile-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,300px); gap:var(--space-5); align-items:start; }
+.sa-vendor-profile-main { display:grid; gap:var(--space-4); }
+.sa-vendor-description { margin:0; font:400 19px/1.45 var(--font-display); color:var(--ink); }
+.sa-vendor-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); margin:0; }
+.sa-vendor-stats div { padding:var(--space-3) var(--space-4); border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-2); }
+.sa-vendor-stats dt { color:var(--ink-muted); font-size:12px; letter-spacing:.04em; text-transform:uppercase; }
+.sa-vendor-stats dd { margin:4px 0 0; font-size:16px; font-weight:500; }
+.sa-vendor-group { display:grid; gap:var(--space-2); }
+.sa-vendor-profile h3 { margin:0; color:var(--ink-muted); font:500 12px var(--font-ui); letter-spacing:.08em; text-transform:uppercase; }
+.sa-vendor-profile h3 small { margin-left:6px; color:var(--ink-faint); letter-spacing:0; text-transform:none; }
+.sa-tag-list { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+.sa-tag-list li { padding:5px 12px; border:1px solid var(--line-strong); border-radius:999px; font-size:13px; }
+.sa-package-list { display:grid; gap:0; margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:var(--radius-md); }
+.sa-package-list li { display:flex; justify-content:space-between; gap:var(--space-3); padding:10px var(--space-4); font-size:14px; }
+.sa-package-list li + li { border-top:1px solid var(--line); }
+.sa-package-list strong { color:var(--persona); font-weight:500; font-variant-numeric:tabular-nums; }
+.sa-vendor-contact { display:grid; gap:var(--space-3); padding:var(--space-4); border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-2); }
+.sa-vendor-contact ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.sa-vendor-contact li { display:flex; align-items:center; gap:10px; min-width:0; font-size:14px; }
+.sa-vendor-contact li svg { flex:none; color:var(--persona); }
+.sa-vendor-contact a { color:var(--ink); overflow-wrap:anywhere; }
+.sa-portfolio { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--space-2); margin:0; padding:0; list-style:none; }
+.sa-portfolio a { display:block; aspect-ratio:4/3; overflow:hidden; border-radius:var(--radius-md); }
+.sa-portfolio img { width:100%; height:100%; object-fit:cover; transition:transform var(--dur-2, 200ms) var(--ease, ease); }
+.sa-portfolio a:hover img { transform:scale(1.04); }
+@media (max-width:900px) { .sa-vendor-profile-body { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:420px) { .sa-vendor-stats { grid-template-columns:minmax(0,1fr); } .sa-portfolio { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Platform page */
+.sa-tile-icon.is-success { background:color-mix(in srgb, var(--success, #3fa776) 16%, transparent); color:var(--success, #3fa776); }
+.sa-platform-tiles .sa-tile-copy strong { font-size:24px; }
+.sa-launch-gaps { border-color:color-mix(in srgb, var(--warning) 40%, var(--line)) !important; background:color-mix(in srgb, var(--warning) 6%, var(--event-panel, var(--surface-1))) !important; }
+.sa-launch-gaps h2 { align-items:center !important; }
+.sa-launch-gaps h2 svg { color:var(--warning); width:20px; height:20px; }
+.sa-launch-gaps ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:8px 24px; margin:0; padding:0; list-style:none; }
+.sa-launch-gaps li { display:flex; gap:10px; align-items:flex-start; font-size:14px; }
+.sa-launch-gaps li svg { flex:none; margin-top:2px; color:var(--warning); }
+.sa-service-list, .sa-switch-list { display:grid; margin:0; padding:0; list-style:none; }
+.sa-service-list li, .sa-switch-list li { display:flex; align-items:center; gap:var(--space-3); padding:12px 0; }
+.sa-service-list li + li, .sa-switch-list li + li { border-top:1px solid var(--line); }
+.sa-service-list li > span:nth-child(2), .sa-switch-list li > span:first-child { display:grid; gap:2px; flex:1; min-width:0; }
+.sa-service-list small, .sa-switch-list small { color:var(--ink-faint); font-size:12px; line-height:1.4; }
+.sa-service-list .chip { flex:none; white-space:nowrap; }
+.sa-service-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:10px; background:var(--surface-2); color:var(--persona); }
+.sa-state { display:inline-flex; align-items:center; gap:8px; flex:none; color:var(--ink-muted); font-size:13px; }
+.sa-state > span { width:8px; height:8px; border-radius:50%; background:var(--ink-faint); }
+.sa-state.is-on { color:var(--ink); }
+.sa-state.is-on > span { background:var(--success); box-shadow:0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
+.sa-mode-list { display:grid; gap:8px; margin:var(--space-3) 0 0; padding-top:var(--space-3); border-top:1px solid var(--line); }
+.sa-mode-list div { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); font-size:14px; }
+.sa-mode-list dd { margin:0; }
+.sa-template-details { margin-top:var(--space-3); font-size:14px; }
+.sa-template-details summary { cursor:pointer; color:var(--persona); }
+.sa-template-details ul { margin:8px 0 0; padding-left:18px; color:var(--ink-muted); display:grid; gap:4px; }
+.sa-small { font-size:13px; margin:var(--space-3) 0 0; }
+.sa-vendor-profile, .sa-vendor-profile > *, .sa-vendor-profile-body > * { min-width:0; }
+.sa-vendor-profile .vendor-review-note p, .sa-vendor-description, .sa-reason { overflow-wrap:anywhere; min-width:0; }

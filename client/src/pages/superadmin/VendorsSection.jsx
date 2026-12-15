@@ -81,15 +81,7 @@ function VendorDetail({ id, can }) {
       <Chip tone={status.tone} icon={status.icon}>{status.label}</Chip>{v.verification.verified && <Chip tone="is-success" icon="lucide:badge-check">Verified</Chip>}{v.moderationHold && <Chip tone="is-warning">On hold</Chip>}
     </SectionHead>
     <div className="sa-detail-grid">
-      <section className="event-panel sa-span-2"><h2>Profile</h2>
-        {data.owner && <p className="event-muted">Account <Link to={`/super-admin/users/${data.owner.id}`}>{data.owner.email}</Link> · joined {shortDate(data.owner.joinedAt)} · {data.inquiries} inquiries</p>}
-        <p className="vendor-description">{v.description || 'No description.'}</p>
-        <Facts items={[['Location', `${v.primaryCity}${v.serviceAreas.length ? `, ${v.serviceAreas.join(', ')}` : ''}`], ['Services', v.services.join(', ') || 'None'], ['From', v.priceFromNgn !== null ? naira(v.priceFromNgn) : 'Not given'],
-          ['Contacts', [v.contacts.phone && `+${v.contacts.phone}`, v.contacts.whatsapp && `WhatsApp +${v.contacts.whatsapp}`, v.contacts.publicEmail, v.contacts.website].filter(Boolean).join(' · ') || 'None'],
-          ['Packages', v.packages.map(item => `${item.name}${item.priceNgn !== null ? ` (${naira(item.priceNgn)})` : ''}`).join(', ') || 'None']]} />
-        {v.verification.note && <blockquote className="vendor-review-note"><Icon icon="lucide:lock" aria-hidden="true" /><p><strong>Private note from vendor:</strong> {v.verification.note}</p></blockquote>}
-        {v.portfolio.length > 0 && <ul className="vendor-gallery is-small">{v.portfolio.map((image, index) => <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={`Portfolio ${index + 1}`} /></a></li>)}</ul>}
-      </section>
+      <VendorProfilePanel v={v} owner={data.owner} inquiries={data.inquiries} />
       <section className="event-panel"><h2>1. Verification</h2>
         <p className="event-muted">Is this a real business? Tick every check to show the Verified badge. Verification does not list the vendor or affect payment.</p>
         <ul className="vendor-checks">{v.verification.checks.map(check => <li key={check.key}><button type="button" className="chip-button is-large" aria-pressed={check.verified} disabled={!review || Boolean(busy)} onClick={() => toggleCheck(check.key)}>
@@ -127,4 +119,43 @@ function VendorDetail({ id, can }) {
       <section className="event-panel"><h2>Profile activity</h2>{v.activity.length === 0 && <p className="event-muted">No profile changes yet.</p>}<ol className="sa-timeline">{v.activity.map((item, index) => <li key={index}><span className="sa-timeline-dot" aria-hidden="true" /><div><p><strong>{item.action}</strong></p><p className="event-muted">{dateTime(item.at)} · {item.by}</p>{item.note && <p className="sa-reason">“{item.note}”</p>}</div></li>)}</ol></section>
     </div>
   </>
+}
+
+// Admin view of a vendor profile: what the vendor wrote, how to reach them and
+// their photos, laid out as a card rather than a long list of label rows.
+function VendorProfilePanel({ v, owner, inquiries }) {
+  const c = v.contacts
+  const contacts = [
+    c.phone && ['lucide:phone', `+${c.phone}`, `tel:+${c.phone}`],
+    c.whatsapp && ['lucide:message-circle', `WhatsApp +${c.whatsapp}`, `https://wa.me/${c.whatsapp}`],
+    c.publicEmail && ['lucide:mail', c.publicEmail, `mailto:${c.publicEmail}`],
+    c.website && ['lucide:globe', c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''), c.website],
+  ].filter(Boolean)
+  const places = [v.primaryCity, ...v.serviceAreas.filter(area => area !== v.primaryCity)].filter(Boolean)
+  return <section className="event-panel sa-span-2 sa-vendor-profile">
+    <header className="sa-vendor-profile-head">
+      <h2>Profile</h2>
+      {owner && <p className="event-muted"><Link to={`/super-admin/users/${owner.id}`}>{owner.email}</Link> · joined {shortDate(owner.joinedAt)} · {inquiries} inquir{inquiries === 1 ? 'y' : 'ies'}</p>}
+    </header>
+    <div className="sa-vendor-profile-body">
+      <div className="sa-vendor-profile-main">
+        <p className="sa-vendor-description">{v.description || 'No description.'}</p>
+        <dl className="sa-vendor-stats">
+          <div><dt>Starting price</dt><dd>{v.priceFromNgn !== null ? naira(v.priceFromNgn) : 'Not given'}</dd></div>
+          <div><dt>Serves</dt><dd>{places.join(', ') || 'Not given'}</dd></div>
+        </dl>
+        <div className="sa-vendor-group"><h3>Services</h3>
+          {v.services.length ? <ul className="sa-tag-list">{v.services.map(item => <li key={item}>{item}</li>)}</ul> : <p className="event-muted">None listed.</p>}</div>
+        <div className="sa-vendor-group"><h3>Packages</h3>
+          {v.packages.length ? <ul className="sa-package-list">{v.packages.map(item => <li key={item.name}><span>{item.name}</span><strong>{item.priceNgn !== null ? naira(item.priceNgn) : 'Ask'}</strong></li>)}</ul> : <p className="event-muted">None listed.</p>}</div>
+      </div>
+      <aside className="sa-vendor-contact">
+        <h3>Contact</h3>
+        {contacts.length ? <ul>{contacts.map(([icon, text, href]) => <li key={href}><Icon icon={icon} aria-hidden="true" /><a href={href} target="_blank" rel="noreferrer">{text}</a></li>)}</ul> : <p className="event-muted">No contact details.</p>}
+      </aside>
+    </div>
+    {v.verification.note && <blockquote className="vendor-review-note"><Icon icon="lucide:lock" aria-hidden="true" /><p><strong>Private note from vendor:</strong> {v.verification.note}</p></blockquote>}
+    <div className="sa-vendor-group"><h3>Portfolio <small>{v.portfolio.length} photo{v.portfolio.length === 1 ? '' : 's'}</small></h3>
+      {v.portfolio.length ? <ul className="sa-portfolio">{v.portfolio.map((image, index) => <li key={image.id}><a href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={`Portfolio ${index + 1}`} loading="lazy" /></a></li>)}</ul> : <p className="event-muted">No photos yet.</p>}</div>
+  </section>
 }

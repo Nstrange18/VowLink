@@ -34,6 +34,9 @@ export default function EventInvitationCard({ event, settings, guest, lifecycle,
   const wedding = event.type === 'wedding'
   // The original two templates keep their exact ornaments.
   const classic = ['minimalist', 'floral'].includes(design.template) && design.imagery === 'motif'
+  // Events with no one being celebrated (a meetup, a conference) lead with the
+  // event name; the host moves to the line below instead of taking the headline.
+  const leadTitle = !wedding && event.type !== 'birthday' && !event.host?.honoreeName && Boolean(event.shared.title)
   const greeting = guest.greeting || `Dear ${guest.guestName},`
   // The organizer's own photo or artwork. no-referrer keeps guest links out of image requests.
   const photo = design.photo?.url ? <figure className={`card-photo is-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}`}><img src={design.photo.url} alt="" referrerPolicy="no-referrer" decoding="async" /></figure> : null
@@ -49,8 +52,8 @@ export default function EventInvitationCard({ event, settings, guest, lifecycle,
         {design.template === 'laurel' && design.imagery === 'motif' && !(photo && design.photoPlacement === 'portrait') && <InvitationMotif template="laurel-crest" imagery="motif" />}
         <h2 className="card-names" style={block('coupleNames')}>{wedding
           ? <>{event.wedding.partner1Name}<span className="card-amp" aria-hidden="true">&amp;</span><span className="sr-only"> and </span>{event.wedding.partner2Name}</>
-          : eventNames(event)[0]}</h2>
-        <p className="event-invitation-title">{event.shared.title}</p>
+          : leadTitle ? event.shared.title : eventNames(event)[0]}</h2>
+        {leadTitle ? event.host?.hostName && <p className="event-invitation-title">Hosted by {event.host.hostName}</p> : <p className="event-invitation-title">{event.shared.title}</p>}
         {design.showDescription && event.shared.description && <p className="card-description">{event.shared.description}</p>}
       </header>
       <div className="card-body">

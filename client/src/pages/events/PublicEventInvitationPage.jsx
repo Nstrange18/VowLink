@@ -9,6 +9,8 @@ import RsvpModal from '../../components/invitation/RsvpModal'
 import EventInvitationCard from './EventInvitationCard'
 import EventPublicSections from './EventPublicSections'
 import EventArt from './EventArt'
+import InviteGlance from './InviteGlance'
+import { toast } from '../../utils/toast'
 import { Icon } from '@iconify/react'
 import './eventStudio.css'
 import './eventSetup.css'
@@ -24,7 +26,6 @@ function PublicInvitation({ token }) {
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
   const [show, setShow] = useState(false)
   useErrorToast(data && !show ? error : '', { title: 'Something went wrong' })
   const mounted = useRef(false)
@@ -64,10 +65,10 @@ function PublicInvitation({ token }) {
   }, [show])
   async function submit(values) {
     if (pending.current) return
-    pending.current = true; setBusy(true); setError(''); setNotice('')
+    pending.current = true; setBusy(true); setError('')
     try {
       const result = await api.post(`/public-events/invitations/${token}/rsvp`, values, { skipAuth: true })
-      if (mounted.current) { setData(current => ({ ...current, response: result.data.response })); setShow(false); setNotice('Thank you. Your response has been saved.') }
+      if (mounted.current) { setData(current => ({ ...current, response: result.data.response })); setShow(false); toast.success('Thank you. Your response has been saved.') }
       // Reload guest-facing sections (entry pass, wishes) that depend on the response.
       api.get(`/public-events/invitations/${token}`, { skipAuth: true }).then(response => { if (mounted.current) setData(current => ({ ...current, content: response.data.content, entry: response.data.entry })) }).catch(() => {})
     } catch (err) { if (mounted.current) setError(err.response?.data?.message || 'Could not save your response. Your entered details are still here.') }
@@ -82,8 +83,7 @@ function PublicInvitation({ token }) {
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading invitation…</p>}
         {error && !data && <div className="event-panel empty-state" role={ended ? 'status' : 'alert'}><Icon icon={ended ? 'lucide:calendar-check' : 'lucide:mail-x'} aria-hidden="true" /><h2>{ended ? 'This event has ended' : 'Invitation unavailable'}</h2><p className="event-muted">{error}</p></div>}
-        {notice && <p role="status" className="event-notice">{notice}</p>}
-        {data && <div className="invite-unfold"><EventInvitationCard {...data}>
+                {data && <div className="invite-unfold"><EventInvitationCard {...data}>
           <div className="invite-rsvp">
             <p className="event-muted">This invitation is for up to {data.guest.allowedGuests} {data.guest.allowedGuests === 1 ? 'person' : 'people'}, including you.</p>
             {data.lifecycle?.notice && <p role="status" className={`event-lifecycle-notice is-${data.lifecycle.state}`}><Icon icon={data.lifecycle.state === 'cancelled' ? 'lucide:calendar-x' : data.lifecycle.state === 'postponed' ? 'lucide:calendar-clock' : 'lucide:calendar-check'} aria-hidden="true" /><span>{data.lifecycle.notice}{data.lifecycle.previousDate && data.lifecycle.state !== 'cancelled' ? ` It was first planned for ${new Date(`${data.lifecycle.previousDate}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'long' })}.` : ''}</span></p>}
@@ -94,6 +94,7 @@ function PublicInvitation({ token }) {
         </EventInvitationCard></div>}
       </div>
     </section>
+    {data && <InviteGlance data={data} onRsvp={() => setShow(true)} />}
     {data && <div className="invite-sections"><EventPublicSections data={data} /></div>}
     {data && !data.closed && <div className={`invite-sticky-rsvp${stickyVisible ? ' is-visible' : ''}`} aria-hidden={!stickyVisible}>
       <p>{data.response ? 'Need to change your reply?' : `${data.guest.guestName}, will you join us?`}</p>

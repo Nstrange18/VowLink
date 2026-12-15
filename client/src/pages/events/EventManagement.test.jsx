@@ -75,7 +75,7 @@ test('public Birthday invitation reuses RSVP form with neutral wording and shows
   await user.selectOptions(screen.getByLabelText('How many people will attend, including you?'), '2')
   expect(screen.getByPlaceholderText('A note for the organizer…')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Submit RSVP' }))
-  await screen.findByText('Thank you. Your response has been saved.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Thank you. Your response has been saved.'))
   expect(screen.getByText('Your response: Attending · 2 people')).toBeTruthy()
   expect(api.post.mock.calls[0][0]).toBe('/public-events/invitations/synthetic-token/rsvp')
 })
