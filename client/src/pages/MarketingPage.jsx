@@ -1,3 +1,4 @@
+import Wordmark from '../components/Wordmark'
 import { Link } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 
@@ -55,7 +56,7 @@ const MarketingPage = ({ page }) => {
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <img src="/vowlink-mark.webp" alt="" className="h-8 w-8 object-contain" />
-            <span className="font-serif text-2xl text-white">VowLink</span>
+            <Wordmark className="text-2xl text-white" />
           </Link>
           <nav className="hidden items-center gap-6 text-xs uppercase tracking-[0.22em] text-white/50 sm:flex">
             <Link to="/features" className="hover:text-[#D8B76A]">Features</Link>

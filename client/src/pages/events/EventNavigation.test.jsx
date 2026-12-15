@@ -249,17 +249,29 @@ test('event switcher lists owned events, restores focus, and uses the same navig
 test('sign-out retains the session on Stay and clears it only after an approved transition', async () => {
   mount(); const user = userEvent.setup(); await edit(user)
   await user.click(screen.getByRole('button', { name: /Account menu/ }))
-  await user.click(screen.getByRole('link', { name: 'Sign out' }))
+  await user.click(screen.getByRole('button', { name: 'Sign out' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
   let dialog = await screen.findByRole('dialog')
   expect(localStorage.getItem('token')).toBe('A-token')
   await user.click(within(dialog).getByRole('button', { name: 'Stay' }))
   expect(localStorage.getItem('token')).toBe('A-token')
   await user.click(screen.getByRole('button', { name: /Account menu/ }))
-  await user.click(screen.getByRole('link', { name: 'Sign out' }))
+  await user.click(screen.getByRole('button', { name: 'Sign out' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
   dialog = await screen.findByRole('dialog')
   await user.click(within(dialog).getByRole('button', { name: 'Save draft and leave' }))
   await screen.findByRole('heading', { name: 'Welcome back' })
   expect(localStorage.getItem('token')).toBeNull()
+})
+
+test('sign-out asks first, and staying signed in keeps the session', async () => {
+  mount(); const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /Account menu/ }))
+  await user.click(screen.getByRole('button', { name: 'Sign out' }))
+  const warning = await screen.findByRole('alertdialog', { name: 'Sign out of VowLink?' })
+  await user.click(within(warning).getByRole('button', { name: 'Stay signed in' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(localStorage.getItem('token')).toBe('A-token')
 })
 
 test('conflict reload also requires an explicit discard and reloads the saved data', async () => {

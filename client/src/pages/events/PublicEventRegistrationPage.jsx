@@ -1,3 +1,4 @@
+import Wordmark from '../../components/Wordmark'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
@@ -51,7 +52,7 @@ function Registration({ slug }) {
   return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}`}>
     <section className="invite-hero" aria-label="Event registration">
       {data && <div className="invite-hero-art"><EventArt event={data.event} /></div>}
-      <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
+      <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading event…</p>}
         {error && <div className="event-panel empty-state" role="alert"><Icon icon="lucide:calendar-x" aria-hidden="true" /><h2>Registration unavailable</h2><p className="event-muted">{error} If you were sent a personal invitation, open that link instead.</p></div>}

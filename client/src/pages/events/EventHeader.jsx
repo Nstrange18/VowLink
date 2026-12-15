@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import api from "../../utils/api";
 import { useThemeControl } from "../../utils/themeControl";
@@ -10,6 +10,8 @@ import { formatEventDate } from "./eventFormat";
 import { eventMeta, persona, typeLabel } from "./eventCatalog";
 import UiGlyph from "./UiGlyph";
 import { vendorMarketplaceEnabled } from "../../utils/features";
+import { useConfirm } from "../../components/ui/alert-dialog";
+import Wordmark from "../../components/Wordmark";
 
 const readUser = () => {
   try {
@@ -334,7 +336,7 @@ function WorkspaceLabel({ workspace }) {
   );
 }
 
-function AccountMenu({ workspace }) {
+function AccountMenu({ workspace, onSignOut }) {
   const { open, setOpen, root, trigger, close } = usePopover();
   const user = readUser();
   const panelId = useId();
@@ -385,15 +387,17 @@ function AccountMenu({ workspace }) {
           <div className="menu-only-mobile">
             <ThemeSwitch compact />
           </div>
-          <Link
+          <button
+            type="button"
             className="menu-item is-danger"
-            to="/admin/login"
-            state={{ eventSignOut: true }}
-            onClick={() => close()}
+            onClick={() => {
+              close();
+              onSignOut();
+            }}
           >
             <UiGlyph name="logout" />
             <span>Sign out</span>
-          </Link>
+          </button>
         </div>
       )}
     </div>
@@ -413,6 +417,7 @@ function NavDrawer({
   children,
   returnFocus,
   workspace,
+  onSignOut,
   label = "Event navigation",
 }) {
   const dialog = useRef(null);
@@ -458,7 +463,7 @@ function NavDrawer({
         <div className="drawer-head">
           <Link to="/events" className="event-brand" onClick={closeDrawer}>
             <img src="/vowlink-mark.webp" alt="" />
-            VowLink
+            <Wordmark />
           </Link>
           <button
             ref={closeButton}
@@ -521,15 +526,18 @@ function NavDrawer({
         <div className="drawer-foot">
           <WorkspaceLinks workspace={workspace} onChoose={closeDrawer} />
           <ThemeSwitch compact />
-          <Link
+          <button
+            type="button"
             className="menu-item is-danger"
-            to="/admin/login"
-            state={{ eventSignOut: true }}
-            onClick={closeDrawer}
+            onClick={() => {
+              // The drawer is a modal <dialog>; close it so the warning is on top.
+              dialog.current?.close();
+              onSignOut();
+            }}
           >
             <UiGlyph name="logout" />
             <span>Sign out</span>
-          </Link>
+          </button>
         </div>
       </div>
     </dialog>
@@ -545,6 +553,22 @@ export default function EventHeader({
   const [drawer, setDrawer] = useState(false);
   const menuButton = useRef(null);
   const hasDrawer = Boolean(drawerNav);
+  const navigate = useNavigate();
+  const [confirm, confirmElement] = useConfirm();
+  // The sign-in page clears the session once this navigation goes through, so
+  // the unsaved-changes prompt can still stop it.
+  async function signOut() {
+    const approved = await confirm({
+      title: "Sign out of VowLink?",
+      description:
+        "You will need your email and password to sign back in on this device. Your saved events and data are not affected.",
+      confirmLabel: "Sign out",
+      cancelLabel: "Stay signed in",
+      icon: "lucide:log-out",
+      tone: "danger",
+    });
+    if (approved) navigate("/admin/login", { state: { eventSignOut: true } });
+  }
   useEffect(() => {
     if (hasDrawer && Date.now() - drawerNavigatedAt < 10000) {
       drawerNavigatedAt = 0;
@@ -553,6 +577,7 @@ export default function EventHeader({
   }, [hasDrawer]);
   return (
     <header className={`app-header${drawerNav ? " has-drawer" : ""}`}>
+      {confirmElement}
       <div className="app-header-row">
         {drawerNav && (
           <button
@@ -573,7 +598,7 @@ export default function EventHeader({
           aria-label="VowLink, your events"
         >
           <img src="/vowlink-mark.webp" alt="" />
-          <span className="brand-word">VowLink</span>
+          <Wordmark className="brand-word" />
         </Link>
         {signedIn ? (
           <>
@@ -587,7 +612,7 @@ export default function EventHeader({
               <span className="hdr-theme">
                 <ThemeSwitch />
               </span>
-              <AccountMenu workspace={workspace} />
+              <AccountMenu workspace={workspace} onSignOut={signOut} />
             </div>
           </>
         ) : (
@@ -606,6 +631,7 @@ export default function EventHeader({
           currentEvent={currentEvent}
           returnFocus={menuButton}
           workspace={workspace}
+          onSignOut={signOut}
           label={
             workspace === "vendor"
               ? "Vendor navigation"

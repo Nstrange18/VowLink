@@ -1,3 +1,4 @@
+import Wordmark from '../components/Wordmark'
 import { Link } from 'react-router-dom'
 
 const updatedAt = '18 July 2026'
@@ -111,7 +112,7 @@ const LegalPage = ({ page = 'privacy' }) => {
       <div className="mx-auto max-w-4xl">
         <Link to="/" className="inline-flex items-center gap-3">
           <img src="/vowlink-mark.webp" alt="" className="h-9 w-9 object-contain" />
-          <span className="font-serif text-2xl text-white">VowLink</span>
+          <Wordmark className="text-2xl text-white" />
         </Link>
 
         <section className="mt-14 border-b border-white/10 pb-10">

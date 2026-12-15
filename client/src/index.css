@@ -1439,3 +1439,7 @@ html.vowlink-light .network-status-banner__icon--offline {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+
+/* VowLink wordmark (logo text). See components/Wordmark.jsx. */
+.vl-wordmark { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; letter-spacing: -0.01em; }
+.event-brand .vl-wordmark, .invite-brand .vl-wordmark, .event-public-brand .vl-wordmark { font-size: 1.2em; line-height: 1; }

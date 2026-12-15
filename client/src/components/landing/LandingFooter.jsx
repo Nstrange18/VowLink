@@ -1,3 +1,4 @@
+import Wordmark from '../Wordmark'
 import { Link } from 'react-router-dom';
 import { Icon } from '@iconify/react';
 
@@ -18,7 +19,7 @@ export default function LandingFooter({ session }) {
                     className="h-7 w-7 object-contain"
                   />
                 </span>
-                <span className="font-serif text-2xl text-white">Vowlink</span>
+                <Wordmark className="text-2xl text-white" />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-white/50">
                 Digital wedding invitations, RSVP tracking, guest planning, and

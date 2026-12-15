@@ -1,3 +1,4 @@
+import Wordmark from '../components/Wordmark'
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@iconify/react';
@@ -47,7 +48,7 @@ function LandingNav({ session }) {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
     <div className="vl-nav-shell">
-      <Link to="/" className="vl-brand" aria-label="VowLink home"><img src="/vowlink-mark.webp" alt="" width="30" height="30" />VowLink</Link>
+      <Link to="/" className="vl-brand" aria-label="VowLink home"><img src="/vowlink-mark.webp" alt="" width="30" height="30" /><Wordmark /></Link>
       <nav id="landing-navigation" className={`vl-nav-links ${open ? 'is-open' : ''}`} aria-label="Main navigation">
         <SectionLink target="features" onNavigate={() => setOpen(false)}>Features</SectionLink>
         <SectionLink target="how-it-works" onNavigate={() => setOpen(false)}>How it works</SectionLink>

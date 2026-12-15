@@ -1,3 +1,4 @@
+import Wordmark from '../Wordmark'
 import { Link } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import './auth.css'
@@ -9,7 +10,7 @@ const OCCASIONS = ['Weddings', 'Birthdays', 'Anniversaries', 'Conferences', 'Din
 export default function AuthLayout({ title, description, eyebrow = 'VowLink', children, footer }) {
   return <main className="auth-page">
     <aside className="auth-showcase" aria-label="About VowLink">
-      <Link to="/" className="auth-brand" aria-label="VowLink home"><BrandMark size={44} /><span className="auth-wordmark">VowLink</span></Link>
+      <Link to="/" className="auth-brand" aria-label="VowLink home"><BrandMark size={44} /><Wordmark className="auth-wordmark" /></Link>
       <div className="auth-showcase-copy">
         <p className="auth-kicker">Invitations · RSVPs · Guests · Vendors</p>
         <p className="auth-display">Every occasion, <em>beautifully</em> in hand.</p>

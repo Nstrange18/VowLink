@@ -7,6 +7,7 @@ import AuthenticatedEventBoundary from '../events/AuthenticatedEventBoundary'
 import EventShell from '../events/EventShell'
 import { useEventScope } from '../events/eventScope'
 import { LoadFailed } from '../events/EventUi'
+import { hasAdminConsole, readStoredUser } from '../../utils/adminSession'
 import { apiError, dateTime } from './adminUi'
 import '../events/eventStudio.css'
 import './superAdmin.css'
@@ -40,20 +41,22 @@ function Inbox() {
     try { const response = await api.put('/notifications/preferences', { [key]: value }); setData(current => ({ ...current, prefs: response.data.prefs })); toast.success(value ? 'Turned on' : 'Turned off') }
     catch (err) { toast.error('Setting not saved', { description: apiError(err, 'Please try again.') }) }
   }
+  // Admin alerts only ever go to VowLink staff, so others do not see that switch.
+  const prefs = PREFS.filter(([key]) => key !== 'adminAlerts' || hasAdminConsole(readStoredUser()))
   return <EventShell bare workspace="notifications" title="Notifications" className="super-admin">
     <header className="masthead surface rise sa-masthead"><span className="masthead-mark" aria-hidden="true"><Icon icon="lucide:bell" /></span>
       <div><p className="eyebrow">Your account</p><h1>Notifications</h1><p className="page-intro">Updates about your events, vendor profile and listing. Shown here only; nothing is emailed yet.</p></div>
       {data?.unread > 0 && <div className="masthead-meta"><button type="button" className="btn" onClick={markAll}>Mark all as read</button></div>}</header>
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading"><span /><span /></div>}
     {!data && error && <LoadFailed retry={() => setTick(t => t + 1)} />}
-    {data && <div className="sa-detail-grid">
-      <section className="event-panel sa-span-2"><h2>Recent</h2>
+    {data && <div className="sa-detail-grid sa-inbox-grid">
+      <section className="event-panel"><h2>Recent</h2>
         {data.notifications.length === 0 ? <p className="event-muted">No notifications yet.</p> : <ul className="sa-notice-list">{data.notifications.map(n => <li key={n.id} className={n.readAt ? '' : 'is-unread'}>
           <span className="sa-notice-dot" aria-label={n.readAt ? undefined : 'Unread'} />
           <div><p><strong>{n.title}</strong></p>{n.body && <p>{n.body}</p>}<p className="event-muted">{dateTime(n.createdAt)}{n.link && <> · <Link to={n.link}>Open</Link></>}</p></div></li>)}</ul>}
       </section>
       <section className="event-panel"><h2>What to notify me about</h2>
-        <ul className="sa-status-list">{PREFS.map(([key, name, hint]) => <li key={key}><span><strong>{name}</strong><small>{hint}</small></span>
+        <ul className="sa-status-list">{prefs.map(([key, name, hint]) => <li key={key}><span><strong>{name}</strong><small>{hint}</small></span>
           <button type="button" role="switch" aria-checked={Boolean(data.prefs[key])} aria-label={name} className={`sa-switch${data.prefs[key] ? ' is-on' : ''}`} onClick={() => setPref(key, !data.prefs[key])}><span /></button></li>)}</ul>
       </section>
     </div>}

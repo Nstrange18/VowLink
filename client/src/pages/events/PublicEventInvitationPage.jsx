@@ -1,3 +1,4 @@
+import Wordmark from '../../components/Wordmark'
 import { persona as personaOf } from './eventCatalog'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -79,7 +80,7 @@ function PublicInvitation({ token }) {
   return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}`}>
     <section className="invite-hero" aria-label="Your invitation">
       {data && <div className="invite-hero-art"><EventArt event={data.event} /></div>}
-      <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
+      <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading invitation…</p>}
         {error && !data && <div className="event-panel empty-state" role={ended ? 'status' : 'alert'}><Icon icon={ended ? 'lucide:calendar-check' : 'lucide:mail-x'} aria-hidden="true" /><h2>{ended ? 'This event has ended' : 'Invitation unavailable'}</h2><p className="event-muted">{error}</p></div>}

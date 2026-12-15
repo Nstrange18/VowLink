@@ -254,3 +254,8 @@ html.vowlink-light .sa-dialog-fields textarea, html.vowlink-light .sa-dialog-fie
 .sa-small { font-size:13px; margin:var(--space-3) 0 0; }
 .sa-vendor-profile, .sa-vendor-profile > *, .sa-vendor-profile-body > * { min-width:0; }
 .sa-vendor-profile .vendor-review-note p, .sa-vendor-description, .sa-reason { overflow-wrap:anywhere; min-width:0; }
+
+/* Notifications page: recent items beside the settings; switches keep their own shape. */
+.sa-inbox-grid { grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr); margin-top:var(--space-4); }
+.event-onboarding .sa-switch { min-width:0; min-height:0; width:44px; height:26px; padding:0; border-radius:999px; }
+@media (max-width:900px) { .sa-inbox-grid { grid-template-columns:minmax(0,1fr); } }
