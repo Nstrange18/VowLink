@@ -38,7 +38,8 @@ html.vowlink-light .event-onboarding { --event-bg:#f5f3ed; --event-panel:#fffefa
 @media(max-width:700px) { .event-counts { grid-template-columns:1fr 1fr; gap:10px; } .event-counts .event-panel { padding:18px; } .event-management-grid { grid-template-columns:1fr; } .event-guest-list .event-panel { align-items:start; flex-direction:column; } .event-workspace-nav a { padding:10px; } .event-invitation-card { padding:48px 25px; } }
 .event-nav { display:flex; align-items:center; gap:28px; min-height:98px; padding-right:124px; border-bottom:1px solid var(--event-border); margin-bottom:48px; }
 .event-onboarding a { color:var(--event-gold); text-underline-offset:4px; }
-.event-onboarding a:hover { text-decoration:underline; }
+.event-onboarding a { text-decoration:none; }
+.event-onboarding a:hover { text-decoration:none; }
 .event-nav a { font-size:14px; text-decoration:none; }
 .event-nav .event-brand { margin-right:auto; display:flex; align-items:center; gap:10px; color:var(--event-text); font-size:25px; letter-spacing:-.04em; font-weight:500; }
 .event-brand img { width:34px; height:34px; object-fit:contain; }

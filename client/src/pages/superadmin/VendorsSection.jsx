@@ -114,17 +114,17 @@ function VendorDetail({ id, can }) {
           ? <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => decide('release_hold')}><Icon icon="lucide:eye" aria-hidden="true" />Release hold</button>
           : <button type="button" className="btn is-ghost" disabled={Boolean(busy)} onClick={() => decide('hold')}><Icon icon="lucide:eye-off" aria-hidden="true" />Hide while reviewing</button>}</div>}
       </section>
-    </div>
     <section className="event-panel"><h2>Payments</h2>
       {data.payments.length === 0 ? <p className="event-muted">No listing payments.</p> : <ul className="sa-mini-list">{data.payments.map(item => <li key={item.reference}><Link to={`/super-admin/payments/${encodeURIComponent(item.reference)}`}>{naira(item.amountNgn)}</Link> · {label(item.status)}{item.periodEnd ? ` · until ${shortDate(item.periodEnd)}` : ''} <small>{item.reference}</small></li>)}</ul>}
     </section>
+    </div>
+    <div className="sa-detail-grid is-three">
     <section className="event-panel"><h2>Reports and cases</h2>
       {data.cases.length === 0 ? <p className="event-muted">No reports.</p> : <ul className="sa-mini-list">{data.cases.map(c => <li key={c.id}><Link to={`/super-admin/moderation/${c.id}`}>{label(c.category)}</Link> <Chip tone={SEVERITY[c.severity]}>{c.severity}</Chip> <Chip>{label(c.status)}</Chip>{c.autoHold && <Chip tone="is-warning">Automatic hold</Chip>} {c.reports} report{c.reports === 1 ? '' : 's'} · {shortDate(c.createdAt)}</li>)}</ul>}
+      {can('moderation.manage') && <ComplaintButton targetType="vendor" targetId={v.id} name={v.businessName || 'this vendor'} />}
     </section>
-    {can('moderation.manage') && <ComplaintButton targetType="vendor" targetId={v.id} name={v.businessName || 'this vendor'} />}
-    <div className="sa-detail-grid">
       <section className="event-panel"><h2>Admin history</h2><AuditTrail entries={data.audit} /></section>
-      <section className="event-panel"><h2>Profile activity</h2><ol className="sa-timeline">{v.activity.map((item, index) => <li key={index}><span className="sa-timeline-dot" aria-hidden="true" /><div><p><strong>{item.action}</strong></p><p className="event-muted">{dateTime(item.at)} · {item.by}</p>{item.note && <p className="sa-reason">“{item.note}”</p>}</div></li>)}</ol></section>
+      <section className="event-panel"><h2>Profile activity</h2>{v.activity.length === 0 && <p className="event-muted">No profile changes yet.</p>}<ol className="sa-timeline">{v.activity.map((item, index) => <li key={index}><span className="sa-timeline-dot" aria-hidden="true" /><div><p><strong>{item.action}</strong></p><p className="event-muted">{dateTime(item.at)} · {item.by}</p>{item.note && <p className="sa-reason">“{item.note}”</p>}</div></li>)}</ol></section>
     </div>
   </>
 }

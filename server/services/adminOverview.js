@@ -31,7 +31,21 @@ const bucketFormat = (w) => (w.key === "all" || (w.to - w.from) > 120 * DAY ? "%
 
 async function series(Model, match, w, sumField) {
   const rows = await Model.aggregate([{ $match: match }, { $group: { _id: { $dateToString: { format: bucketFormat(w), date: "$createdAt" } }, n: { $sum: 1 }, ...(sumField ? { total: { $sum: `$${sumField}` } } : {}) } }, { $sort: { _id: 1 } }]);
-  return rows.map((r) => ({ bucket: r._id, count: r.n, ...(sumField ? { amountNgn: r.total / 100 } : {}) }));
+  const point = (bucket, r) => ({ bucket, count: r?.n || 0, ...(sumField ? { amountNgn: (r?.total || 0) / 100 } : {}) });
+  if (!rows.length) return [];
+  // Fill the gaps so every day (or month) in the window has a bar; otherwise
+  // quiet days vanish and a few busy days look like a steady trend.
+  const monthly = bucketFormat(w) === "%Y-%m";
+  const byKey = new Map(rows.map((r) => [r._id, r]));
+  const key = (d) => d.toISOString().slice(0, monthly ? 7 : 10);
+  const start = new Date(Math.max(w.from.getTime(), w.key === "all" ? new Date(rows[0]._id).getTime() : w.from.getTime()));
+  const cursor = monthly ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)) : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+  const out = [];
+  while (cursor <= w.to && out.length < 400) {
+    out.push(point(key(cursor), byKey.get(key(cursor))));
+    if (monthly) cursor.setUTCMonth(cursor.getUTCMonth() + 1); else cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
 }
 const toMap = (rows) => Object.fromEntries(rows.map((r) => [r._id ?? "unknown", r.n]));
 

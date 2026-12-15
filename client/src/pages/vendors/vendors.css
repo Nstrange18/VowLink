@@ -198,8 +198,8 @@
 .vendor-review-tabs { display:flex; flex-wrap:wrap; margin:var(--space-4) 0; }
 .vendor-review-list, .vendor-report-list { display:grid; gap:var(--space-2); margin:0; padding:0; list-style:none; }
 .vendor-review-list li { border-radius:var(--radius-md); }
-.event-onboarding .vendor-review-list button { display:flex; align-items:center; gap:var(--space-4); width:100%; padding:var(--space-3) var(--space-4); border:0; background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:pointer; border-radius:var(--radius-md); }
-.event-onboarding .vendor-review-list button:hover { background:var(--surface-2); }
+.event-onboarding .vendor-review-list button, .event-onboarding .vendor-review-list a { display:flex; align-items:center; gap:var(--space-4); width:100%; padding:var(--space-3) var(--space-4); border:0; background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:pointer; border-radius:var(--radius-md); }
+.event-onboarding .vendor-review-list button:hover, .event-onboarding .vendor-review-list a:hover { background:var(--surface-2); text-decoration:none; }
 .vendor-review-thumb { display:grid; place-items:center; flex-shrink:0; width:64px; height:48px; overflow:hidden; border-radius:var(--radius-sm); background:var(--surface-2); color:var(--ink-faint); }
 .vendor-review-thumb img { width:100%; height:100%; object-fit:cover; }
 .vendor-review-copy { display:grid; gap:2px; flex:1; min-width:0; }
@@ -243,7 +243,7 @@
   .event-onboarding .vendor-search .btn { width:100%; border-radius:var(--radius-sm); }
   .event-onboarding .vendor-filters select { flex:1 1 140px; }
   .event-onboarding .vendor-contact-links ul { grid-template-columns:1fr; }
-  .event-onboarding .vendor-review-list button { flex-wrap:wrap; }
+  .event-onboarding .vendor-review-list button, .event-onboarding .vendor-review-list a { flex-wrap:wrap; }
   .vendor-review-flags { justify-content:flex-start; }
   .vendor-detail-facts div { grid-template-columns:1fr; gap:2px; }
   .event-onboarding .tag-add .btn { min-width:72px; }

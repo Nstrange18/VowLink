@@ -3,6 +3,15 @@ import { number } from './adminUi'
 // Small, dependency-free SVG charts for the admin overview. Colours come from
 // the theme variables, so both light and dark themes work. Each chart also has
 // a text table for screen readers.
+// "2026-12-15" -> "15 Dec", "2026-12" -> "Dec 2026". Labels sit outside the
+// stretched SVG so the text keeps its proportions.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function shortBucket(bucket) {
+  const [y, m, d] = String(bucket).split('-')
+  if (!m) return bucket
+  return d ? `${Number(d)} ${MONTHS[Number(m) - 1]}` : `${MONTHS[Number(m) - 1]} ${y}`
+}
+
 export function ColumnChart({ title, series, valueKey = 'count', format = number, empty = 'No activity in this period.' }) {
   if (!series?.length) return <figure className="sa-chart"><figcaption>{title}</figcaption><p className="event-muted sa-chart-empty">{empty}</p></figure>
   const max = Math.max(1, ...series.map(item => item[valueKey] || 0))
@@ -10,15 +19,14 @@ export function ColumnChart({ title, series, valueKey = 'count', format = number
   const bar = Math.max(2, (width - gap * (series.length - 1)) / series.length)
   return <figure className="sa-chart">
     <figcaption>{title}<span>{format(series.reduce((sum, item) => sum + (item[valueKey] || 0), 0))} total</span></figcaption>
-    <svg viewBox={`0 0 ${width} ${height + 22}`} role="img" aria-label={`${title}: ${series.length} periods`} preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}: ${series.length} periods`} preserveAspectRatio="none">
       <line x1="0" x2={width} y1={height} y2={height} className="sa-chart-axis" />
       {series.map((item, index) => {
         const h = Math.max(item[valueKey] ? 3 : 0, ((item[valueKey] || 0) / max) * (height - 8))
         return <g key={item.bucket}><rect className="sa-chart-bar" x={index * (bar + gap)} y={height - h} width={bar} height={h} rx="2"><title>{`${item.bucket}: ${format(item[valueKey] || 0)}`}</title></rect></g>
       })}
-      <text x="0" y={height + 16} className="sa-chart-label">{series[0].bucket}</text>
-      <text x={width} y={height + 16} textAnchor="end" className="sa-chart-label">{series[series.length - 1].bucket}</text>
     </svg>
+    <div className="sa-chart-axis-labels" aria-hidden="true"><span>{shortBucket(series[0].bucket)}</span><span>{shortBucket(series[series.length - 1].bucket)}</span></div>
     <table className="sr-only"><caption>{title}</caption><tbody>{series.map(item => <tr key={item.bucket}><th scope="row">{item.bucket}</th><td>{format(item[valueKey] || 0)}</td></tr>)}</tbody></table>
   </figure>
 }

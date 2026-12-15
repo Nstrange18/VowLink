@@ -73,11 +73,9 @@ function EventDetail({ id, can }) {
       <Chip tone={LIFECYCLE[e.lifecycle]?.[1]}>{LIFECYCLE[e.lifecycle]?.[0]}</Chip>{e.restriction && <Chip tone="is-danger" icon="lucide:shield-ban">Restricted</Chip>}
     </SectionHead>
     <div className="sa-detail-grid">
-      <section className="event-panel"><h2>Organizer</h2>
-        {data.owner ? <Facts items={[['Account', <Link key="o" to={`/super-admin/users/${data.owner.id}`}>{data.owner.name}</Link>], ['Email', data.owner.email], ['Status', label(data.owner.status)], ['Joined', shortDate(data.owner.joinedAt)]]} /> : <p className="event-muted">Owner account not found.</p>}
-      </section>
-      <section className="event-panel"><h2>Plan</h2>
-        {data.plan ? <Facts items={[['Plan', data.plan.label], data.plan.activatedAt && ['Activated', shortDate(data.plan.activatedAt)], ...(data.plan.upgrades || []).map((u, i) => [`Upgrade ${i + 1}`, `${u.from} → ${u.to}, ${shortDate(u.at)}`])]} /> : <p className="event-muted">No plan yet. The event cannot be published.</p>}
+      <section className="event-panel"><h2>Organizer and plan</h2>
+        {data.owner ? <Facts items={[['Account', <Link key="o" to={`/super-admin/users/${data.owner.id}`}>{data.owner.name}</Link>], ['Email', data.owner.email], ['Status', label(data.owner.status)], ['Joined', shortDate(data.owner.joinedAt)],
+          ...(data.plan ? [['Plan', data.plan.label], data.plan.activatedAt && ['Activated', shortDate(data.plan.activatedAt)], ...(data.plan.upgrades || []).map((u, i) => [`Upgrade ${i + 1}`, `${u.from} → ${u.to}, ${shortDate(u.at)}`])] : [['Plan', 'None yet, so it cannot be published']])]} /> : <p className="event-muted">Owner account not found.</p>}
       </section>
       <section className="event-panel"><h2>Visibility</h2>
         <Facts items={[['Published', e.published ? 'Yes' : 'No'], ['First published', e.firstPublishedAt ? dateTime(e.firstPublishedAt) : 'Never'], ['Open registration', e.registrationOpen ? 'On' : 'Off'], ['Attendance', label(e.format)],
@@ -99,11 +97,13 @@ function EventDetail({ id, can }) {
         <tbody>{data.payments.map(p => <tr key={p.reference}><td><Link className="sa-row-link" to={`/super-admin/payments/${encodeURIComponent(p.reference)}`}><strong>{p.label}</strong><small>{p.reference}</small></Link></td>
           <td className="is-num">{naira(p.amountNgn)}</td><td className="sa-chips"><Chip tone={PAY_STATUS[p.status]}>{label(p.status)}</Chip>{p.review && <Chip tone="is-warning">Review: {label(p.review)}</Chip>}</td><td>{shortDate(p.at)}</td></tr>)}</tbody></table></div>}
     </section>
+    <div className="sa-detail-grid">
     <section className="event-panel"><h2>Reports</h2>
       {data.cases.length === 0 ? <p className="event-muted">No reports about this event.</p> : <ul className="sa-mini-list">{data.cases.map(c => <li key={c.id}><Link to={`/super-admin/moderation/${c.id}`}>{label(c.category)}</Link> <Chip tone={SEVERITY[c.severity]}>{c.severity}</Chip> <Chip>{label(c.status)}</Chip> {c.reports} report{c.reports === 1 ? '' : 's'} · {shortDate(c.createdAt)}</li>)}</ul>}
+      {can('moderation.manage') && e.dataSource === 'workspace' && <ComplaintButton targetType="event" targetId={e.id} name="this event" />}
     </section>
-    {can('moderation.manage') && e.dataSource === 'workspace' && <ComplaintButton targetType="event" targetId={e.id} name="this event" />}
     <section className="event-panel"><h2>Admin history</h2><AuditTrail entries={data.audit} /></section>
+    </div>
   </>
 }
 
