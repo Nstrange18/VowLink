@@ -977,3 +977,13 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
   .invite-glance-card p { font-size:18px; }
   .event-onboarding .invite-glance-link { margin-top:6px; }
 }
+
+/* Header event / workspace switcher: a clearer pill with a chevron chip. */
+.event-onboarding .hdr-switcher-btn { padding-right:6px; background:linear-gradient(180deg, var(--surface-1), color-mix(in srgb, var(--surface-2) 70%, var(--surface-1))); box-shadow:inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), 0 1px 2px rgba(0,0,0,.12); transition:border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease); }
+.event-onboarding .hdr-switcher-btn:hover, .event-onboarding .hdr-switcher-btn[aria-expanded=true] { transform:translateY(-1px); box-shadow:inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), 0 6px 18px rgba(0,0,0,.18); }
+.event-onboarding .hdr-switcher-btn:focus-visible { outline:2px solid var(--persona); outline-offset:3px; }
+.hdr-switcher-btn .switch-mark { box-shadow:0 0 0 1px color-mix(in srgb, var(--persona) 35%, transparent), 0 0 0 4px color-mix(in srgb, var(--persona) 8%, transparent); }
+.hdr-switcher-btn .hdr-chevron { box-sizing:content-box; width:14px !important; height:14px !important; margin-left:6px; padding:8px; border-radius:50%; background:var(--surface-2); color:var(--ink-muted); transition:background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease); }
+.hdr-switcher-btn:hover .hdr-chevron { background:var(--persona-soft); color:var(--persona); }
+.hdr-switcher-btn[aria-expanded=true] .hdr-chevron { background:var(--persona); color:var(--persona-ink, #fff); }
+.event-onboarding .hdr-workspace-label { padding-right:16px; }

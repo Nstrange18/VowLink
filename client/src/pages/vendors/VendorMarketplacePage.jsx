@@ -127,12 +127,13 @@ function VendorPage({ slug }) {
         <div className="vendor-main">
           <section className="event-panel"><h2>About</h2><p className="vendor-description">{vendor.description}</p>
             {vendor.services.length > 0 && <><h3>Services</h3><ul className="tag-list is-static">{vendor.services.map(item => <li key={item}><span>{item}</span></li>)}</ul></>}</section>
-          {vendor.portfolio.length > 0 && <section className="event-panel"><h2>Portfolio</h2><ul className="vendor-gallery is-public">{vendor.portfolio.map((image, index) => <li key={image.id}>
-            <button type="button" onClick={() => setPhoto(image)} aria-label={`Open photo ${index + 1}`}><img src={image.url} alt={image.caption || `${vendor.businessName} photo ${index + 1}`} loading="lazy" /></button></li>)}</ul></section>}
-          {vendor.packages.length > 0 && <section className="event-panel"><h2>Packages</h2><ul className="vendor-packages">{vendor.packages.map(item => <li key={item.id} className="surface">
-            <div><h3>{item.name}</h3><p className="vendor-package-price">{item.priceNgn !== null ? naira(item.priceNgn) : 'Ask for price'}</p></div>
-            {item.description && <p className="event-muted">{item.description}</p>}
-            {item.includes.length > 0 && <ul className="vendor-terms">{item.includes.map(text => <li key={text}>{text}</li>)}</ul>}
+          {vendor.portfolio.length > 0 && <section className="event-panel vendor-portfolio"><div className="vendor-section-head"><h2>Portfolio</h2><small>{vendor.portfolio.length} photo{vendor.portfolio.length === 1 ? '' : 's'} · tap to enlarge</small></div>
+            <ul className={`vendor-gallery is-public is-mosaic count-${Math.min(vendor.portfolio.length, 5)}`}>{vendor.portfolio.map((image, index) => <li key={image.id}>
+            <button type="button" onClick={() => setPhoto(image)} aria-label={`Open photo ${index + 1}`}><img src={image.url} alt={image.caption || `${vendor.businessName} photo ${index + 1}`} loading="lazy" /><span className="vendor-gallery-zoom" aria-hidden="true"><Icon icon="lucide:maximize-2" /></span></button></li>)}</ul></section>}
+          {vendor.packages.length > 0 && <section className="event-panel vendor-packages-panel"><div className="vendor-section-head"><h2>Packages</h2><small>Prices are a starting point; confirm details with the vendor.</small></div><ul className="vendor-packages">{vendor.packages.map(item => <li key={item.id} className="vendor-package">
+            <div className="vendor-package-head"><h3>{item.name}</h3><p className="vendor-package-price">{item.priceNgn !== null ? <><small>From</small>{naira(item.priceNgn)}</> : 'Ask for price'}</p></div>
+            {item.description && <p className="vendor-package-note">{item.description}</p>}
+            {item.includes.length > 0 && <ul className="vendor-package-includes">{item.includes.map(text => <li key={text}><Icon icon="lucide:check" aria-hidden="true" />{text}</li>)}</ul>}
             {!vendor.isOwner && <button type="button" className="btn" onClick={() => ask(item.name)}>Ask about this package</button>}
           </li>)}</ul></section>}
         </div>
