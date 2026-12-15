@@ -54,6 +54,25 @@ const schema = new mongoose.Schema({
     at: { type: Date, required: true },
     by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // empty for an automatic hold
   }, { _id: false, versionKey: false }), default: undefined },
+  // Lifecycle and retention (Milestone 6). The state itself is derived in utils/eventLifecycle.js.
+  lifecycle: { type: new mongoose.Schema({
+    status: { type: String, enum: ["active", "postponed", "cancelled"], default: "active" },
+    statusNote: { type: String, default: "", maxlength: 500 },
+    statusChangedAt: Date,
+    dateToBeAnnounced: { type: Boolean, default: false },
+    previousDate: String,
+    cancelledAt: Date,
+    archivedAt: Date,
+    archivedBy: { type: String, enum: ["system", "owner", "admin"] },
+    restoredAt: Date,
+    deletionRequestedAt: Date,
+    deletionRequestNote: { type: String, default: "", maxlength: 500 },
+    guestDataClearedAt: Date,
+    mediaClearedAt: Date,
+    // Repeat occurrences share a series; each occurrence keeps its own guests and plan.
+    seriesId: mongoose.Schema.Types.ObjectId,
+    occurrenceOf: mongoose.Schema.Types.ObjectId,
+  }, { _id: false, versionKey: false }), default: undefined },
   sourceRevision: { type: Number, min: 0, default: 0, required: true },
   creationKey: { type: String, immutable: true, select: false },
   creationFingerprint: { type: String, immutable: true, select: false },

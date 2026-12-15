@@ -474,6 +474,7 @@ html.drawer-open, html.drawer-open body { overflow:hidden; }
 .event-onboarding a.event-primary, .event-onboarding a.event-primary:hover { background:var(--persona); border-color:var(--persona); color:var(--persona-ink); }
 .event-onboarding .text-button { min-height:44px; padding:8px 10px; border:0; background:transparent; color:var(--persona); text-decoration:underline; text-underline-offset:4px; }
 .chip.is-danger { border-color:color-mix(in srgb, var(--danger) 45%, transparent); color:var(--danger); background:var(--danger-soft); }
+.chip.is-warning { border-color:color-mix(in srgb, var(--warning) 50%, transparent); color:var(--warning); background:color-mix(in srgb, var(--warning) 10%, transparent); }
 .empty-state { display:grid; justify-items:center; gap:var(--space-2); padding-block:var(--space-6) !important; text-align:center; }
 .empty-state svg { width:30px; height:30px; color:var(--persona); }
 .empty-state h2, .empty-state p { margin:0; max-width:56ch; }
@@ -852,6 +853,8 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
   .guest-filters .select-field { flex:1 1 140px; }
   .list-head { flex-direction:column-reverse; align-items:stretch; }
   .list-head .segmented { display:flex; } .list-head .segmented button { flex:1; justify-content:center; }
+  .list-head, .list-head > * { min-width:0; }
+  .event-onboarding .list-head .segmented button { min-width:0; padding-inline:6px; gap:4px; }
 }
 
 /* Buttons inside pill-shaped bars follow the pill's curve instead of poking out as boxes. */
@@ -911,3 +914,33 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger { color:#f9706
 .event-onboarding .hdr-workspace-label { text-decoration:none; color:var(--ink); }
 .event-onboarding .hdr-workspace-label:hover { text-decoration:none; }
 
+
+/* Status & data: lifecycle, retention and exports (Milestone 6). */
+.lifecycle-page { display:grid; gap:var(--space-4); }
+.lifecycle-lead { margin:0 0 var(--space-2); font-size:15px; }
+.lifecycle-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-3); }
+.lifecycle-actions .btn { min-height:42px; }
+.lifecycle-timeline { list-style:none; margin:0; padding:0; display:grid; gap:0; }
+.lifecycle-timeline li { position:relative; display:grid; grid-template-columns:32px minmax(0,1fr); gap:var(--space-3); padding:0 0 var(--space-4); }
+.lifecycle-timeline li:not(:last-child)::before { content:""; position:absolute; left:15px; top:32px; bottom:0; width:1px; background:var(--line); }
+.lifecycle-timeline strong { display:block; font-weight:500; }
+.lifecycle-timeline time { display:block; color:var(--persona, var(--accent)); font-size:14px; }
+.lifecycle-timeline small { display:block; color:var(--ink-faint); font-size:13px; margin-top:2px; }
+.lifecycle-dot { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; border:1px solid var(--line); background:var(--surface-2); color:var(--ink-faint); }
+.lifecycle-dot svg { width:16px; height:16px; }
+.lifecycle-timeline li.is-done .lifecycle-dot { border-color:color-mix(in srgb, var(--success) 55%, transparent); color:var(--success); background:var(--success-soft); }
+.lifecycle-foot { display:flex; gap:8px; align-items:flex-start; margin:var(--space-2) 0 0; color:var(--ink-faint); font-size:13px; }
+.lifecycle-foot svg { flex:none; margin-top:2px; }
+.lifecycle-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.lifecycle-form { display:grid; gap:var(--space-3); padding:var(--space-4); }
+.lifecycle-form textarea { width:100%; min-height:90px; padding:11px 14px; border:1px solid var(--event-border, var(--line)); border-radius:8px; background:var(--event-input, var(--surface-2)); color:inherit; font:inherit; }
+@media (max-width:520px) { .lifecycle-actions .btn { flex:1 1 100%; justify-content:center; } }
+.lifecycle-banner { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:var(--space-4) 0 0; padding:12px 16px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-2); font-size:14px; }
+.lifecycle-banner > span { flex:1 1 240px; }
+.lifecycle-banner svg { flex:none; width:18px; height:18px; color:var(--warning); }
+.lifecycle-banner.is-cancelled { border-color:color-mix(in srgb, var(--danger) 45%, transparent); }
+.lifecycle-banner.is-cancelled svg { color:var(--danger); }
+.lifecycle-banner.is-completed svg, .lifecycle-banner.is-archived svg { color:var(--ink-faint); }
+.lifecycle-banner a { color:var(--persona, var(--accent)); font-weight:500; }
+/* Narrow phones: the four reply filters share one row without pushing the page sideways. */
+@media (max-width:400px) { .event-onboarding .list-head .segmented button { font-size:12px; padding-inline:4px; } .event-onboarding .list-head .segmented button small { font-size:11px; } }

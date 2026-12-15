@@ -17,6 +17,36 @@ function errorResponse(error, res) {
   console.error("[EVENTS] Unexpected error:", error.name, error.code || "", error.codeName || "");
   return res.status(500).json({ message: "Could not save event details. Please try again." });
 }
+const handle = (work, status = 200) => async (req, res) => {
+  try { const result = await work(req); if (status === 204) res.status(204).end(); else res.status(status).json(result); } catch (error) { errorResponse(error, res); }
+};
+// Lifecycle guard (Milestone 6): archived events are read-only until restored;
+// cancelled events take no new payments or WhatsApp sends.
+router.use("/:id", async (req, res, next) => {
+  if (req.method === "GET" || req.path.startsWith("/lifecycle") || !require("mongoose").isValidObjectId(req.params.id)) return next();
+  try {
+    const event = await require("../models/EventWorkspace").findOne({ _id: req.params.id, ownerUserId: req.user.id }).select("lifecycle").lean();
+    if (event?.lifecycle?.archivedAt) return res.status(409).json({ code: "EVENT_ARCHIVED", message: "This event is archived. Restore it before making changes." });
+    if (event?.lifecycle?.status === "cancelled" && /^\/(payments|whatsapp\/(batches|packs))/.test(req.path)) return res.status(409).json({ code: "EVENT_CANCELLED", message: "This event is cancelled. Payments and WhatsApp sends are switched off." });
+    next();
+  } catch (error) { errorResponse(error, res); }
+});
+// Lifecycle, exports and deletion requests (Milestone 6).
+const lifecycle = require("../services/eventLifecycle");
+router.get("/:id/lifecycle", handle(req => lifecycle.overview(req.user.id, req.params.id)));
+router.put("/:id/lifecycle/status", handle(req => lifecycle.setStatus(req.user.id, req.params.id, req.body)));
+router.post("/:id/lifecycle/archive", handle(req => lifecycle.archive(req.user.id, req.params.id)));
+router.post("/:id/lifecycle/restore", handle(req => lifecycle.restore(req.user.id, req.params.id)));
+router.post("/:id/lifecycle/deletion-request", handle(req => lifecycle.requestDeletion(req.user.id, req.params.id, req.body)));
+router.delete("/:id/lifecycle/deletion-request", handle(req => lifecycle.withdrawDeletion(req.user.id, req.params.id)));
+router.post("/:id/lifecycle/repeat", handle(req => lifecycle.repeat(req.user.id, req.params.id, req.body), 201));
+router.get("/:id/lifecycle/export", async (req, res) => {
+  try {
+    const data = await lifecycle.exportData(req.user.id, req.params.id);
+    res.set("Content-Disposition", `attachment; filename="vowlink-event-${data.event.id}.json"`);
+    res.json(data);
+  } catch (error) { errorResponse(error, res); }
+});
 // Event plans (Phase 4C). Prices are server-authoritative (planPricing.js).
 router.get("/plans", (req, res) => {
   const { catalog, PRICING_VERSION } = require("../utils/eventPlans");
@@ -95,9 +125,6 @@ router.put("/:id/invitation", async (req, res) => {
 // Phase 4B: guest-facing content, gallery, wishes and event-day check-in.
 const content = require("../services/workspaceContent");
 const checkIn = require("../services/workspaceCheckIn");
-const handle = (work, status = 200) => async (req, res) => {
-  try { const result = await work(req); if (status === 204) res.status(204).end(); else res.status(status).json(result); } catch (error) { errorResponse(error, res); }
-};
 router.get("/:id/content", handle(req => content.getContent(req.user.id, req.params.id)));
 router.put("/:id/schedule", handle(req => content.saveSchedule(req.user.id, req.params.id, req.body)));
 router.put("/:id/faq", handle(req => content.saveFaq(req.user.id, req.params.id, req.body)));

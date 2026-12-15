@@ -15,7 +15,7 @@ export const apiError = (error, fallback) => error?.response?.data?.message || f
 export const label = value => String(value || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 export const TYPE_LABEL = { wedding: 'Wedding', birthday: 'Birthday', anniversary: 'Anniversary', graduation: 'Graduation', corporate: 'Corporate', conference: 'Conference', seminar: 'Seminar',
   party: 'Party', religious: 'Religious', community: 'Community', dinner: 'Dinner', social: 'Social', custom: 'Custom' }
-export const LIFECYCLE = { draft: ['Draft', 'is-quiet'], ready: ['Ready, not published', 'is-quiet'], published: ['Published', 'is-success'], completed: ['Completed', 'is-accent'], original_wedding: ['Original wedding dashboard', 'is-accent'] }
+export const LIFECYCLE = { draft: ['Draft', 'is-quiet'], ready: ['Ready, not published', 'is-quiet'], published: ['Published', 'is-success'], postponed: ['Postponed', 'is-warning'], cancelled: ['Cancelled', 'is-danger'], completed: ['Completed', 'is-accent'], archived: ['Archived', 'is-quiet'], original_wedding: ['Original wedding dashboard', 'is-accent'] }
 export const PAY_STATUS = { success: 'is-success', initialized: 'is-quiet', failed: 'is-danger', rejected: 'is-danger', duplicate: 'is-warning', refunded: 'is-accent' }
 export const PAY_KIND = { event_plan: 'Event plan', event_upgrade: 'Plan upgrade', whatsapp_credits: 'WhatsApp credits', vendor_listing: 'Vendor listing' }
 export const SEVERITY = { high: 'is-danger', medium: 'is-warning', low: 'is-quiet' }

@@ -22,6 +22,7 @@ export default function PublicEventInvitationPage() {
 function PublicInvitation({ token }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [ended, setEnded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [show, setShow] = useState(false)
@@ -50,7 +51,7 @@ function PublicInvitation({ token }) {
           form.setValue('numberOfGuests', response.data.response.numberOfGuests || 1)
         }
       }
-    }).catch(err => { if (mounted.current) setError(err.response?.data?.message || 'Could not load invitation.') })
+    }).catch(err => { if (mounted.current) { setEnded(err.response?.status === 410); setError(err.response?.data?.message || 'Could not load invitation.') } })
     return () => { mounted.current = false }
   }, [token, form])
   useEffect(() => {
@@ -80,13 +81,14 @@ function PublicInvitation({ token }) {
       <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" />VowLink</header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading invitation…</p>}
-        {error && !data && <div className="event-panel empty-state" role="alert"><Icon icon="lucide:mail-x" aria-hidden="true" /><h2>Invitation unavailable</h2><p className="event-muted">{error}</p></div>}
+        {error && !data && <div className="event-panel empty-state" role={ended ? 'status' : 'alert'}><Icon icon={ended ? 'lucide:calendar-check' : 'lucide:mail-x'} aria-hidden="true" /><h2>{ended ? 'This event has ended' : 'Invitation unavailable'}</h2><p className="event-muted">{error}</p></div>}
         {notice && <p role="status" className="event-notice">{notice}</p>}
         {data && <div className="invite-unfold"><EventInvitationCard {...data}>
           <div className="invite-rsvp">
             <p className="event-muted">This invitation is for up to {data.guest.allowedGuests} {data.guest.allowedGuests === 1 ? 'person' : 'people'}, including you.</p>
+            {data.lifecycle?.notice && <p role="status" className={`event-lifecycle-notice is-${data.lifecycle.state}`}><Icon icon={data.lifecycle.state === 'cancelled' ? 'lucide:calendar-x' : data.lifecycle.state === 'postponed' ? 'lucide:calendar-clock' : 'lucide:calendar-check'} aria-hidden="true" /><span>{data.lifecycle.notice}{data.lifecycle.previousDate && data.lifecycle.state !== 'cancelled' ? ` It was first planned for ${new Date(`${data.lifecycle.previousDate}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'long' })}.` : ''}</span></p>}
             {data.response && <p role="status" className="rsvp-state"><Icon icon={data.response.attending === 'Yes' ? 'lucide:circle-check' : 'lucide:circle-minus'} aria-hidden="true" />Your response: {data.response.attending === 'Yes' ? `Attending · ${data.response.numberOfGuests} ${data.response.numberOfGuests === 1 ? 'person' : 'people'}` : 'Unable to attend'}</p>}
-            {data.closed ? <p className="event-notice">RSVP is closed. Please contact the organizer.</p> : <button ref={rsvpButton} className="btn is-primary" onClick={() => setShow(true)}>{rsvpLabel}</button>}
+            {data.closed ? (data.lifecycle?.notice ? null : <p className="event-notice">RSVP is closed. Please contact the organizer.</p>) : <button ref={rsvpButton} className="btn is-primary" onClick={() => setShow(true)}>{rsvpLabel}</button>}
             {data.settings.rsvpDeadline && <p className="rsvp-deadline">Please respond by {new Date(data.settings.rsvpDeadline).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.</p>}
           </div>
         </EventInvitationCard></div>}

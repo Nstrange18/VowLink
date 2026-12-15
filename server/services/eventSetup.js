@@ -18,7 +18,7 @@ async function eventAccount(accountId) {
 }
 const workspacePublic = (workspace) => ({ id: workspace._id, type: workspace.type, setupState: workspace.setupState,
   shared: workspace.shared, wedding: workspace.wedding, birthday: workspace.birthday, host: workspace.host, revision: workspace.__v,
-  updatedAt: workspace.updatedAt });
+  updatedAt: workspace.updatedAt, lifecycle: require("../utils/eventLifecycle").summary(workspace) });
 
 async function createEventDraft({ accountId, retryKey, input }) {
   // UUID v4, scoped to the authenticated owner, with a durable unique index.

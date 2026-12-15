@@ -27,7 +27,7 @@ const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'l
 
 // One card for the builder preview, the guest view and registration, so what
 // the organizer designs is exactly what guests see.
-export default function EventInvitationCard({ event, settings, guest, children }) {
+export default function EventInvitationCard({ event, settings, guest, lifecycle, children }) {
   const design = { ...DESIGN, ...settings }
   const layout = getTemplateLayout(design.template)
   const block = name => getBlockStyles(name, layout, design.layout === 'centered' ? 'center' : 'left', false, 'invite')
@@ -58,7 +58,7 @@ export default function EventInvitationCard({ event, settings, guest, children }
         <p className="card-greeting">{greeting}</p>
         <p className="event-invitation-message">{design.message}</p>
         {guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
-        <p className="card-date">{formatWeekday(event.shared.eventDate)}<br />{formatEventDate(event.shared.eventDate)}{event.shared.startTime && <><br /><span className="card-time">{formatEventTime(event.shared.startTime)}</span></>}</p>
+        {lifecycle?.dateToBeAnnounced ? <p className="card-date">Postponed<br /><span className="card-time">New date to be announced</span></p> : <p className="card-date">{formatWeekday(event.shared.eventDate)}<br />{formatEventDate(event.shared.eventDate)}{event.shared.startTime && <><br /><span className="card-time">{formatEventTime(event.shared.startTime)}</span></>}</p>}
         <p className="event-muted">{timezoneCity(event.shared.timezone)} time</p>
         <p className="card-place">{placeLabel(event.shared)}</p>
         {event.shared.locationState === 'specified' && event.shared.locationAddress && <p className="event-muted">{event.shared.locationAddress}</p>}

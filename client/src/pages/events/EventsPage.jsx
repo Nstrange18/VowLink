@@ -7,6 +7,7 @@ import AuthenticatedEventBoundary from './AuthenticatedEventBoundary'
 import { useEventScope } from './eventScope'
 import EventArt from './EventArt'
 import { DialogAlert, LoadFailed, Sheet } from './EventUi'
+import { lifecycleChip, notUpcoming, dateTba } from './eventLifecycle'
 import { formatEventDate, daysUntil, countdownLabel, placeLabel, eventNames } from './eventFormat'
 import { formatEventTime } from './eventTime'
 import { GROUPS, eventMeta, persona, typeLabel } from './eventCatalog'
@@ -65,7 +66,7 @@ function AccountEvents() {
   const ready = (data?.events || []).filter(item => item.setupState === 'ready')
   const drafts = (data?.events || []).filter(item => item.setupState !== 'ready')
   // Feature the next upcoming event; past and undated events follow in order.
-  const upcoming = ready.filter(item => (daysUntil(item.shared.eventDate) ?? -1) >= 0).sort((a, b) => a.shared.eventDate.localeCompare(b.shared.eventDate))
+  const upcoming = ready.filter(item => !notUpcoming(item.lifecycle) && (daysUntil(item.shared.eventDate) ?? -1) >= 0).sort((a, b) => a.shared.eventDate.localeCompare(b.shared.eventDate))
   const featured = upcoming[0] || null
   const others = ready.filter(item => item !== featured)
   const owner = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
@@ -124,6 +125,8 @@ function AccountEvents() {
 
 function StatusChips({ item }) {
   if (item.setupState !== 'ready') return <span className="chip is-quiet"><Icon icon="lucide:pencil" aria-hidden="true" />Draft</span>
+  const life = lifecycleChip(item.lifecycle)
+  if (life) return <span className={`chip ${life[1]}`}><Icon icon={life[2]} aria-hidden="true" />{life[0]}</span>
   return <>
     <span className={`chip ${item.summary?.plan ? 'is-accent' : 'is-quiet'}`}>{item.summary?.plan ? `${item.summary.plan.label} plan` : 'Free preparation'}</span>
     <span className={`chip ${item.published ? 'is-success' : 'is-quiet'}`}><span className="chip-dot" aria-hidden="true" />{item.published ? 'Live' : 'Not published'}</span>
@@ -160,7 +163,7 @@ function EventTile({ item }) {
     <div className="tile-body">
       <p className="eyebrow">{typeLabel(item)}</p>
       <h3>{item.shared.title}</h3>
-      <p className="tile-date">{item.shared.eventDate ? formatEventDate(item.shared.eventDate) : 'Date to be decided'}{subtitle(item) ? ` · ${subtitle(item)}` : ''}</p>
+      <p className="tile-date">{dateTba(item.lifecycle) ? 'Postponed · new date to be announced' : item.shared.eventDate ? formatEventDate(item.shared.eventDate) : 'Date to be decided'}{subtitle(item) ? ` · ${subtitle(item)}` : ''}</p>
       {ready && <><p className="tile-stats"><span><strong>{summary.guests ?? 0}</strong> invitations</span><span><strong>{summary.attending ?? 0}</strong> attending</span></p>
         <div className="tile-progress" role="img" aria-label={`${replied}% of invitations replied`}><span style={{ width: `${replied}%` }} /></div></>}
       <Link className="tile-link" to={`/events/${item.id}${ready ? '' : '/setup'}`}>{ready ? 'Open event' : 'Resume setup'}<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link>

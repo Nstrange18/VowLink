@@ -25,6 +25,8 @@ async function registrationEvent(slug, session) {
   const event = await EventWorkspace.findOne({ "invitationSettings.registration.slug": slug, "invitationSettings.registration.enabled": true, "invitationSettings.published": true, "adminRestriction.restricted": { $ne: true }, dataSource: "workspace", setupState: "ready" }).session(session || null);
   if (!event || !await User.exists({ _id: event.ownerUserId, role: "user" }).session(session || null)) throw fail(404, UNAVAILABLE);
   if (!entitlementOf(await attachEntitlement(event, session))) throw fail(404, UNAVAILABLE);
+  // Completed, cancelled and archived events stop taking registrations.
+  if (!require("../utils/eventLifecycle").guestAccess(event).rsvp) throw fail(404, UNAVAILABLE);
   return event;
 }
 // Places left: the lower of the plan's remaining people and the organizer's cap.

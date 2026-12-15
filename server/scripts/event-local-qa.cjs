@@ -4,80 +4,189 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const args = process.argv.slice(2);
-const offsetArg = args.find(arg => arg.startsWith("--port-offset="));
+const offsetArg = args.find((arg) => arg.startsWith("--port-offset="));
 const offset = offsetArg ? Number(offsetArg.split("=")[1]) : 0;
-if (!Number.isInteger(offset) || offset < 0 || offset > 1000 || args.some(arg => arg.startsWith("--") && arg !== "--check" && arg !== offsetArg)) throw new Error("Use --port-offset=0..1000 or --check.");
+if (
+  !Number.isInteger(offset) ||
+  offset < 0 ||
+  offset > 1000 ||
+  args.some(
+    (arg) => arg.startsWith("--") && arg !== "--check" && arg !== offsetArg,
+  )
+)
+  throw new Error("Use --port-offset=0..1000 or --check.");
 const ports = { mongo: 27029 + offset, api: 5057 + offset, web: 5190 + offset };
 const origin = `http://localhost:${ports.web}`;
 for (const key of Object.keys(process.env)) {
-  if (!/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOME)$/i.test(key)) delete process.env[key];
+  if (
+    !/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOME)$/i.test(
+      key,
+    )
+  )
+    delete process.env[key];
 }
 // Signing keys for this QA port live in the OS temp folder (never the repo), so a restart
 // keeps people signed in when the data is restored. Delete the file to sign everyone out.
-const secretsFile = path.join(require("node:os").tmpdir(), `vowlink-qa-session-${ports.api}.json`);
+const secretsFile = path.join(
+  require("node:os").tmpdir(),
+  `vowlink-qa-session-${ports.api}.json`,
+);
 const qaSecrets = (() => {
-  try { const saved = JSON.parse(require("node:fs").readFileSync(secretsFile, "utf8")); if (/^[a-f0-9]{64}$/.test(saved.jwt) && /^[a-f0-9]{64}$/.test(saved.refresh)) return saved; } catch { /* first run */ }
-  const fresh = { jwt: crypto.randomBytes(32).toString("hex"), refresh: crypto.randomBytes(32).toString("hex") };
-  require("node:fs").writeFileSync(secretsFile, JSON.stringify(fresh), { mode: 0o600 });
+  try {
+    const saved = JSON.parse(
+      require("node:fs").readFileSync(secretsFile, "utf8"),
+    );
+    if (
+      /^[a-f0-9]{64}$/.test(saved.jwt) &&
+      /^[a-f0-9]{64}$/.test(saved.refresh)
+    )
+      return saved;
+  } catch {
+    /* first run */
+  }
+  const fresh = {
+    jwt: crypto.randomBytes(32).toString("hex"),
+    refresh: crypto.randomBytes(32).toString("hex"),
+  };
+  require("node:fs").writeFileSync(secretsFile, JSON.stringify(fresh), {
+    mode: 0o600,
+  });
   return fresh;
 })();
-Object.assign(process.env, { NODE_ENV: "development", JWT_SECRET: qaSecrets.jwt,
-  JWT_REFRESH_SECRET: qaSecrets.refresh, PUBLIC_SITE_URL: origin });
+Object.assign(process.env, {
+  NODE_ENV: "development",
+  JWT_SECRET: qaSecrets.jwt,
+  JWT_REFRESH_SECRET: qaSecrets.refresh,
+  PUBLIC_SITE_URL: origin,
+});
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   const options = Array.isArray(args[0]) ? args[0][0] : args[0];
   const host = typeof options === "object" ? options.host : args[1];
-  if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("Onboarding QA blocks external connections.");
+  if (!["127.0.0.1", "localhost", "::1"].includes(host))
+    throw new Error("Onboarding QA blocks external connections.");
   return connect.apply(this, args);
 };
-globalThis.fetch = () => { throw new Error("Onboarding QA blocks external fetch."); };
-let replica, server, vite, stopping = false;
+globalThis.fetch = () => {
+  throw new Error("Onboarding QA blocks external fetch.");
+};
+let replica,
+  server,
+  vite,
+  stopping = false;
 const checkOnly = process.argv.includes("--check");
 async function available(port) {
-  await new Promise((resolve, reject) => { const probe = net.createServer(); probe.once("error", reject);
-    probe.listen(port, "127.0.0.1", () => probe.close(resolve)); });
+  await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(port, "127.0.0.1", () => probe.close(resolve));
+  });
 }
 async function stop(code = 0) {
-  if (stopping) return; stopping = true;
+  if (stopping) return;
+  stopping = true;
   vite?.kill();
-  if (server?.listening) await new Promise(resolve => server.close(resolve));
-  await require("mongoose").disconnect(); await replica?.stop(); process.exit(code);
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  await require("mongoose").disconnect();
+  await replica?.stop();
+  process.exit(code);
 }
 async function main() {
-  if (!checkOnly) { await available(ports.mongo); await available(ports.api); await available(ports.web); }
-  replica = await require("./local-replica.cjs").startLocalReplica({ port: checkOnly ? 0 : ports.mongo, database: "vowlink_events_qa",
-    binary: args.find(arg => !arg.startsWith("--")) });
-  const mongoose = require("mongoose"); await mongoose.connect(replica.uri);
-  const express = require("express"), cors = require("cors");
-  const app = express(); app.use(cors({ origin: [origin, `http://127.0.0.1:${ports.web}`] })); app.use(express.json({ limit: "8mb" }));
+  if (!checkOnly) {
+    await available(ports.mongo);
+    await available(ports.api);
+    await available(ports.web);
+  }
+  replica = await require("./local-replica.cjs").startLocalReplica({
+    port: checkOnly ? 0 : ports.mongo,
+    database: "vowlink_events_qa",
+    binary: args.find((arg) => !arg.startsWith("--")),
+  });
+  const mongoose = require("mongoose");
+  await mongoose.connect(replica.uri);
+  const express = require("express"),
+    cors = require("cors");
+  const app = express();
+  app.use(cors({ origin: [origin, `http://127.0.0.1:${ports.web}`] }));
+  app.use(express.json({ limit: "8mb" }));
   // Synthetic QA keeps gallery uploads on local disk instead of Cloudinary and
   // replaces Paystack with a local test checkout (no money, no network).
-  const fs = require("node:fs"), os = require("node:os");
+  const fs = require("node:fs"),
+    os = require("node:os");
   // One media folder per QA port, kept across restarts so restored data keeps its photos.
   const mediaDir = path.join(os.tmpdir(), `vowlink-qa-media-${ports.api}`);
   fs.mkdirSync(mediaDir, { recursive: true });
   app.use("/qa-media", express.static(mediaDir, { fallthrough: false }));
   require("../services/mediaStorage").setMediaStorage({
     async upload(dataUri) {
-      const [, type, data] = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(dataUri);
+      const [, type, data] = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(
+        dataUri,
+      );
       const name = `${crypto.randomUUID()}.${type === "jpeg" ? "jpg" : type}`;
       fs.writeFileSync(path.join(mediaDir, name), Buffer.from(data, "base64"));
-      return { url: `http://127.0.0.1:${ports.api}/qa-media/${name}`, storageId: name };
+      return {
+        url: `http://127.0.0.1:${ports.api}/qa-media/${name}`,
+        storageId: name,
+      };
     },
-    async destroy(name) { fs.rmSync(path.join(mediaDir, path.basename(name)), { force: true }); },
+    async destroy(name) {
+      fs.rmSync(path.join(mediaDir, path.basename(name)), { force: true });
+    },
   });
   process.env.PAYSTACK_SECRET_KEY = `sk_test_synthetic_qa_${crypto.randomBytes(6).toString("hex")}`;
   const qaCheckouts = new Map();
-  const escape = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const transaction = (reference) => { const c = qaCheckouts.get(reference); return { id: Date.now(), reference, status: c.outcome, amount: c.amount, currency: "NGN", domain: "test",
-    paid_at: c.outcome === "success" ? new Date().toISOString() : null, customer: { email: c.email }, metadata: c.metadata, gateway_response: c.outcome === "failed" ? "Declined (synthetic)" : "Approved (synthetic)" }; };
+  const escape = (value) =>
+    String(value).replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const transaction = (reference) => {
+    const c = qaCheckouts.get(reference);
+    return {
+      id: Date.now(),
+      reference,
+      status: c.outcome,
+      amount: c.amount,
+      currency: "NGN",
+      domain: "test",
+      paid_at: c.outcome === "success" ? new Date().toISOString() : null,
+      customer: { email: c.email },
+      metadata: c.metadata,
+      gateway_response:
+        c.outcome === "failed"
+          ? "Declined (synthetic)"
+          : "Approved (synthetic)",
+    };
+  };
   require("../services/paystackClient").setPaystackAdapter({
-    configured: () => true, mode: () => "test", secret: () => process.env.PAYSTACK_SECRET_KEY,
+    configured: () => true,
+    mode: () => "test",
+    secret: () => process.env.PAYSTACK_SECRET_KEY,
     async initialize({ email, amount, reference, metadata, callbackUrl }) {
-      qaCheckouts.set(reference, { email, amount, metadata, callbackUrl: callbackUrl.replace(/^https?:\/\/[^/]+/, origin), outcome: "abandoned" });
-      return { authorizationUrl: `http://127.0.0.1:${ports.api}/qa-paystack/${reference}`, accessCode: "synthetic" };
+      qaCheckouts.set(reference, {
+        email,
+        amount,
+        metadata,
+        callbackUrl: callbackUrl.replace(/^https?:\/\/[^/]+/, origin),
+        outcome: "abandoned",
+      });
+      return {
+        authorizationUrl: `http://127.0.0.1:${ports.api}/qa-paystack/${reference}`,
+        accessCode: "synthetic",
+      };
     },
-    async verify(reference) { if (!qaCheckouts.has(reference)) throw Object.assign(new Error("Unknown reference"), { status: 404 }); return transaction(reference); },
+    async verify(reference) {
+      if (!qaCheckouts.has(reference))
+        throw Object.assign(new Error("Unknown reference"), { status: 404 });
+      return transaction(reference);
+    },
   });
   app.get("/qa-paystack/:reference", (req, res) => {
     const c = qaCheckouts.get(req.params.reference);
@@ -90,140 +199,552 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   });
   app.post("/qa-paystack/:reference/:outcome", async (req, res) => {
     const c = qaCheckouts.get(req.params.reference);
-    if (!c || !["success", "failed", "ongoing"].includes(req.params.outcome)) return res.status(404).send("Unknown synthetic checkout.");
+    if (!c || !["success", "failed", "ongoing"].includes(req.params.outcome))
+      return res.status(404).send("Unknown synthetic checkout.");
     c.outcome = req.params.outcome;
     if (c.outcome === "success") {
       // Deliver a signed webhook through the real legacy webhook route, as Paystack would.
-      const body = { event: "charge.success", data: transaction(req.params.reference) };
-      const signature = crypto.createHmac("sha512", process.env.PAYSTACK_SECRET_KEY).update(JSON.stringify(body)).digest("hex");
-      await new Promise((resolve) => { const r = require("node:http").request({ host: "127.0.0.1", port: ports.api, path: "/api/auth/paystack/webhook", method: "POST", headers: { "content-type": "application/json", "x-paystack-signature": signature } }, (response) => { response.resume(); response.on("end", resolve); }); r.on("error", resolve); r.end(JSON.stringify(body)); });
+      const body = {
+        event: "charge.success",
+        data: transaction(req.params.reference),
+      };
+      const signature = crypto
+        .createHmac("sha512", process.env.PAYSTACK_SECRET_KEY)
+        .update(JSON.stringify(body))
+        .digest("hex");
+      await new Promise((resolve) => {
+        const r = require("node:http").request(
+          {
+            host: "127.0.0.1",
+            port: ports.api,
+            path: "/api/auth/paystack/webhook",
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-paystack-signature": signature,
+            },
+          },
+          (response) => {
+            response.resume();
+            response.on("end", resolve);
+          },
+        );
+        r.on("error", resolve);
+        r.end(JSON.stringify(body));
+      });
     }
-    res.redirect(303, `${c.callbackUrl}?trxref=${encodeURIComponent(req.params.reference)}&reference=${encodeURIComponent(req.params.reference)}`);
+    res.redirect(
+      303,
+      `${c.callbackUrl}?trxref=${encodeURIComponent(req.params.reference)}&reference=${encodeURIComponent(req.params.reference)}`,
+    );
   });
   app.use("/api/accounts", require("../routes/accountRoutes"));
   app.use("/api/events", require("../routes/eventRoutes"));
   process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED = "true";
   process.env.VENDOR_MARKETPLACE_ENABLED = "true";
+  // Lifecycle jobs preview only; irreversible removal stays off (Milestone 6).
+  process.env.EVENT_LIFECYCLE_JOBS = "dry_run";
   app.use("/api/public-events", require("../routes/publicEventRoutes"));
   const vendorRoutes = require("../routes/vendorRoutes");
-  app.use("/api/vendors", vendorRoutes.own); app.use("/api/marketplace", vendorRoutes.pub); app.use("/api/vendor-admin", vendorRoutes.review);
+  app.use("/api/vendors", vendorRoutes.own);
+  app.use("/api/marketplace", vendorRoutes.pub);
+  app.use("/api/vendor-admin", vendorRoutes.review);
   // Super Admin control centre (Milestone 5).
   const adminRoutes = require("../routes/adminRoutes");
-  app.use("/api/admin", adminRoutes.admin); app.use("/api/notifications", adminRoutes.notifications); app.use("/api/reports", adminRoutes.reports);
-  app.use("/api", require("../middleware/legacyEventBoundary").legacyEventBoundary);
+  app.use("/api/admin", adminRoutes.admin);
+  app.use("/api/notifications", adminRoutes.notifications);
+  app.use("/api/reports", adminRoutes.reports);
+  app.use(
+    "/api",
+    require("../middleware/legacyEventBoundary").legacyEventBoundary,
+  );
   // Original wedding Super Admin page (kept working): couples, plans, site traffic.
   app.use("/api/super-admin", require("../routes/superAdminRoutes"));
   app.use("/api/analytics", require("../routes/analyticsRoutes"));
   // Real legacy public RSVP is safe only with every email side effect stubbed.
   // External networking remains blocked; payments/messaging mutations are absent.
   const email = require("../utils/email");
-  for (const name of ["sendRsvpCoupleAlert", "sendRsvpGuestConfirmation", "sendRsvpLimitReachedAlert"]) email[name] = async () => {};
+  for (const name of [
+    "sendRsvpCoupleAlert",
+    "sendRsvpGuestConfirmation",
+    "sendRsvpLimitReachedAlert",
+  ])
+    email[name] = async () => {};
   app.use((req, res, next) => {
-    const auth = (req.method === "POST" && /^\/api\/auth\/(login|refresh|signup|paystack\/webhook)$/.test(req.path)) ||
-      (req.method === "GET" && ["/api/auth/me", "/api/auth/registry/gifts"].includes(req.path));
-    const dashboardRead = req.method === "GET" && ["/api/invitations", "/api/rsvps", "/api/whatsapp/reminders/history"].includes(req.path);
-    const publicInvitation = req.method === "GET" && /^\/api\/invitations\/slug\/[^/]+(?:\/wishes)?$/.test(req.path);
+    const auth =
+      (req.method === "POST" &&
+        /^\/api\/auth\/(login|refresh|signup|paystack\/webhook)$/.test(
+          req.path,
+        )) ||
+      (req.method === "GET" &&
+        ["/api/auth/me", "/api/auth/registry/gifts"].includes(req.path));
+    const dashboardRead =
+      req.method === "GET" &&
+      [
+        "/api/invitations",
+        "/api/rsvps",
+        "/api/whatsapp/reminders/history",
+      ].includes(req.path);
+    const publicInvitation =
+      req.method === "GET" &&
+      /^\/api\/invitations\/slug\/[^/]+(?:\/wishes)?$/.test(req.path);
     const publicRsvp = req.method === "POST" && req.path === "/api/rsvps";
-    return auth || dashboardRead || publicInvitation || publicRsvp ? next() : res.sendStatus(404);
+    return auth || dashboardRead || publicInvitation || publicRsvp
+      ? next()
+      : res.sendStatus(404);
   });
   app.use("/api/auth", require("../routes/authRoutes"));
   app.use("/api/invitations", require("../routes/invitationRoutes"));
   app.use("/api/rsvps", require("../routes/rsvpRoutes"));
   app.use("/api/whatsapp", require("../routes/whatsappRoutes"));
-  server = await new Promise((resolve, reject) => { const listener = app.listen(checkOnly ? 0 : ports.api, "127.0.0.1", () => resolve(listener)); listener.once("error", reject); });
+  server = await new Promise((resolve, reject) => {
+    const listener = app.listen(checkOnly ? 0 : ports.api, "127.0.0.1", () =>
+      resolve(listener),
+    );
+    listener.once("error", reject);
+  });
   const bcrypt = require("bcryptjs");
   const User = require("../models/User");
   const password = await bcrypt.hash("EventsLocalOnly123!", 10);
-  const legacy = await User.create({ email: "legacy-events-qa@example.test", password, partner1Name: "Legacy", partner2Name: "Wedding", tier: "pro", weddingDate: new Date("2031-06-01"), venue: "Synthetic venue", venueName: "Synthetic venue" });
-  await require("../models/Invitation").create({ userId: legacy._id, guestName: "Synthetic legacy guest", slug: "synthetic-legacy-qa", greeting: "Dear guest", customMessage: "Join our synthetic celebration.", allowedGuests: 3 });
-  const owner = await User.create({ email: "journey-qa@example.test", password, displayName: "Synthetic Event Owner", accountMode: "events" });
+  const legacy = await User.create({
+    email: "legacy-events-qa@example.test",
+    password,
+    partner1Name: "Legacy",
+    partner2Name: "Wedding",
+    tier: "pro",
+    weddingDate: new Date("2031-06-01"),
+    venue: "Synthetic venue",
+    venueName: "Synthetic venue",
+  });
+  await require("../models/Invitation").create({
+    userId: legacy._id,
+    guestName: "Synthetic legacy guest",
+    slug: "synthetic-legacy-qa",
+    greeting: "Dear guest",
+    customMessage: "Join our synthetic celebration.",
+    allowedGuests: 3,
+  });
+  const owner = await User.create({
+    email: "journey-qa@example.test",
+    password,
+    displayName: "Synthetic Event Owner",
+    accountMode: "events",
+  });
   const Workspace = require("../models/EventWorkspace");
   for (const type of ["wedding", "birthday"]) {
-    const event = await Workspace.create({ ownerUserId: owner._id, type, setupState: "ready", shared: { title: `Synthetic ${type}`, eventDate: "2031-07-02", timezone: "Europe/London", locationState: "to_be_announced" },
-      [type]: type === "wedding" ? { partner1Name: "Alex", partner2Name: "Sam" } : { honoreeName: "Robin", organizerName: "Pat" },
-      invitationSettings: { template: type === "wedding" ? "floral" : "minimalist", accent: "#96702e", message: "Celebrate with us.", published: true } });
+    const event = await Workspace.create({
+      ownerUserId: owner._id,
+      type,
+      setupState: "ready",
+      shared: {
+        title: `Synthetic ${type}`,
+        eventDate: "2031-07-02",
+        timezone: "Europe/London",
+        locationState: "to_be_announced",
+      },
+      [type]:
+        type === "wedding"
+          ? { partner1Name: "Alex", partner2Name: "Sam" }
+          : { honoreeName: "Robin", organizerName: "Pat" },
+      invitationSettings: {
+        template: type === "wedding" ? "floral" : "minimalist",
+        accent: "#96702e",
+        message: "Celebrate with us.",
+        published: true,
+      },
+    });
     // Seeded as already paid (wedding Pro, birthday Plus) with the same records a verified checkout creates.
-    const tier = type === "wedding" ? "pro" : "plus", reference = `vowlink-event-${crypto.randomUUID()}`;
-    const purchase = await require("../models/EventPurchase").create({ workspaceId: event._id, userId: owner._id, tier, amountKobo: require("../utils/planPricing").PLAN_PRICES_NGN[tier] * 100, currency: "NGN", pricingVersion: "synthetic-qa-seed", reference, email: owner.email, status: "success", paidAt: new Date(), activatedVia: "verify" });
-    await require("../models/EventEntitlement").create({ workspaceId: event._id, userId: owner._id, tier, purchaseId: purchase._id, reference, pricingVersion: "synthetic-qa-seed", activatedAt: new Date() });
+    const tier = type === "wedding" ? "pro" : "plus",
+      reference = `vowlink-event-${crypto.randomUUID()}`;
+    const purchase = await require("../models/EventPurchase").create({
+      workspaceId: event._id,
+      userId: owner._id,
+      tier,
+      amountKobo: require("../utils/planPricing").PLAN_PRICES_NGN[tier] * 100,
+      currency: "NGN",
+      pricingVersion: "synthetic-qa-seed",
+      reference,
+      email: owner.email,
+      status: "success",
+      paidAt: new Date(),
+      activatedVia: "verify",
+    });
+    await require("../models/EventEntitlement").create({
+      workspaceId: event._id,
+      userId: owner._id,
+      tier,
+      purchaseId: purchase._id,
+      reference,
+      pricingVersion: "synthetic-qa-seed",
+      activatedAt: new Date(),
+    });
     const service = require("../services/workspaceInvitations");
-    const guest = await service.createGuest(owner._id, event._id, crypto.randomUUID(), { guestName: "Synthetic guest with a comfortably long name", allowedGuests: 3, category: "Friend" });
+    const guest = await service.createGuest(
+      owner._id,
+      event._id,
+      crypto.randomUUID(),
+      {
+        guestName: "Synthetic guest with a comfortably long name",
+        allowedGuests: 3,
+        category: "Friend",
+      },
+    );
     // Phase 4B fixtures: schedule, FAQ, moderated wish wall, one confirmed guest and an usher PIN.
-    const confirmed = await service.createGuest(owner._id, event._id, crypto.randomUUID(), { guestName: type === "wedding" ? "Confirmed wedding guest" : "Confirmed party guest", allowedGuests: 2, category: "Family" });
-    event.schedule = type === "wedding"
-      ? [{ title: "Church ceremony", startTime: "10:00", endTime: "11:30", location: "Synthetic chapel", description: "Please be seated by 9:45." }, { title: "Reception", startTime: "13:00", location: "Synthetic hall" }]
-      : [{ title: "Guests arrive", startTime: "15:00" }, { title: "Cake and candles", startTime: "16:30", description: "Bring your loudest singing voice." }];
-    event.faq = { enabled: true, items: [{ question: "Is there parking?", answer: "Yes. Synthetic parking is available on site." }] };
+    const confirmed = await service.createGuest(
+      owner._id,
+      event._id,
+      crypto.randomUUID(),
+      {
+        guestName:
+          type === "wedding"
+            ? "Confirmed wedding guest"
+            : "Confirmed party guest",
+        allowedGuests: 2,
+        category: "Family",
+      },
+    );
+    event.schedule =
+      type === "wedding"
+        ? [
+            {
+              title: "Church ceremony",
+              startTime: "10:00",
+              endTime: "11:30",
+              location: "Synthetic chapel",
+              description: "Please be seated by 9:45.",
+            },
+            {
+              title: "Reception",
+              startTime: "13:00",
+              location: "Synthetic hall",
+            },
+          ]
+        : [
+            { title: "Guests arrive", startTime: "15:00" },
+            {
+              title: "Cake and candles",
+              startTime: "16:30",
+              description: "Bring your loudest singing voice.",
+            },
+          ];
+    event.faq = {
+      enabled: true,
+      items: [
+        {
+          question: "Is there parking?",
+          answer: "Yes. Synthetic parking is available on site.",
+        },
+      ],
+    };
     event.wishes = { enabled: true, requireApproval: true };
     await event.save();
-    await service.respond(confirmed.token, { guestName: "Confirmed guest", phone: "07000000001", attending: "Yes", numberOfGuests: 2, message: type === "wedding" ? "Congratulations to you both!" : "Happy birthday, Robin!" });
-    await require("../services/workspaceCheckIn").setPin(String(owner._id), String(event._id), "246810");
-    const entry = await require("../services/workspaceCheckIn").ensureCheckInToken(await require("../models/WorkspaceInvitation").findById(confirmed.id));
-    console.log(`${type}: ${origin}/events/${event._id} | Invitation: ${origin}/event-invite/${guest.token}`);
-    console.log(`${type} confirmed guest: ${origin}/event-invite/${confirmed.token} | Entry QR: ${origin}/event-check-in/${entry} | Usher PIN 246810 | Staff: ${origin}/event-check-in/staff?event=${event._id}`);
+    await service.respond(confirmed.token, {
+      guestName: "Confirmed guest",
+      phone: "07000000001",
+      attending: "Yes",
+      numberOfGuests: 2,
+      message:
+        type === "wedding"
+          ? "Congratulations to you both!"
+          : "Happy birthday, Robin!",
+    });
+    await require("../services/workspaceCheckIn").setPin(
+      String(owner._id),
+      String(event._id),
+      "246810",
+    );
+    const entry =
+      await require("../services/workspaceCheckIn").ensureCheckInToken(
+        await require("../models/WorkspaceInvitation").findById(confirmed.id),
+      );
+    console.log(
+      `${type}: ${origin}/events/${event._id} | Invitation: ${origin}/event-invite/${guest.token}`,
+    );
+    console.log(
+      `${type} confirmed guest: ${origin}/event-invite/${confirmed.token} | Entry QR: ${origin}/event-check-in/${entry} | Usher PIN 246810 | Staff: ${origin}/event-check-in/staff?event=${event._id}`,
+    );
   }
   // Unpaid events for the plan → checkout → publish journey.
   for (const type of ["wedding", "birthday"]) {
-    const unpaid = await Workspace.create({ ownerUserId: owner._id, type, setupState: "ready", shared: { title: `Unpaid ${type} (checkout demo)`, eventDate: "2031-09-12", timezone: "Africa/Lagos", locationState: "to_be_announced" },
-      [type]: type === "wedding" ? { partner1Name: "Kemi", partner2Name: "Dayo" } : { honoreeName: "Tolu", organizerName: "Bisi" },
-      invitationSettings: { template: "floral", accent: "#96702e", message: "We would love you to join us.", published: false } });
-    for (const name of ["Aunty Ronke", "Chidi and family", "Grace"]) await require("../services/workspaceInvitations").createGuest(owner._id, unpaid._id, crypto.randomUUID(), { guestName: name, allowedGuests: 2, category: "Family" });
+    const unpaid = await Workspace.create({
+      ownerUserId: owner._id,
+      type,
+      setupState: "ready",
+      shared: {
+        title: `Unpaid ${type} (checkout demo)`,
+        eventDate: "2031-09-12",
+        timezone: "Africa/Lagos",
+        locationState: "to_be_announced",
+      },
+      [type]:
+        type === "wedding"
+          ? { partner1Name: "Kemi", partner2Name: "Dayo" }
+          : { honoreeName: "Tolu", organizerName: "Bisi" },
+      invitationSettings: {
+        template: "floral",
+        accent: "#96702e",
+        message: "We would love you to join us.",
+        published: false,
+      },
+    });
+    for (const name of ["Aunty Ronke", "Chidi and family", "Grace"])
+      await require("../services/workspaceInvitations").createGuest(
+        owner._id,
+        unpaid._id,
+        crypto.randomUUID(),
+        { guestName: name, allowedGuests: 2, category: "Family" },
+      );
     console.log(`unpaid ${type}: ${origin}/events/${unpaid._id}/plan`);
   }
   // Universal categories: a hybrid conference and a named custom event (drafts and ready).
-  const conference = await Workspace.create({ ownerUserId: owner._id, type: "conference", setupState: "ready",
-    shared: { title: "Lagos Product Summit 2031", eventDate: "2031-10-14", timezone: "Africa/Lagos", locationState: "specified", locationName: "Landmark Centre, Victoria Island", format: "hybrid", onlineUrl: "https://meet.example.com/summit", description: "A day of talks and demos for product teams." },
-    host: { hostName: "Synthetic Product Co." }, invitationSettings: { template: "minimalist", accent: "#1f3a5f", message: "Join us for a day of ideas.", published: false } });
-  for (const [name, size] of [["Speaker team", 4], ["Partner guests", 6]]) await require("../services/workspaceInvitations").createGuest(owner._id, conference._id, crypto.randomUUID(), { guestName: name, allowedGuests: size, category: "Colleague" });
+  const conference = await Workspace.create({
+    ownerUserId: owner._id,
+    type: "conference",
+    setupState: "ready",
+    shared: {
+      title: "Lagos Product Summit 2031",
+      eventDate: "2031-10-14",
+      timezone: "Africa/Lagos",
+      locationState: "specified",
+      locationName: "Landmark Centre, Victoria Island",
+      format: "hybrid",
+      onlineUrl: "https://meet.example.com/summit",
+      description: "A day of talks and demos for product teams.",
+    },
+    host: { hostName: "Synthetic Product Co." },
+    invitationSettings: {
+      template: "minimalist",
+      accent: "#1f3a5f",
+      message: "Join us for a day of ideas.",
+      published: false,
+    },
+  });
+  for (const [name, size] of [
+    ["Speaker team", 4],
+    ["Partner guests", 6],
+  ])
+    await require("../services/workspaceInvitations").createGuest(
+      owner._id,
+      conference._id,
+      crypto.randomUUID(),
+      { guestName: name, allowedGuests: size, category: "Colleague" },
+    );
   console.log(`conference: ${origin}/events/${conference._id}`);
-  const reunion = await Workspace.create({ ownerUserId: owner._id, type: "custom", setupState: "draft", shared: { title: "Class of 2016 reunion" }, host: { customCategory: "Class reunion" } });
+  const reunion = await Workspace.create({
+    ownerUserId: owner._id,
+    type: "custom",
+    setupState: "draft",
+    shared: { title: "Class of 2016 reunion" },
+    host: { customCategory: "Class reunion" },
+  });
   console.log(`custom draft: ${origin}/events/${reunion._id}/setup`);
   // Vendor marketplace (Milestone 4): a synthetic Super Admin reviewer and three listed sample vendors.
   // Synthetic platform staff (Milestone 5): one Super Admin and one Support agent with read-only access.
-  await User.create({ email: "vendor-admin-qa@example.test", password, displayName: "Synthetic Super Admin", role: "admin", accountMode: "events", adminRoles: ["super_admin"] });
-  await User.create({ email: "support-qa@example.test", password, displayName: "Synthetic Support Agent", role: "admin", accountMode: "events", adminRoles: ["support"] });
+  await User.create({
+    email: "vendor-admin-qa@example.test",
+    password,
+    displayName: "Synthetic Super Admin",
+    role: "admin",
+    accountMode: "events",
+    adminRoles: ["super_admin"],
+  });
+  await User.create({
+    email: "support-qa@example.test",
+    password,
+    displayName: "Synthetic Support Agent",
+    role: "admin",
+    accountMode: "events",
+    adminRoles: ["support"],
+  });
   const zlib = require("node:zlib");
-  const png = (w, h, [r, g, b]) => { // solid-colour PNG with a soft diagonal band, generated locally
+  const png = (w, h, [r, g, b]) => {
+    // solid-colour PNG with a soft diagonal band, generated locally
     const rows = Buffer.alloc((w * 3 + 1) * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3, k = 1 - 0.18 * Math.abs(((x + y) % 240) - 120) / 120; rows[o] = r * k; rows[o + 1] = g * k; rows[o + 2] = b * k; }
-    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
-    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const o = y * (w * 3 + 1) + 1 + x * 3,
+          k = 1 - (0.18 * Math.abs(((x + y) % 240) - 120)) / 120;
+        rows[o] = r * k;
+        rows[o + 1] = g * k;
+        rows[o + 2] = b * k;
+      }
+    const chunk = (type, data) => {
+      const len = Buffer.alloc(4);
+      len.writeUInt32BE(data.length);
+      const body = Buffer.concat([Buffer.from(type), data]);
+      const crc = Buffer.alloc(4);
+      crc.writeUInt32BE(zlib.crc32(body));
+      return Buffer.concat([len, body, crc]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(w, 0);
+    ihdr.writeUInt32BE(h, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
     return `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]).toString("base64")}`;
   };
   const storage = require("../services/mediaStorage").mediaStorage();
   const samples = [
-    { name: "Golden Hour Studios", tagline: "Warm, candid wedding and party photography", categories: ["photography_video"], city: "Lagos", areas: ["Abuja", "Ibadan"], from: 350000, colour: [176, 132, 74], verified: true,
-      services: ["Photography", "Videography", "Drone coverage"], packages: [{ name: "Half day", priceNgn: 350000, includes: ["6 hours", "200 edited photos"] }, { name: "Full day", priceNgn: 650000, includes: ["12 hours", "Highlight film"] }] },
-    { name: "Ada's Kitchen", tagline: "Party jollof, small chops and buffets for 50 to 1,000 guests", categories: ["catering"], city: "Abuja", areas: ["Lagos"], from: 4500, colour: [168, 82, 54], verified: false,
-      services: ["Buffet", "Small chops", "Drinks service"], packages: [{ name: "Small chops tray", priceNgn: 4500, description: "Per guest", includes: ["Puff-puff", "Samosa", "Spring rolls"] }] },
-    { name: "Bloom & Lace Decor", tagline: "Floral design and stage styling", categories: ["decor"], city: "Port Harcourt", areas: ["Lagos", "Enugu"], from: 800000, colour: [118, 96, 140], verified: true,
-      services: ["Event decor", "Floral design", "Lighting"], packages: [] },
+    {
+      name: "Golden Hour Studios",
+      tagline: "Warm, candid wedding and party photography",
+      categories: ["photography_video"],
+      city: "Lagos",
+      areas: ["Abuja", "Ibadan"],
+      from: 350000,
+      colour: [176, 132, 74],
+      verified: true,
+      services: ["Photography", "Videography", "Drone coverage"],
+      packages: [
+        {
+          name: "Half day",
+          priceNgn: 350000,
+          includes: ["6 hours", "200 edited photos"],
+        },
+        {
+          name: "Full day",
+          priceNgn: 650000,
+          includes: ["12 hours", "Highlight film"],
+        },
+      ],
+    },
+    {
+      name: "Ada's Kitchen",
+      tagline: "Party jollof, small chops and buffets for 50 to 1,000 guests",
+      categories: ["catering"],
+      city: "Abuja",
+      areas: ["Lagos"],
+      from: 4500,
+      colour: [168, 82, 54],
+      verified: false,
+      services: ["Buffet", "Small chops", "Drinks service"],
+      packages: [
+        {
+          name: "Small chops tray",
+          priceNgn: 4500,
+          description: "Per guest",
+          includes: ["Puff-puff", "Samosa", "Spring rolls"],
+        },
+      ],
+    },
+    {
+      name: "Bloom & Lace Decor",
+      tagline: "Floral design and stage styling",
+      categories: ["decor"],
+      city: "Port Harcourt",
+      areas: ["Lagos", "Enugu"],
+      from: 800000,
+      colour: [118, 96, 140],
+      verified: true,
+      services: ["Event decor", "Floral design", "Lighting"],
+      packages: [],
+    },
   ];
   for (const [index, sample] of samples.entries()) {
-    const seller = await User.create({ email: `vendor-sample-${index + 1}@example.test`, password, displayName: sample.name, accountMode: "events" });
+    const seller = await User.create({
+      email: `vendor-sample-${index + 1}@example.test`,
+      password,
+      displayName: sample.name,
+      accountMode: "events",
+    });
     const images = [];
-    for (let i = 0; i < 3; i++) images.push({ ...(await storage.upload(png(480, 320, sample.colour.map((c) => Math.min(255, c + i * 22))), { folder: "vowlink/vendors" })), caption: "" });
-    const now = new Date(), until = new Date(now.getTime() + 30 * 86400000);
-    await require("../models/VendorProfile").create({ userId: seller._id, slug: `${sample.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "")}-qa`, status: "approved",
-      businessName: sample.name, tagline: sample.tagline, description: `${sample.tagline}. Synthetic sample vendor for local testing only; not a real business.`, categories: sample.categories, services: sample.services,
-      primaryCity: sample.city, serviceAreas: sample.areas, priceFromNgn: sample.from, contacts: { publicEmail: seller.email, phone: "2348000000000", whatsapp: "2348000000000" }, socials: { instagram: "vowlink.sample" },
-      cover: images[0], portfolio: images, packages: sample.packages, verification: { verifiedAt: sample.verified ? now : null },
-      review: { submittedAt: now, reviewedAt: now, approvedAt: now }, listing: { paidThrough: until, visibleUntil: until } });
+    for (let i = 0; i < 3; i++)
+      images.push({
+        ...(await storage.upload(
+          png(
+            480,
+            320,
+            sample.colour.map((c) => Math.min(255, c + i * 22)),
+          ),
+          { folder: "vowlink/vendors" },
+        )),
+        caption: "",
+      });
+    const now = new Date(),
+      until = new Date(now.getTime() + 30 * 86400000);
+    await require("../models/VendorProfile").create({
+      userId: seller._id,
+      slug: `${sample.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/-$/, "")}-qa`,
+      status: "approved",
+      businessName: sample.name,
+      tagline: sample.tagline,
+      description: `${sample.tagline}. Synthetic sample vendor for local testing only; not a real business.`,
+      categories: sample.categories,
+      services: sample.services,
+      primaryCity: sample.city,
+      serviceAreas: sample.areas,
+      priceFromNgn: sample.from,
+      contacts: {
+        publicEmail: seller.email,
+        phone: "2348000000000",
+        whatsapp: "2348000000000",
+      },
+      socials: { instagram: "vowlink.sample" },
+      cover: images[0],
+      portfolio: images,
+      packages: sample.packages,
+      verification: { verifiedAt: sample.verified ? now : null },
+      review: { submittedAt: now, reviewedAt: now, approvedAt: now },
+      listing: { paidThrough: until, visibleUntil: until },
+    });
   }
-  console.log(`Vendors: ${origin}/vendors | Reviewer: vendor-admin-qa@example.test / EventsLocalOnly123! at ${origin}/vendor-review`);
+  console.log(
+    `Vendors: ${origin}/vendors | Reviewer: vendor-admin-qa@example.test / EventsLocalOnly123! at ${origin}/vendor-review`,
+  );
   // Synthetic admin data (Milestone 5): extra organizers, payments, reports and notifications.
   await require("./admin-qa-seed.cjs").seed({ password });
-  console.log(`Super Admin: ${origin}/super-admin | vendor-admin-qa@example.test (Super Admin), support-qa@example.test (Support, read-only) / EventsLocalOnly123!`);
+  // Synthetic lifecycle data (Milestone 6): events at every stage for the retention preview.
+  await require("./lifecycle-qa-seed.cjs").seed({ password });
+  console.log(
+    `Super Admin: ${origin}/super-admin | vendor-admin-qa@example.test (Super Admin), support-qa@example.test (Support, read-only) / EventsLocalOnly123!`,
+  );
   await Promise.all([User.init(), require("../models/EventWorkspace").init()]);
-  console.log("Synthetic onboarding API and replica set ready; no external providers configured.");
-  if (checkOnly) { await stop(); return; }
-  vite = spawn(process.execPath, [path.resolve(__dirname, "../../client/node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"],
-    { cwd: path.resolve(__dirname, "../../client"), windowsHide: true, stdio: "inherit", env: { ...process.env, VITE_API_URL: `http://127.0.0.1:${ports.api}/api`, VITE_GOOGLE_MAPS_API_KEY: "", VITE_VENDOR_MARKETPLACE_ENABLED: "true" } });
+  console.log(
+    "Synthetic onboarding API and replica set ready; no external providers configured.",
+  );
+  if (checkOnly) {
+    await stop();
+    return;
+  }
+  vite = spawn(
+    process.execPath,
+    [
+      path.resolve(__dirname, "../../client/node_modules/vite/bin/vite.js"),
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(ports.web),
+      "--strictPort",
+    ],
+    {
+      cwd: path.resolve(__dirname, "../../client"),
+      windowsHide: true,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        VITE_API_URL: `http://127.0.0.1:${ports.api}/api`,
+        VITE_GOOGLE_MAPS_API_KEY: "",
+        VITE_VENDOR_MARKETPLACE_ENABLED: "true",
+      },
+    },
+  );
   vite.once("error", () => stop(1));
   console.log(`Signup: ${origin}/signup | Resume: ${origin}/events`);
-  console.log(`Legacy: ${origin}/invite/synthetic-legacy-qa | Login: legacy-events-qa@example.test / EventsLocalOnly123!`);
-  console.log("Workspace login: journey-qa@example.test / EventsLocalOnly123! (synthetic accounts only; no paid services)");
-  console.log("Fresh temporary data on every launch. Ctrl+C stops QA processes.");
+  console.log(
+    `Legacy: ${origin}/invite/synthetic-legacy-qa | Login: legacy-events-qa@example.test / EventsLocalOnly123!`,
+  );
+  console.log(
+    "Workspace login: journey-qa@example.test / EventsLocalOnly123! (synthetic accounts only; no paid services)",
+  );
+  console.log(
+    "Fresh temporary data on every launch. Ctrl+C stops QA processes.",
+  );
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop());
-main().catch(error => { console.error(error.message); stop(1); });
+main().catch((error) => {
+  console.error(error.message);
+  stop(1);
+});

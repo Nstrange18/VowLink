@@ -88,7 +88,7 @@ function Console() {
       {section === 'moderation' && <ModerationSection id={id} can={can} />}
       {section === 'payments' && <PaymentsSection id={id} can={can} />}
       {section === 'notifications' && <NotificationsSection can={can} />}
-      {section === 'platform' && <PlatformSection />}
+      {section === 'platform' && <PlatformSection can={can} />}
       {section === 'audit' && <AuditSection />}
     </>}
   </EventShell>

@@ -13,11 +13,13 @@ import { ScheduleEditor, FaqEditor, GalleryManager, WishesManager } from './Even
 import EventCheckInPanel from './EventCheckInPanel'
 import { SeatingManager, GiftsEditor } from './EventSeatingAndGifts'
 import EventPlanPage from './EventPlanPage'
+import EventLifecyclePanel from './EventLifecyclePanel'
 import EventGuests from './EventGuests'
 import { LoadFailed, SaveBar } from './EventUi'
 import EventArt from './EventArt'
 import UiGlyph from './UiGlyph'
 import { EventNavGroups, NAV_LABELS } from './EventNavigation'
+import { lifecycleChip, notUpcoming, dateTba } from './eventLifecycle'
 import { formatEventDate, formatWeekday, daysUntil, countdownLabel, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
 import { eventMeta, scheduleShort, typeLabel } from './eventCatalog'
 import { formatEventTime } from './eventTime'
@@ -28,6 +30,7 @@ const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event
   wishes: 'Messages guests leave with their RSVP. You decide what appears.', 'check-in': 'Event-day entry with QR codes and usher access.',
   seating: 'Tables and seats for the people you invited.', gifts: 'Optional gift note and transfer details for guests.',
   plan: 'Prepare for free. Choose a plan when you are ready to publish.',
+  lifecycle: 'Postpone, cancel or repeat this event, download your data and see when it is archived.',
   whatsapp: 'Send personalised WhatsApp invitations to the guests you choose, in one go.' }
 
 export default function EventManagementPage({ view = 'dashboard' }) {
@@ -76,6 +79,7 @@ function Management({ id, view }) {
         {view === 'plan' && <EventPlanPage key={id} id={id} dashboard={data} onActivated={reload} />}
         {view === 'gifts' && <GiftsEditor key={id} id={id} type={event.type} />}
         {view === 'whatsapp' && <EventWhatsAppOneSend key={id} id={id} />}
+        {view === 'lifecycle' && <EventLifecyclePanel key={id} id={id} onChanged={reload} />}
     </>}
   </EventShell>
 }
@@ -90,6 +94,11 @@ function Masthead({ event, data, intro, label }) {
   </header>
 }
 function StatusChips({ data }) {
+  const life = lifecycleChip(data.event?.lifecycle)
+  if (life) return <>
+    <span className={`chip ${data.plan ? 'is-accent' : 'is-quiet'}`}><Icon icon={data.plan ? 'lucide:sparkles' : 'lucide:pencil-ruler'} aria-hidden="true" />{data.plan ? `${data.plan.label} plan` : 'Free preparation'}</span>
+    <Link className={`chip ${life[1]}`} to={`/events/${data.event.id}/lifecycle`}><Icon icon={life[2]} aria-hidden="true" />{life[0]}</Link>
+  </>
   return <>
     <span className={`chip ${data.plan ? 'is-accent' : 'is-quiet'}`}><Icon icon={data.plan ? 'lucide:sparkles' : 'lucide:pencil-ruler'} aria-hidden="true" />{data.plan ? `${data.plan.label} plan` : 'Free preparation'}</span>
     <span className={`chip ${data.settings.published ? 'is-success' : 'is-quiet'}`}><span className="chip-dot" aria-hidden="true" />{data.settings.published ? 'Invitations live' : 'Not published'}</span>
@@ -104,7 +113,9 @@ function Dashboard({ data, refresh }) {
     api.get(`/events/${event.id}/content`).then(response => { if (active && isCurrent()) setContent(response.data.content) }).catch(() => { if (active && isCurrent()) setContent(false) })
     return () => { active = false }
   }, [event.id, isCurrent])
-  const days = daysUntil(event.shared.eventDate)
+  const life = event.lifecycle
+  const days = notUpcoming(life) ? null : daysUntil(event.shared.eventDate)
+  const lifeNote = LIFECYCLE_NOTES[life?.state]
   const names = eventNames(event)
   const replied = counts.accepted + counts.declined
   const replyRate = counts.invitations ? Math.round((replied / counts.invitations) * 100) : 0
@@ -125,13 +136,14 @@ function Dashboard({ data, refresh }) {
         <h1 id="event-title" className="command-title">{event.shared.title}</h1>
         <p className="hero-sub">{event.type === 'wedding' ? names.join(' & ') : event.type === 'birthday' || event.host?.honoreeName ? `Celebrating ${names[0] || 'someone special'}${hostName(event) ? ` · hosted by ${hostName(event)}` : ''}` : `Hosted by ${names[0] || 'you'}`}</p>
         <div className="hero-facts">
-          <span><Icon icon="lucide:calendar-days" aria-hidden="true" />{formatWeekday(event.shared.eventDate)}, {formatEventDate(event.shared.eventDate)}{event.shared.startTime && ` · ${formatEventTime(event.shared.startTime)}`}</span>
+          <span><Icon icon="lucide:calendar-days" aria-hidden="true" />{dateTba(life) ? 'Postponed · new date to be announced' : <>{formatWeekday(event.shared.eventDate)}, {formatEventDate(event.shared.eventDate)}{event.shared.startTime && ` · ${formatEventTime(event.shared.startTime)}`}</>}</span>
           <span><Icon icon={event.shared?.format === 'virtual' ? 'lucide:video' : 'lucide:map-pin'} aria-hidden="true" />{placeLabel(event.shared)}</span>
           <span><Icon icon="lucide:globe" aria-hidden="true" />{timezoneCity(event.shared.timezone)} time</span>
         </div>
         <div className="hero-facts"><StatusChips data={data} /></div>
       </div>
     </section>
+    {lifeNote && <p className={`lifecycle-banner is-${life.state}`} role="status"><Icon icon={lifeNote[0]} aria-hidden="true" /><span>{lifeNote[1]}</span><Link to={`${base}/lifecycle`}>Status & data</Link></p>}
 
     <div className="command-grid">
       <section className="command-card surface rise-2" aria-labelledby="rsvp-heading">
@@ -178,4 +190,10 @@ function Dashboard({ data, refresh }) {
       </section>
     </div>
   </>
+}
+const LIFECYCLE_NOTES = {
+  postponed: ['lucide:calendar-clock', 'This event is postponed. Guests see a notice on their invitation and can still reply.'],
+  cancelled: ['lucide:calendar-x', 'This event is cancelled. Guests see a notice; replies, entry, payments and WhatsApp sends are off.'],
+  completed: ['lucide:calendar-check', 'This event has taken place. Replies are closed. It will be archived 30 days after it ended.'],
+  archived: ['lucide:archive', 'This event is archived and read-only. Guest links are closed. Restore it from Status & data.'],
 }

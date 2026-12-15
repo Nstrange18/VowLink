@@ -165,3 +165,10 @@ html.vowlink-light .sa-dialog-fields textarea, html.vowlink-light .sa-dialog-fie
   .sa-pager-buttons .btn { min-height:40px; padding:8px 12px; }
 }
 @media (max-width:380px) { .sa-tiles { grid-template-columns:minmax(0,1fr); } }
+
+/* Lifecycle and retention (Milestone 6). */
+.sa-lifecycle { margin-top:var(--space-4); }
+.sa-lifecycle-controls { align-items:flex-end; }
+.sa-cleanup-preview { margin-top:var(--space-3); padding:var(--space-3); border:1px dashed var(--line); border-radius:var(--radius-md); font-size:14px; }
+.sa-cleanup-preview p { margin:0 0 var(--space-2); }
+.sa-status-list .chip, .sa-status-list li > :last-child:not(span) { flex:none; white-space:nowrap; }

@@ -35,6 +35,8 @@ async function status() {
       { key: "VENDOR_MARKETPLACE_ENABLED", label: "Vendor marketplace", on: marketplaceEnabled() },
       { key: "ENABLE_SCHEDULED_EMAILS", label: "Scheduled wedding-day emails", on: Boolean(scheduledEmailsEnabled()) },
       { key: "EMAIL_DELIVERY", label: "Email delivery mode", value: emailDeliveryMode() },
+      { key: "EVENT_LIFECYCLE_JOBS", label: "Event lifecycle job", value: require("../utils/eventLifecycle").lifecycleJobMode(), note: "off, dry_run (report only) or apply (notices and reversible archiving)." },
+      { key: "ALLOW_RETENTION_DELETION", label: "Irreversible retention cleanup", on: require("../utils/eventLifecycle").retentionDeletionAllowed(), note: "Always off in production. Not authorised yet." },
     ],
     providers: [
       { key: "paystack", label: "Paystack", configured: paystackMode() !== "not_configured", mode: paystackMode() },
@@ -53,7 +55,8 @@ async function status() {
     jobs: [
       { name: "Wedding-day emails", state: scheduledEmailsEnabled() ? "scheduled" : "off" },
       { name: "Vendor listing reminders", state: "manual", note: "Run from Notifications. Safe to run more than once." },
-      { name: "Data deletion or archiving", state: "none", note: "No automatic deletion job exists or runs." },
+      { name: "Event archiving and retention notices", state: require("../utils/eventLifecycle").lifecycleJobMode(), note: "Archives events 30 days after they end (reversible) and warns organizers before each step. Run or preview it from Events." },
+      { name: "Guest data and media removal", state: "dry_run", note: "Reported as due only. Nothing is deleted automatically, and production always refuses." },
     ],
   };
 }

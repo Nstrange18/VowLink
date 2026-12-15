@@ -5,7 +5,7 @@ const router = express.Router();
 router.use((req, res, next) => { res.set("Cache-Control", "no-store"); res.set("Referrer-Policy", "no-referrer"); next(); });
 const readLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
 const writeLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { message: "Too many responses. Please try again later." } });
-function failure(error, res) { res.status(error.status || 500).json({ message: error.status ? error.message : "Could not save your response. Please retry." }); }
+function failure(error, res) { res.status(error.status || 500).json({ message: error.status ? error.message : "Could not save your response. Please retry.", ...(error.status && error.code ? { code: error.code } : {}) }); }
 router.get("/invitations/:token", readLimit, async (req, res) => {
   try { res.json(await service.publicView(req.params.token)); } catch (error) { failure(error, res); }
 });

@@ -3,11 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { toast } from '../../utils/toast'
+import { useConfirm } from '../../components/ui/alert-dialog'
 import { useAdminData, useReasonDialog, Loading, Failed, Empty, SectionHead, SearchBox, Select, Pager, Chip, BackLink, Facts, AuditTrail,
   naira, number, shortDate, dateTime, apiError, label, LIFECYCLE, PAY_STATUS, TYPE_LABEL, SEVERITY } from './adminUi'
 import { ComplaintButton } from './UsersSection'
 
-const LIFECYCLES = [['all', 'Any state'], ['draft', 'Draft'], ['ready', 'Ready, not published'], ['published', 'Published'], ['completed', 'Completed'], ['original_wedding', 'Original wedding dashboards']]
+const LIFECYCLES = [['all', 'Any state'], ['draft', 'Draft'], ['ready', 'Ready, not published'], ['published', 'Published'], ['postponed', 'Postponed'], ['cancelled', 'Cancelled'], ['completed', 'Completed'], ['archived', 'Archived'], ['original_wedding', 'Original wedding dashboards']]
 const PLANS = [['all', 'Any plan'], ['free', 'Classic'], ['plus', 'Plus'], ['pro', 'Pro'], ['none', 'No plan']]
 
 export default function EventsSection({ id, can }) {
@@ -90,10 +91,7 @@ function EventDetail({ id, can }) {
           ['WhatsApp sends', Object.entries(data.whatsapp).map(([k, v]) => `${label(k)} ${v}`).join(' · ') || 'None']]} />
         <p className="event-muted sa-privacy"><Icon icon="lucide:lock" aria-hidden="true" />{data.guests.note}</p>
       </section>
-      <section className="event-panel"><h2>Lifecycle and retention</h2>
-        <Facts items={[['Created', dateTime(e.createdAt)], ['Last changed', dateTime(e.updatedAt)], ['State', LIFECYCLE[e.lifecycle]?.[0]]]} />
-        <p className="event-muted">{e.retention.policy}</p>
-      </section>
+      <RetentionPanel event={e} can={can} onChanged={reload} />
     </div>
     <section className="event-panel"><h2>Payments for this event</h2>
       {data.payments.length === 0 ? <p className="event-muted">No payments.</p> : <div className="sa-table-wrap"><table className="sa-table">
@@ -107,4 +105,49 @@ function EventDetail({ id, can }) {
     {can('moderation.manage') && e.dataSource === 'workspace' && <ComplaintButton targetType="event" targetId={e.id} name="this event" />}
     <section className="event-panel"><h2>Admin history</h2><AuditTrail entries={data.audit} /></section>
   </>
+}
+
+// Lifecycle and retention for one event (Milestone 6). Cleanup is refused by
+// the server unless explicitly enabled outside production.
+function RetentionPanel({ event: e, can, onChanged }) {
+  const r = e.retention || {}
+  const [preview, setPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [confirm, confirmElement] = useConfirm()
+  async function loadPreview() {
+    setBusy(true)
+    try { setPreview((await api.get(`/admin/events/${e.id}/cleanup`)).data) }
+    catch (err) { toast.error('Preview failed', { description: apiError(err, 'Please try again.') }) }
+    finally { setBusy(false) }
+  }
+  async function clean(kind) {
+    const what = kind === 'guest_data' ? 'guest names and contact details' : 'all event photos'
+    if (!await confirm({ title: `Remove ${what}?`, description: 'This cannot be undone. Payment records, counts and the audit log are kept.', confirmLabel: 'Remove permanently', tone: 'danger' })) return
+    setBusy(true)
+    try { await api.post(`/admin/events/${e.id}/cleanup`, { kind, confirm: 'REMOVE' }); toast.success('Removed'); onChanged?.(); setPreview(null) }
+    catch (err) { toast.error('Not removed', { description: apiError(err, 'Please try again.') }) }
+    finally { setBusy(false) }
+  }
+  if (r.legacy) return <section className="event-panel"><h2>Lifecycle and retention</h2><Facts items={[['Created', dateTime(e.createdAt)], ['State', LIFECYCLE[e.lifecycle]?.[0]]]} /><p className="event-muted">{r.policy}</p></section>
+  return <section className="event-panel"><h2>Lifecycle and retention</h2>
+    {confirmElement}
+    <Facts items={[['State', LIFECYCLE[e.lifecycle]?.[0]], ['Created', dateTime(e.createdAt)],
+      r.endedAt && ['Ended', shortDate(r.endedAt)],
+      ['Archive', r.archivedAt ? `Archived ${shortDate(r.archivedAt)} (${r.archivedBy})` : r.archiveAt ? `Due ${shortDate(r.archiveAt)}` : 'Not scheduled'],
+      r.restoredAt && ['Restored', shortDate(r.restoredAt)],
+      ['Guest data', r.guestDataClearedAt ? `Removed ${shortDate(r.guestDataClearedAt)}` : r.guestDataAt ? `Due ${shortDate(r.guestDataAt)}` : 'Not scheduled'],
+      ['Photos', r.mediaClearedAt ? `Removed ${shortDate(r.mediaClearedAt)}` : r.mediaAt ? `${r.photos} · due ${shortDate(r.mediaAt)}` : `${r.photos || 0}`],
+      r.deletionRequestedAt && ['Deletion request', `${shortDate(r.deletionRequestedAt)}${r.deletionRequestNote ? `: ${r.deletionRequestNote}` : ''}`]]} />
+    <p className="event-muted">{r.policy}</p>
+    <div className="sa-actions"><button type="button" className="btn" disabled={busy} onClick={loadPreview}><Icon icon="lucide:scan-eye" aria-hidden="true" />Preview cleanup</button></div>
+    {preview && <div className="sa-cleanup-preview">
+      <p><strong>Would remove:</strong> details of {number(preview.guests)} guest{preview.guests === 1 ? '' : 's'} and {number(preview.responses)} repl{preview.responses === 1 ? 'y' : 'ies'}, and {number(preview.photos)} photo{preview.photos === 1 ? '' : 's'}.</p>
+      <p><strong>Always kept:</strong> {preview.keeps.join(', ')}.</p>
+      {preview.deletionEnabled
+        ? can('events.moderate') && <div className="sa-actions">
+          <button type="button" className="btn is-danger-outline" disabled={busy || r.state !== 'archived' || Boolean(r.guestDataClearedAt)} onClick={() => clean('guest_data')}>Remove guest data</button>
+          <button type="button" className="btn is-danger-outline" disabled={busy || r.state !== 'archived' || !preview.photos} onClick={() => clean('media')}>Remove photos</button></div>
+        : <p className="event-muted"><Icon icon="lucide:shield-check" aria-hidden="true" /> Dry run only. Removal is switched off on this server until the retention policy is authorised.</p>}
+    </div>}
+  </section>
 }

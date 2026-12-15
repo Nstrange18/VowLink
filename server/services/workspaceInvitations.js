@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const WorkspaceInvitation = require("../models/WorkspaceInvitation");
+const lifecycleRules = require("../utils/eventLifecycle");
 const EventWorkspace = require("../models/EventWorkspace");
 const RSVP = require("../models/RSVP");
 const User = require("../models/User");
@@ -200,6 +201,7 @@ async function saveSettings(accountId, id, input) {
   const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS) };
   const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
+  if (input.published && !event.invitationSettings?.published && ["cancelled", "archived"].includes(lifecycleRules.stateOf(event))) throw Object.assign(fail(409, "A cancelled or archived event cannot be published."), { code: "EVENT_NOT_PUBLISHABLE" });
   if (input.published && event.adminRestriction?.restricted) throw Object.assign(fail(403, "VowLink has restricted this event. Contact support before publishing."), { code: "EVENT_RESTRICTED" });
   if (input.published && !event.invitationSettings?.published) {
     // Publishing needs this event's own plan, covering its current guest list.
@@ -240,6 +242,8 @@ async function publicInvitation(token, session) {
   if (!await User.exists({ _id: guest.userId, role: "user" }).session(session || null)) throw fail(404, "Invitation not available.");
   const event = await EventWorkspace.findOne({ _id: guest.workspaceId, ownerUserId: guest.userId, dataSource: "workspace", setupState: "ready", "invitationSettings.published": true, "adminRestriction.restricted": { $ne: true } }).session(session || null);
   if (!event) throw fail(404, "Invitation not available.");
+  // Archived events close every guest link (Milestone 6 lifecycle).
+  if (!lifecycleRules.guestAccess(event).open) throw Object.assign(fail(410, lifecycleRules.guestAccess(event).message), { code: "EVENT_ENDED" });
   // Defense in depth: a published flag without this event's own plan is not public.
   if (!entitlementOf(await attachEntitlement(event, session))) throw fail(404, "Invitation not available.");
   return { guest, event };
@@ -252,7 +256,8 @@ async function publicView(token) {
   // of an event whose check-in tool is available.
   const entry = featureAccess(event, "checkIn").available && response?.attending === "Yes" && response.numberOfGuests > 0
     ? { token: await require("./workspaceCheckIn").ensureCheckInToken(guest), checkedIn: Boolean(guest.checkedIn) } : null;
-  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: publicSettings(config), guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests, greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE) }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()),
+  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: publicSettings(config), guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests, greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE) }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()) || !lifecycleRules.guestAccess(event).rsvp,
+    lifecycle: { state: lifecycleRules.stateOf(event), notice: lifecycleRules.guestAccess(event).message, previousDate: event.lifecycle?.previousDate || null, dateToBeAnnounced: Boolean(event.lifecycle?.status === "postponed" && event.lifecycle?.dateToBeAnnounced) },
     content: await require("./workspaceContent").publicContent(event), entry };
 }
 async function respond(token, input) {
@@ -267,6 +272,7 @@ async function respond(token, input) {
       const { guest, event } = await publicInvitation(token, session);
       const config = settings(event);
       if (config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()) throw fail(403, "RSVP is closed. Please contact the organizer.");
+      if (!lifecycleRules.guestAccess(event).rsvp) throw Object.assign(fail(403, lifecycleRules.guestAccess(event).message), { code: "RSVP_CLOSED" });
       const count = input.attending === "No" ? 0 : input.numberOfGuests;
       if (!Number.isInteger(count) || count < (input.attending === "Yes" ? 1 : 0) || count > guest.allowedGuests) throw fail(400, "Confirmed guest count must be within your invitation allowance.");
       const options = session ? { session } : {};

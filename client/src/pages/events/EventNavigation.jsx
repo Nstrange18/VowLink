@@ -6,10 +6,10 @@ import UiGlyph from './UiGlyph'
 
 // Single source of truth for event workspace navigation. The desktop sidebar
 // and the mobile/tablet drawer both render this, so they can never drift.
-export const NAV_LABELS = event => ({ dashboard: 'Overview', settings: 'Event settings', plan: 'Plan & publishing', guests: 'Guest management', invitation: 'Invitation builder', whatsapp: 'WhatsApp invitations', wishes: 'Wishes',
+export const NAV_LABELS = event => ({ dashboard: 'Overview', settings: 'Event settings', plan: 'Plan & publishing', lifecycle: 'Status & data', guests: 'Guest management', invitation: 'Invitation builder', whatsapp: 'WhatsApp invitations', wishes: 'Wishes',
   schedule: scheduleShort(event?.type), faq: 'FAQ', gallery: 'Gallery', gifts: 'Gifts', seating: 'Seating', 'check-in': 'Check-in' })
 export const NAV_GROUPS = [
-  ['Event', [['dashboard', '', 'lucide:layout-dashboard'], ['settings', '/setup', 'lucide:settings-2'], ['plan', '/plan', 'lucide:sparkles']]],
+  ['Event', [['dashboard', '', 'lucide:layout-dashboard'], ['settings', '/setup', 'lucide:settings-2'], ['plan', '/plan', 'lucide:sparkles'], ['lifecycle', '/lifecycle', 'lucide:archive']]],
   ['Guests', [['guests', '/guests', 'lucide:users'], ['invitation', '/invitation', 'lucide:mail-open'], ['whatsapp', '/whatsapp', 'lucide:send', 'whatsappCloud'], ['wishes', '/wishes', 'lucide:heart-handshake']]],
   ['Guest experience', [['schedule', '/schedule', 'lucide:calendar-clock'], ['faq', '/faq', 'lucide:messages-square'], ['gallery', '/gallery', 'lucide:images', 'gallery'], ['gifts', '/gifts', 'lucide:gift']]],
   ['Event day', [['seating', '/seating', 'lucide:armchair', 'seating'], ['check-in', '/check-in', 'lucide:scan-line', 'checkIn']]],

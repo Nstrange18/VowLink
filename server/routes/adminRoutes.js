@@ -44,6 +44,22 @@ admin.put("/users/:id/legacy-tier", can("legacy.manage"), handle((req) => users.
 admin.get("/events", can("events.read"), handle((req) => events.list(req.query)));
 admin.get("/events/:id", can("events.read"), handle((req) => events.detail(id(req))));
 admin.post("/events/:id/restriction", can("events.moderate"), handle((req) => events.setRestriction(req.admin, id(req), req.body)));
+// Lifecycle and retention (Milestone 6). Preview can simulate a date; running uses today only.
+const lifecycleJobs = require("../services/eventLifecycle");
+admin.get("/lifecycle", can("events.read"), handle((req) => {
+  const at = typeof req.query.at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.at) ? new Date(`${req.query.at}T12:00:00Z`) : new Date();
+  return lifecycleJobs.scan({ now: at, apply: false });
+}));
+admin.post("/lifecycle/run", can("events.moderate"), handle((req) => lifecycleJobs.scan({ apply: true, admin: req.admin })));
+admin.get("/events/:id/cleanup", can("events.read"), handle((req) => lifecycleJobs.cleanupPreview(id(req))));
+admin.post("/events/:id/cleanup", can("events.moderate"), handle(async (req) => {
+  const kind = req.body?.kind;
+  if (!["guest_data", "media"].includes(kind)) throw Object.assign(new Error("Choose guest_data or media."), { status: 400 });
+  if (req.body?.confirm !== "REMOVE") throw Object.assign(new Error("Type REMOVE to confirm."), { status: 400 });
+  const result = kind === "guest_data" ? await lifecycleJobs.clearGuestData(id(req), { actor: req.admin.email }) : await lifecycleJobs.clearMedia(id(req), { actor: req.admin.email });
+  await require("../services/adminAudit").record(req.admin, { action: `event.cleanup_${kind}`, targetType: "event", targetId: id(req), summary: `Removed ${kind === "guest_data" ? "guest personal data" : "event media"}`, after: result });
+  return result;
+}));
 
 // Vendor review from Milestone 4, now inside the console with audit records.
 admin.get("/vendors", can("vendors.read"), handle((req) => vendorAdmin.list(req.query)));

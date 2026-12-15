@@ -32,10 +32,12 @@ async function ensureCheckInToken(guest) {
   throw fail(503, "Could not prepare the entry QR. Please retry.");
 }
 // Ready, owned, live event for a guest; fails closed if the owner was deleted.
+// Cancelled and archived events stop event-day entry (Milestone 6 lifecycle).
+const OPEN_FOR_ENTRY = { "lifecycle.archivedAt": { $exists: false }, "lifecycle.status": { $ne: "cancelled" } };
 async function eventForGuest(guest, session) {
   if (!guest) throw notFound();
   if (!await User.exists({ _id: guest.userId, role: "user" }).session(session || null)) throw notFound();
-  const event = await EventWorkspace.findOne({ _id: guest.workspaceId, ownerUserId: guest.userId, dataSource: "workspace", setupState: "ready" })
+  const event = await EventWorkspace.findOne({ _id: guest.workspaceId, ownerUserId: guest.userId, dataSource: "workspace", setupState: "ready", ...OPEN_FOR_ENTRY })
     .select("+checkInPinHash").session(session || null);
   if (!event) throw notFound();
   return attachEntitlement(event, session);
@@ -108,7 +110,7 @@ async function access(token, pin) {
 // Usher search mode entered from the organizer's staff link (event ID + PIN).
 async function accessByEvent(workspaceId, pin) {
   if (!mongoose.isValidObjectId(workspaceId)) throw fail(403, "Invalid check-in PIN.");
-  const event = await EventWorkspace.findOne({ _id: workspaceId, dataSource: "workspace", setupState: "ready" }).select("+checkInPinHash");
+  const event = await EventWorkspace.findOne({ _id: workspaceId, dataSource: "workspace", setupState: "ready", ...OPEN_FOR_ENTRY }).select("+checkInPinHash");
   // The staff link is usher search mode (Pro); QR scanning uses access() instead.
   if (!event || !await User.exists({ _id: event.ownerUserId, role: "user" }) || !featureAccess(await attachEntitlement(event), "staffCheckIn").available) throw fail(403, "Invalid check-in PIN.");
   return issueAccess(event, pin);
@@ -131,7 +133,7 @@ async function staffEvent(accessToken) {
   let decoded;
   try { decoded = jwt.verify(String(accessToken || ""), process.env.JWT_SECRET); } catch { throw fail(403, "Enter the event check-in PIN to continue."); }
   if (decoded.type !== ACCESS_TYPE || !mongoose.isValidObjectId(decoded.workspaceId)) throw fail(403, "Enter the event check-in PIN to continue.");
-  const event = await EventWorkspace.findOne({ _id: decoded.workspaceId, dataSource: "workspace", setupState: "ready" }).select("+checkInPinHash");
+  const event = await EventWorkspace.findOne({ _id: decoded.workspaceId, dataSource: "workspace", setupState: "ready", ...OPEN_FOR_ENTRY }).select("+checkInPinHash");
   if (!event || !await User.exists({ _id: event.ownerUserId, role: "user" })) throw fail(403, "Enter the event check-in PIN to continue.");
   if (!featureAccess(await attachEntitlement(event), "staffCheckIn").available) throw fail(403, "Usher search mode is included in the Pro plan.");
   if (await actor(event, { accessToken }) !== "pin") throw fail(403, "Check-in access expired. Enter the current event PIN.");

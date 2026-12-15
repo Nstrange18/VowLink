@@ -17,29 +17,31 @@ const clean = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, m
 const TIER_LABEL = { free: "Classic", plus: "Plus", pro: "Pro" };
 const today = () => new Date().toISOString().slice(0, 10);
 
-// There is no organizer "archive" yet, so the lifecycle is derived:
-// draft → ready (set up, not published) → published → completed (date passed).
+// Lifecycle (Milestone 6): draft (with "ready" = set up, not published),
+// published, postponed, completed, cancelled, archived. Derived in utils/eventLifecycle.js.
+const L = require("../utils/eventLifecycle");
 function lifecycle(w) {
-  if (w.dataSource === "legacy_user") return "original_wedding";
-  if (w.setupState === "draft") return "draft";
-  const date = w.shared?.eventDate;
-  if (date && date < today()) return "completed";
-  return w.invitationSettings?.published ? "published" : "ready";
+  const state = L.stateOf(w);
+  return state === "draft" && w.setupState === "ready" ? "ready" : state;
 }
+const NOT_ARCHIVED = { "lifecycle.archivedAt": { $exists: false } };
+const LIVE = { ...NOT_ARCHIVED, "lifecycle.status": { $nin: ["cancelled", "postponed"] } };
 const LIFECYCLE_FILTER = {
-  draft: { setupState: "draft", dataSource: "workspace" },
-  ready: { setupState: "ready", dataSource: "workspace", "invitationSettings.published": { $ne: true } },
-  published: { dataSource: "workspace", "invitationSettings.published": true },
-  completed: { dataSource: "workspace", setupState: "ready", "shared.eventDate": { $lt: "" } }, // filled per request
-  original_wedding: { dataSource: "legacy_user" },
+  draft: () => ({ ...LIVE, setupState: "draft", dataSource: "workspace" }),
+  ready: () => ({ ...LIVE, setupState: "ready", dataSource: "workspace", "invitationSettings.published": { $ne: true }, "shared.eventDate": { $gte: today() } }),
+  published: () => ({ ...LIVE, dataSource: "workspace", setupState: "ready", "invitationSettings.published": true, "shared.eventDate": { $gte: today() } }),
+  postponed: () => ({ ...NOT_ARCHIVED, dataSource: "workspace", "lifecycle.status": "postponed" }),
+  completed: () => ({ ...NOT_ARCHIVED, "lifecycle.status": { $ne: "cancelled" }, dataSource: "workspace", setupState: "ready", "shared.eventDate": { $lt: today() } }),
+  cancelled: () => ({ ...NOT_ARCHIVED, dataSource: "workspace", "lifecycle.status": "cancelled" }),
+  archived: () => ({ dataSource: "workspace", "lifecycle.archivedAt": { $exists: true } }),
+  original_wedding: () => ({ dataSource: "legacy_user" }),
 };
 const titleOf = (w) => w.shared?.title || (w.dataSource === "legacy_user" ? "Wedding (original dashboard)" : "Untitled event");
 
 async function list(query = {}) {
   const filter = {};
   if (EVENT_TYPES.includes(query.type)) filter.type = query.type;
-  if (LIFECYCLE_FILTER[query.lifecycle]) Object.assign(filter, query.lifecycle === "completed" ? { dataSource: "workspace", setupState: "ready", "shared.eventDate": { $lt: today() } } : LIFECYCLE_FILTER[query.lifecycle]);
-  if (query.lifecycle === "published") filter["shared.eventDate"] = { $not: { $lt: today() } };
+  if (LIFECYCLE_FILTER[query.lifecycle]) Object.assign(filter, LIFECYCLE_FILTER[query.lifecycle]());
   if (query.restricted === "true") filter["adminRestriction.restricted"] = true;
   if (query.upcoming === "true") Object.assign(filter, { "shared.eventDate": { $gte: today() } });
   const q = clean(query.q, 120);
@@ -55,7 +57,7 @@ async function list(query = {}) {
   if (query.reported === "true") filter._id = { ...(filter._id || {}), $in: await ModerationCase.distinct("targetId", { targetType: "event", status: { $in: ["open", "in_review"] } }) };
   const page = Math.max(1, Math.min(1000, Number.parseInt(query.page, 10) || 1));
   const [events, total] = await Promise.all([
-    EventWorkspace.find(filter).select("ownerUserId type setupState dataSource shared.title shared.eventDate invitationSettings.published adminRestriction createdAt").sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 25).limit(25).lean(),
+    EventWorkspace.find(filter).select("ownerUserId type setupState dataSource shared.title shared.eventDate shared.timezone shared.endsAt invitationSettings.published adminRestriction lifecycle createdAt").sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 25).limit(25).lean(),
     EventWorkspace.countDocuments(filter),
   ]);
   const ids = events.map((e) => e._id);
@@ -84,7 +86,7 @@ async function list(query = {}) {
 
 async function detail(id) {
   if (!mongoose.isValidObjectId(id)) throw fail(404, "Event not found.");
-  const e = await EventWorkspace.findById(id).select("ownerUserId type setupState dataSource shared invitationSettings.published invitationSettings.registration.enabled firstPublishedAt adminRestriction createdAt updatedAt host.customCategory").lean();
+  const e = await EventWorkspace.findById(id).select("ownerUserId type setupState dataSource shared invitationSettings.published invitationSettings.registration.enabled invitationSettings.photo.storageId gallery.photos firstPublishedAt adminRestriction lifecycle createdAt updatedAt host.customCategory").lean();
   if (!e) throw fail(404, "Event not found.");
   const [owner, entitlement, purchases, guestStats, sends, cases] = await Promise.all([
     User.findById(e.ownerUserId).select("email displayName partner1Name partner2Name tier accountStatus createdAt").lean(),
@@ -100,7 +102,7 @@ async function detail(id) {
       eventDate: e.shared?.eventDate || null, startTime: e.shared?.startTime || null, location: e.shared?.locationName || "", format: e.shared?.format || "physical",
       published: Boolean(e.invitationSettings?.published), registrationOpen: Boolean(e.invitationSettings?.registration?.enabled), firstPublishedAt: e.firstPublishedAt || null,
       restriction: e.adminRestriction?.restricted ? { reason: e.adminRestriction.reason, at: e.adminRestriction.at } : null, createdAt: e.createdAt, updatedAt: e.updatedAt,
-      retention: { policy: "No automatic deletion or archiving is scheduled for events. Owners delete their own data; nothing is removed by a timed job.", firstPublishedAt: e.firstPublishedAt || null } },
+      retention: retentionView(e) },
     owner: owner ? { id: String(owner._id), email: owner.email, name: owner.displayName || [owner.partner1Name, owner.partner2Name].filter(Boolean).join(" & ") || owner.email, status: owner.accountStatus?.state || "active", joinedAt: owner.createdAt } : null,
     plan: entitlement ? { tier: entitlement.tier, label: TIER_LABEL[entitlement.tier], activatedAt: entitlement.activatedAt, reference: entitlement.reference, upgrades: (entitlement.upgrades || []).map((u) => ({ from: TIER_LABEL[u.fromTier], to: TIER_LABEL[u.toTier], at: u.at, reference: u.reference })) }
       : e.dataSource === "legacy_user" ? { tier: owner?.tier || "unpaid", label: `Original wedding plan: ${owner?.tier === "free" ? "Classic" : owner?.tier || "unpaid"}`, legacy: true } : null,
@@ -129,6 +131,16 @@ async function setRestriction(admin, id, input = {}, { fromCase = false } = {}) 
   await audit.record(admin, { action: input.restricted ? "event.restrict" : "event.lift_restriction", targetType: "event", targetId: e._id,
     summary: `${input.restricted ? "Restricted" : "Lifted restriction on"} "${titleOf(e)}"${fromCase ? " (moderation case)" : ""}`, reason, before: { restricted: before }, after: { restricted: input.restricted } });
   return detail(id);
+}
+
+function retentionView(e) {
+  if (e.dataSource === "legacy_user") return { policy: "Original wedding dashboards are not part of event retention. Nothing is archived or removed.", legacy: true };
+  const sum = L.summary(e);
+  return { state: sum.state, scheduleStatus: sum.scheduleStatus, endedAt: sum.endedAt, archiveAt: sum.archiveAt, guestDataAt: sum.guestDataAt, mediaAt: sum.mediaAt,
+    archivedAt: sum.archivedAt, archivedBy: sum.archivedBy, restoredAt: sum.restoredAt, deletionRequestedAt: sum.deletionRequestedAt, deletionRequestNote: e.lifecycle?.deletionRequestNote || "",
+    guestDataClearedAt: sum.guestDataClearedAt, mediaClearedAt: sum.mediaClearedAt, photos: (e.gallery?.photos?.length || 0) + (e.invitationSettings?.photo?.storageId ? 1 : 0),
+    deletionEnabled: sum.policy.deletionEnabled, firstPublishedAt: e.firstPublishedAt || null,
+    policy: `Archived ${L.POLICY.archiveAfterDays} days after the event ends. Guest details are due for removal at ${L.POLICY.guestDataAfterDays} days and photos at ${L.POLICY.mediaAfterDays} days. Removal runs in dry-run mode only until it is authorised. Payment records are always kept.` };
 }
 
 module.exports = { list, detail, setRestriction, lifecycle, titleOf };
