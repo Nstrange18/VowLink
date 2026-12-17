@@ -40,6 +40,7 @@ The original `/invite/…` page itself is unchanged.
 - `opening` is saved with the invitation design. Already published invitations that never chose one stay on Direct Open. Drafts start on the suggestion for their event type.
 - An opening plays once per browser tab visit. Skip and Escape work at any time. It is left out for guests who prefer reduced motion, for cancelled or postponed events, and for guests who already replied and open the invitation on the day.
 - The invitation is loaded behind the opening, so skipping is immediate. From tap to invitation is about 2 to 3 seconds.
+- Both envelopes are one drawn paper object (`InvitationEnvelope.jsx`). Classic has folded sides and a wax seal with the hosts' initials; Modern has a clean pocket and an Open tab. `envelopeTone` picks the paper, light and type: romantic, festive or sleek. The organizer's accent colours the lining and the closure.
 - `InvitationExperience` renders both the guest page and the organizer's full preview.
 - Scroll reveals use a browser feature that some browsers lack. Those show the sections without movement.
 

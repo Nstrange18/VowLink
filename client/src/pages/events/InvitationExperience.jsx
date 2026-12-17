@@ -8,7 +8,7 @@ import EventPublicSections from './EventPublicSections'
 import InvitationOpening from './InvitationOpening'
 import InvitationScene from './InvitationScene'
 import InviteGlance from './InviteGlance'
-import { rememberOpening, shouldPlayOpening } from './invitationOpenings'
+import { openingOf, rememberOpening, shouldPlayOpening } from './invitationOpenings'
 import './eventStudio.css'
 import './eventSetup.css'
 import './invitationExperience.css'
@@ -20,6 +20,7 @@ const peopleLabel = count => `${count} ${count === 1 ? 'person' : 'people'}`
 export default function InvitationExperience({ data, token, onRsvp, preview = false, playOpening }) {
   const { event, settings, guest, lifecycle, response, closed } = data
   const [opening, setOpening] = useState(() => (preview ? Boolean(playOpening) : shouldPlayOpening({ settings, token, lifecycle, response, days: daysUntil(event.shared.eventDate) })))
+  const [fromEnvelope] = useState(opening && openingOf(settings) !== 'digital')
   const [revealed, setRevealed] = useState(!opening)
   const page = useRef(null)
   const rsvpButton = useRef(null)
@@ -45,7 +46,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
   const rsvpLabel = response ? 'Update response' : 'RSVP'
   return <>
     {opening && <InvitationOpening event={event} settings={settings} guest={guest} onReveal={() => setRevealed(true)} onDone={finishOpening} />}
-    <div ref={page} tabIndex={-1} inert={opening} className={`invite-experience persona-${personaOf(event.type)} scene-${settings.template}${revealed ? '' : ' is-waiting'}`} style={{ '--invitation-accent': settings.accent }}>
+    <div ref={page} tabIndex={-1} inert={opening} className={`invite-experience persona-${personaOf(event.type)} scene-${settings.template}${revealed ? '' : ' is-waiting'}${fromEnvelope ? ' from-envelope' : ''}`} style={{ '--invitation-accent': settings.accent }}>
       <section className="invite-hero" aria-label="Your invitation">
         <div className="invite-hero-art"><InvitationScene event={event} template={settings.template} /></div>
         <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
