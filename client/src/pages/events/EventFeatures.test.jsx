@@ -56,13 +56,34 @@ test('schedule editor saves ordered items with the event revision and uses birth
   await user.click(screen.getByRole('button', { name: 'Guests arrive' }))
   const times = screen.getAllByLabelText('Starts')
   await user.type(times[0], '16:00'); await user.type(times[1], '15:00')
-  await user.click(screen.getByRole('button', { name: 'Move Guests arrive up' }))
+  expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Save program' }))
   await screen.findByText('Saved. Your invitation now shows these changes.')
   expect(api.put).toHaveBeenCalledWith('/events/B1/schedule', { revision: 4, items: [
-    { title: 'Guests arrive', startTime: '15:00', endTime: undefined, location: '', description: '' },
-    { title: 'Cake and candles', startTime: '16:00', endTime: undefined, location: '', description: '' }] })
+    { title: 'Cake and candles', startTime: '16:00', location: '', description: '' },
+    { title: 'Guests arrive', startTime: '15:00', location: '', description: '' }] })
   expect(screen.getByRole('button', { name: 'Save program' }).disabled).toBe(true)
+})
+
+test('schedule editor stops an end before its start, and saves overnight moments as such', async () => {
+  const user = userEvent.setup()
+  const load = api.get.getMockImplementation()
+  api.get.mockImplementation(async path => path.endsWith('/content') ? { data: { event: birthday, content: content(false, { schedule: [{ title: 'Welcome', startTime: '14:53', endTime: '11:55', endInvalid: true, location: '', description: '' }] }) } } : load(path))
+  api.put.mockImplementation(async (path, body) => ({ data: { event: { ...birthday, revision: 5 }, content: content(false, { schedule: body.items }) } }))
+  mount('/events/B1/schedule')
+  await screen.findByText(/Guests don’t see this end time/)
+  await user.click(screen.getByRole('button', { name: 'Custom moment' }))
+  await user.type(screen.getAllByLabelText('Title')[1], 'After party')
+  await user.type(screen.getAllByLabelText('Starts')[1], '00:30')
+  await user.click(screen.getByRole('button', { name: 'Save program' }))
+  expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/“Welcome” starts at 2:53 PM but ends at 11:55 AM/))
+  expect(api.put).not.toHaveBeenCalled()
+  await user.clear(screen.getAllByLabelText(/^Ends \(optional\)/)[0]); await user.type(screen.getAllByLabelText(/^Ends \(optional\)/)[0], '01:00')
+  await user.click(screen.getByLabelText('Ends the next day'))
+  await user.click(screen.getByLabelText('On the next day'))
+  await user.click(screen.getByRole('button', { name: 'Save program' }))
+  await screen.findByText('Saved. Your invitation now shows these changes.')
+  expect(api.put.mock.calls[0][1].items).toMatchObject([{ title: 'Welcome', endTime: '01:00', endsNextDay: true }, { title: 'After party', startTime: '00:30', nextDay: true }])
 })
 
 test('FAQ editor reuses the FAQ limits and saves enabled questions', async () => {

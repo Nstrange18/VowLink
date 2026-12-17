@@ -176,7 +176,7 @@ function Dashboard({ data, refresh }) {
       <section className="command-card surface" aria-labelledby="day-heading">
         <header><h3 id="day-heading">{event.type === 'wedding' ? 'On the day' : eventMeta(event.type).schedule || 'On the day'}</h3><Link to={`${base}/schedule`}>Edit</Link></header>
         {content === null ? <div className="event-skeleton" role="status" aria-label="Loading schedule"><span /><span /></div>
-          : content?.schedule?.length ? <ol className="timeline-mini">{content.schedule.slice(0, 5).map((item, index) => <li key={index}><time>{formatEventTime(item.startTime)}</time><div><strong>{item.title}</strong>{item.location && <small>{item.location}</small>}</div></li>)}</ol>
+          : content?.schedule?.length ? <ol className="timeline-mini">{content.schedule.slice(0, 5).map((item, index) => <li key={index}><time>{formatEventTime(item.startTime)}</time><div><strong>{item.title}</strong>{item.nextDay && <small>Next day</small>}{item.endInvalid && <small>End time needs correcting</small>}{item.location && <small>{item.location}</small>}</div></li>)}</ol>
             : <div className="empty-inline"><span>Add ceremony times, speeches or the cake moment. Guests see them on their invitation.</span><Link to={`${base}/schedule`}>Plan the day</Link></div>}
       </section>
       <section className="command-card surface" aria-labelledby="tools-heading">

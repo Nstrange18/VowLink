@@ -12,6 +12,10 @@ const scheduleItemSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: SCHEDULE_LIMITS.title },
   startTime: { type: String, required: true, match: TIME },
   endTime: { type: String, match: TIME },
+  // Set only when true. A moment belongs to the event date unless the organizer says it
+  // starts after midnight (nextDay) or starts that day and runs past midnight (endsNextDay).
+  nextDay: { type: Boolean },
+  endsNextDay: { type: Boolean },
   location: { type: String, trim: true, maxlength: SCHEDULE_LIMITS.location, default: "" },
   description: { type: String, trim: true, maxlength: SCHEDULE_LIMITS.description, default: "" },
 }, strict);
@@ -53,19 +57,27 @@ const optionalText = (value, maximum, name) => {
   if (typeof value !== "string" || value.trim().length > maximum) throw fail(`Check the ${name}.`);
   return value.trim();
 };
-// Whole-list replacement keeps ordering explicit: array order is display order.
+const startOf = (item) => `${item.nextDay ? 1 : 0}${item.startTime}`;
+// Stable, so moments that start together keep the organizer's order.
+const byStart = (items) => [...items].sort((a, b) => startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0);
+// Whole-list replacement, always stored in time order.
 function parseSchedule(items) {
   if (!Array.isArray(items) || items.length > SCHEDULE_LIMITS.items) throw fail(`A schedule supports up to ${SCHEDULE_LIMITS.items} items.`);
-  return items.map((item) => {
-    if (!isObject(item) || Object.keys(item).some((key) => !["title", "startTime", "endTime", "location", "description"].includes(key))) throw fail("Unexpected schedule fields.");
+  return byStart(items.map((item) => {
+    if (!isObject(item) || Object.keys(item).some((key) => !["title", "startTime", "endTime", "nextDay", "endsNextDay", "location", "description"].includes(key)) || [item.nextDay, item.endsNextDay].some((flag) => flag !== undefined && typeof flag !== "boolean")) throw fail("Unexpected schedule fields.");
     if (typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > SCHEDULE_LIMITS.title) throw fail("Each schedule item needs a title of up to 120 characters.");
     if (typeof item.startTime !== "string" || !TIME.test(item.startTime)) throw fail("Each schedule item needs a start time.");
     const endTime = item.endTime === undefined || item.endTime === null || item.endTime === "" ? undefined : item.endTime;
     if (endTime !== undefined && (typeof endTime !== "string" || !TIME.test(endTime))) throw fail("Check the schedule end time.");
-    return { title: item.title.trim(), startTime: item.startTime, ...(endTime ? { endTime } : {}),
+    const title = item.title.trim(), nextDay = item.nextDay === true, endsNextDay = Boolean(endTime) && item.endsNextDay === true;
+    if (endsNextDay && nextDay) throw fail(`"${title}" already starts after midnight, so it cannot also end the next day.`);
+    if (endTime && endTime === item.startTime) throw fail(`"${title}" starts and ends at the same time. Change the end time or leave it empty.`);
+    if (endTime && !endsNextDay && endTime < item.startTime) throw fail(`"${title}" ends before it starts. Correct the times, or mark it as ending the next day.`);
+    if (endsNextDay && endTime > item.startTime) throw fail(`"${title}" would last more than 24 hours. Correct the end time.`);
+    return { title, startTime: item.startTime, ...(endTime ? { endTime } : {}), ...(nextDay ? { nextDay } : {}), ...(endsNextDay ? { endsNextDay } : {}),
       location: optionalText(item.location, SCHEDULE_LIMITS.location, "schedule location"),
       description: optionalText(item.description, SCHEDULE_LIMITS.description, "schedule description") };
-  });
+  }));
 }
 function parseGifts(value) {
   if (!isObject(value) || Object.keys(value).some((key) => !["enabled", "note", "bankName", "accountName", "accountNumber"].includes(key)) || typeof value.enabled !== "boolean") throw fail("Check the gift details.");
@@ -76,6 +88,22 @@ function parseGifts(value) {
   if (gifts.enabled && !gifts.note && !gifts.accountNumber) throw fail("Add a gift note or bank details before showing gifts.");
   return gifts;
 }
-const schedulePublic = (items = []) => items.map(({ title, startTime, endTime, location, description }) =>
-  ({ title, startTime, ...(endTime ? { endTime } : {}), location: location || "", description: description || "" }));
-module.exports = { SCHEDULE_LIMITS, scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema, parseSchedule, parseGifts, schedulePublic };
+// Schedules saved before these rules can hold an end before its start, or a 1:00 AM moment
+// listed after a 10:00 PM one. Clear late-night cases are read as the next day. Any other
+// impossible end is flagged for the organizer and never shown to guests.
+function scheduleForOrganizer(items = []) {
+  let evening = false;
+  return byStart(items.map(({ title, startTime, endTime, nextDay, endsNextDay, location, description }) => {
+    const late = Boolean(nextDay) || (evening && startTime < "06:00");
+    if (startTime >= "18:00") evening = true;
+    const over = Boolean(endTime) && !late && (Boolean(endsNextDay) || (startTime >= "18:00" && endTime <= "06:00"));
+    const wrong = Boolean(endTime) && (over ? endTime >= startTime : endTime <= startTime);
+    return { title, startTime, ...(endTime ? { endTime } : {}), ...(late ? { nextDay: true } : {}), ...(over ? { endsNextDay: true } : {}),
+      ...(wrong ? { endInvalid: true } : {}), location: location || "", description: description || "" };
+  }));
+}
+const schedulePublic = (items = []) => scheduleForOrganizer(items).map(({ endInvalid, ...item }) => {
+  if (endInvalid) { delete item.endTime; delete item.endsNextDay; }
+  return item;
+});
+module.exports = { SCHEDULE_LIMITS, scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema, parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic };

@@ -10,6 +10,8 @@ import { initials, LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
+import { toast } from '../../utils/toast'
+import { formatEventTime } from './eventTime'
 
 // Shared loader for /events/:id/content. Content saves are revisioned against
 // the event, so every editor keeps the latest event revision it received.
@@ -67,8 +69,24 @@ function useSaver({ id, path, state, setState, isCurrent, payload, onSaved }) {
 }
 
 const SCHEDULE_LIMIT = 20
-const blankItem = (title = '') => ({ title, startTime: '', endTime: '', location: '', description: '' })
-const strip = item => Object.fromEntries(Object.entries(item).filter(([field]) => field !== 'key'))
+const blankItem = (title = '') => ({ title, startTime: '', endTime: '', nextDay: false, endsNextDay: false, location: '', description: '' })
+const strip = item => Object.fromEntries(Object.entries(item).filter(([field]) => !['key', 'endInvalid'].includes(field)))
+const endsBeforeStart = item => Boolean(item.startTime && item.endTime && item.endTime <= item.startTime)
+// Same rules as the server, so the organizer hears about a wrong time before saving.
+const scheduleProblem = items => {
+  for (const item of items) {
+    const name = item.title.trim()
+    if (!item.endTime) continue
+    if (item.endTime === item.startTime) return `“${name}” starts and ends at the same time. Change the end time or leave it empty.`
+    if (endsBeforeStart(item) && !item.endsNextDay) return item.nextDay
+      ? `“${name}” ends before it starts. Correct the times.`
+      : `“${name}” starts at ${formatEventTime(item.startTime)} but ends at ${formatEventTime(item.endTime)}. Correct the times, or turn on “Ends the next day”.`
+  }
+  return ''
+}
+// Offered only where it can be true: the small hours, or a morning after an evening moment.
+const mayBeNextDay = (item, items) => Boolean(item.nextDay || (item.startTime && (item.startTime < '06:00' || (item.startTime < '12:00' && items.some(other => other.startTime >= '18:00')))))
+const startsTogether = (a, b) => Boolean(a && b && a.startTime && a.startTime === b.startTime && Boolean(a.nextDay) === Boolean(b.nextDay))
 // Place and notes stay folded until a moment uses them, which keeps the list short on phones.
 function MomentExtras({ item, children }) {
   const [open, setOpen] = useState(Boolean(item.location || item.description))
@@ -85,28 +103,44 @@ export function ScheduleEditor({ id, type }) {
     setItems(loaded); setSaved(JSON.stringify(loaded.map(strip)))
   }, [state, items])
   const dirty = items !== null && JSON.stringify(items.map(strip)) !== saved
-  const payload = useCallback(() => ({ items: items.map(strip).map(item => ({ ...item, endTime: item.endTime || undefined })) }), [items])
+  const payload = useCallback(() => ({ items: items.map(strip).map(item => ({ ...item, endTime: item.endTime || undefined, nextDay: item.nextDay || undefined, endsNextDay: (item.endTime && item.endsNextDay) || undefined })) }), [items])
   const onSaved = useCallback(data => { const next = data.content.schedule.map(item => ({ ...blankItem(), ...item, key: keys.current++ })); setItems(next); setSaved(JSON.stringify(next.map(strip))) }, [])
   const { busy, error, notice, setNotice, save } = useSaver({ id, path: 'schedule', state, setState, isCurrent, payload, onSaved })
   const blocker = useEventLeaveGuard(dirty, busy, isCurrent)
   if (!state || !items) return <LoadState error={loadError} retry={retry} />
   const label = scheduleShort(type).toLowerCase()
   const presets = eventMeta(type).presets
-  const change = (key, field, value) => { setNotice(''); setItems(current => current.map(item => item.key === key ? { ...item, [field]: value } : item)) }
+  const change = (key, field, value) => { setNotice(''); setItems(current => current.map(item => {
+    if (item.key !== key) return item
+    const next = { ...item, [field]: value }
+    // “Ends the next day” only makes sense while the end is earlier than the start.
+    if (next.nextDay || !endsBeforeStart(next) || next.endTime === next.startTime) next.endsNextDay = false
+    return next
+  })) }
+  const submit = () => {
+    const problem = scheduleProblem(items)
+    if (problem) { toast.error(problem); return Promise.resolve(false) }
+    return save()
+  }
   const move = (index, offset) => setItems(current => { const next = [...current]; const [item] = next.splice(index, 1); next.splice(index + offset, 0, item); return next })
   const add = title => { setNotice(''); setItems(current => [...current, { ...blankItem(title), key: keys.current++ }]) }
   return <>
-    <form id="schedule-form" className="event-panel event-form" onSubmit={submit => { submit.preventDefault(); if (submit.currentTarget.reportValidity()) save() }}>
-      <div className="event-form-heading"><h2>{scheduleTitle(type)}</h2><p>Guests see these moments in order on their invitation. Times use the event’s timezone. {items.length} / {SCHEDULE_LIMIT} items.</p></div>
+    <form id="schedule-form" className="event-panel event-form" onSubmit={event => { event.preventDefault(); if (event.currentTarget.reportValidity()) submit() }}>
+      <div className="event-form-heading"><h2>{scheduleTitle(type)}</h2><p>Guests see these moments in time order on their invitation. Times use the event’s timezone. {items.length} / {SCHEDULE_LIMIT} items.</p></div>
       <fieldset className="event-form-fields" disabled={busy}>
         {items.length === 0 && <p className="event-muted">No {label} yet. Start with a suggestion below or add your own moment.</p>}
         <ol className="event-schedule-editor">{items.map((item, index) => <li key={item.key} className="event-schedule-item">
           <div className="event-schedule-item-head"><strong>{index + 1}. {item.title.trim() || 'New moment'}</strong><div className="event-inline-actions">
-            <button type="button" aria-label={`Move ${item.title || 'item'} up`} disabled={index === 0} onClick={() => move(index, -1)}><UiGlyph name="up" /></button>
-            <button type="button" aria-label={`Move ${item.title || 'item'} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><UiGlyph name="down" /></button>
+            {startsTogether(items[index - 1], item) && <button type="button" aria-label={`Move ${item.title || 'item'} up`} onClick={() => move(index, -1)}><UiGlyph name="up" /></button>}
+            {startsTogether(item, items[index + 1]) && <button type="button" aria-label={`Move ${item.title || 'item'} down`} onClick={() => move(index, 1)}><UiGlyph name="down" /></button>}
             <button type="button" aria-label={`Remove ${item.title || 'item'}`} onClick={() => { setNotice(''); setItems(current => current.filter(entry => entry.key !== item.key)) }}><UiGlyph name="trash" /></button></div></div>
           <div className="moment-fields"><label>Title<input required maxLength={120} value={item.title} onChange={e => change(item.key, 'title', e.target.value)} /></label>
             <label>Starts<input type="time" required value={item.startTime} onChange={e => change(item.key, 'startTime', e.target.value)} /></label><label><span className="event-label-title">Ends <span>(optional)</span></span><input type="time" value={item.endTime || ''} onChange={e => change(item.key, 'endTime', e.target.value)} /></label></div>
+          {(mayBeNextDay(item, items) || endsBeforeStart(item)) && <div className="moment-days">
+            {mayBeNextDay(item, items) && <label className="event-check"><input type="checkbox" role="switch" checked={Boolean(item.nextDay)} onChange={e => change(item.key, 'nextDay', e.target.checked)} />On the next day</label>}
+            {endsBeforeStart(item) && item.endTime !== item.startTime && !item.nextDay && <label className="event-check"><input type="checkbox" role="switch" checked={Boolean(item.endsNextDay)} onChange={e => change(item.key, 'endsNextDay', e.target.checked)} />Ends the next day</label>}
+            {endsBeforeStart(item) && !item.endsNextDay && <p className="event-muted event-field-hint">{item.endTime === item.startTime ? 'The end is the same as the start.' : 'The end is earlier than the start.'}{item.endInvalid && ' Guests don’t see this end time until you correct it.'}</p>}
+          </div>}
           <MomentExtras item={item}><label><span className="event-label-title">Location <span>(optional)</span></span><input maxLength={200} value={item.location} onChange={e => change(item.key, 'location', e.target.value)} /></label>
             <label><span className="event-label-title">Description <span>(optional)</span></span><textarea maxLength={500} rows={2} value={item.description} onChange={e => change(item.key, 'description', e.target.value)} /></label></MomentExtras>
         </li>)}</ol>
@@ -114,7 +148,7 @@ export function ScheduleEditor({ id, type }) {
       </fieldset>
     </form>
     <SaveBar form="schedule-form" busy={busy} dirty={dirty} notice={notice} error={error} label={`Save ${label}`} />
-    <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
+    <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={submit} isCurrent={isCurrent} completed />
   </>
 }
 

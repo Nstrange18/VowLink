@@ -2795,6 +2795,12 @@ html.vowlink-light .event-onboarding .search-field {
   grid-template-columns: minmax(0, 1fr) 150px 150px;
   gap: var(--space-3);
 }
+.moment-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-5);
+}
 .event-onboarding .event-inline-actions button {
   min-width: 44px;
   min-height: 44px;

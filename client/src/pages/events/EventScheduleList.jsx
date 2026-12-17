@@ -14,7 +14,7 @@ const momentIcon = title => MOMENT_ICONS.find(([words]) => words.test(title))?.[
 export function SchedulePreviewList({ items }) {
   return <ol className="event-schedule-list">{items.map((item, index) => <li key={index}>
     <span className="moment-icon" aria-hidden="true"><Icon icon={momentIcon(item.title)} /></span>
-    <p className="event-schedule-time"><time dateTime={item.startTime}>{formatEventTime(item.startTime)}</time>{item.endTime && <span>until {formatEventTime(item.endTime)}</span>}</p>
+    <p className="event-schedule-time"><time dateTime={item.startTime}>{formatEventTime(item.startTime)}</time>{item.nextDay && <span>next day</span>}{item.endTime && <span>until {formatEventTime(item.endTime)}{item.endsNextDay && ' next day'}</span>}</p>
     <div className="moment-text"><h3>{item.title}</h3>
       {item.location && <p className="moment-place"><Icon icon="lucide:map-pin" aria-hidden="true" />{item.location}</p>}
       {item.description && <p className="moment-note">{item.description}</p>}</div>

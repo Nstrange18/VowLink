@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const EventWorkspace = require("../models/EventWorkspace");
 const WorkspaceInvitation = require("../models/WorkspaceInvitation");
 const RSVP = require("../models/RSVP");
-const { parseSchedule, parseGifts, schedulePublic } = require("../utils/eventContent");
+const { parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic } = require("../utils/eventContent");
 const { parseEventFaq, publicWeddingSite } = require("../utils/weddingSite");
 const { featureMap, requireFeature, galleryLimit } = require("../utils/workspaceFeatures");
 // Updated documents returned by atomic writes keep the entitlement already loaded.
@@ -24,7 +24,7 @@ const currentResponses = (id, session) => require("./workspaceInvitations").curr
 function contentView(event) {
   const photos = (event.gallery?.photos || []).map((photo) => ({ id: String(photo._id), url: photo.url, addedAt: photo.addedAt }));
   return {
-    schedule: schedulePublic(event.schedule || []),
+    schedule: scheduleForOrganizer(event.schedule || []),
     faq: { enabled: Boolean(event.faq?.enabled), items: (event.faq?.items || []).map(({ question, answer }) => ({ question, answer })) },
     wishes: { enabled: Boolean(event.wishes?.enabled), requireApproval: event.wishes?.requireApproval !== false },
     gallery: { photos, maxPhotos: galleryLimit(event) },
