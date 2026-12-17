@@ -3,6 +3,7 @@ import { useState } from 'react'
 import FAQSection from '../../components/invitation/FAQSection'
 import { WISHES_PAGE_SIZE } from '../../utils/invitationWishes'
 import { SchedulePreviewList } from './EventScheduleList'
+import { formatEventDate, formatWeekday, timezoneCity } from './eventFormat'
 import { entryUrl, useQrImage } from './eventQr'
 
 // Guest-facing Phase 4B sections for /event-invite/:token. Every section is
@@ -45,7 +46,9 @@ export default function EventPublicSections({ data }) {
   if (!content) return null
   return <div className="event-public-sections">
     <EntryPass entry={data.entry} guestName={data.guest.guestName} />
-    {content.schedule?.length > 0 && <section className="event-public-section" aria-label={scheduleShort(data.event.type)}><h2>{data.event.type === 'wedding' ? 'Order of the day' : scheduleTitle(data.event.type)}</h2><SchedulePreviewList items={content.schedule} /></section>}
+    {content.schedule?.length > 0 && <section className="event-public-section event-schedule-section" aria-label={scheduleShort(data.event.type)}><h2>{data.event.type === 'wedding' ? 'Order of the day' : scheduleTitle(data.event.type)}</h2>
+      <p className="schedule-when">{data.event.shared.eventDate && `${formatWeekday(data.event.shared.eventDate)} ${formatEventDate(data.event.shared.eventDate)}, `}{timezoneCity(data.event.shared.timezone)} time</p>
+      <SchedulePreviewList items={content.schedule} /></section>}
     <Gallery photos={content.gallery || []} type={data.event.type} />
     {content.faq && <FAQSection variant="event" title="Questions & answers" faq={{ enabled: true, items: content.faq.items }} />}
     {content.gifts && <section className="event-public-section" aria-label="Gifts"><h2>Gifts</h2>{content.gifts.note && <p className="event-gift-note">{content.gifts.note}</p>}
