@@ -62,7 +62,7 @@ Events send the approved template `vowlink_invitation` (English, Marketing). No 
   >
   > Tap the button below to view your personal invitation and RSVP.
 - Footer: "Powered by VowLink"
-- Button: "Visit Invitation", expected address `https://vowlink.co/invite/{{1}}` (**pending verification**, see below)
+- Button: "Visit Invitation", `https://vowlink.co/invite/{{1}}` (seen in WhatsApp Manager, see below)
 
 `invite_message` is built by `inviteMessage` in `server/services/eventWhatsApp.js`, for example:
 - Wedding: "you are specially invited to celebrate the wedding of Ada and Tobi on Saturday 2 July 2031 at 2:00 PM. Venue: Landmark Centre."
@@ -78,7 +78,7 @@ Link privacy: the token is removed from the address before analytics loads, link
 The template does not mention replying STOP. STOP replies are still recorded as opt-outs.
 
 Before live sending:
-1. **Pending verification: the approved button address.** A screenshot of the Edit template form (17 December 2026) shows `https://vowlink.co/invite/` + `{{1}}`. That form's button reads "View Invitation", while the approved template reads "Visit Invitation", so the form may hold unsubmitted changes or another template. Confirm the address on the approved `vowlink_invitation` itself, without submitting the form. Until then this is not production-ready.
+1. Button address: `https://vowlink.co/invite/` + `{{1}}`, seen on 17 December 2026 in the template's edit form, whose button text, body and footer match the approved `vowlink_invitation`. An earlier screenshot that day showed different button text and no footer. No message has been sent to prove it, so check the button with one authorized test message first.
 2. Confirm the phone number's messaging tier and quality rating can handle the batch sizes (One-Send caps a batch at 100 guests).
 3. Confirm the status webhook subscription covers `messages`.
 4. Deploy, then set `WHATSAPP_EVENT_TEMPLATE_APPROVED=true` in production.
