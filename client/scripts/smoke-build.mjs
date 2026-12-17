@@ -155,7 +155,7 @@ async function main() {
   const reload = (label, text) => step(label, async () => { await page.refresh(); await wait(300); await page.see(text) })
   const signIn = async (email, text) => {
     await page.signOut(); await page.go('/admin/login')
-    await page.fill('#login-email', email); await page.fill('input[type=password]', PASSWORD); await page.click('Sign in'); await page.see(text)
+    await page.fill('#login-email', email); await page.fill('input[type=password]', PASSWORD); await page.click('Sign in'); await page.until("location.pathname !== '/admin/login'", 'The signed-in page'); await page.see(text)
   }
   const token = seed?.token || 'a1'.repeat(24)
 

@@ -10,7 +10,7 @@ const spread = (count, seed) => Array.from({ length: count }, (_, i) => {
   const r = n => { const x = Math.sin((i + 1) * 12.9898 * n + seed) * 43758.5453; return x - Math.floor(x) }
   return { '--x': `${Math.round(r(1) * 100)}%`, '--y': `${Math.round(r(2) * 100)}%`, '--s': (0.6 + r(3) * 0.9).toFixed(2), '--t': `${(11 + r(4) * 12).toFixed(1)}s`, '--d': `-${(r(5) * 20).toFixed(1)}s`, '--r': `${Math.round(r(6) * 360)}deg` }
 })
-const PIECES = { floral: spread(9, 3), atelier: spread(16, 7), confetti: spread(20, 11), sanctuary: spread(8, 5), laurel: spread(8, 9) }
+const PIECES = { floral: spread(9, 3), atelier: spread(16, 7), confetti: spread(20, 11), sanctuary: spread(8, 5), laurel: spread(8, 9), 'modern-romance': spread(9, 4), 'royal-heritage': spread(14, 6) }
 
 export default function InvitationScene({ event, template = 'minimalist' }) {
   const root = useRef(null)

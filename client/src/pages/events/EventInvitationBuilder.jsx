@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
@@ -6,7 +6,10 @@ import { toast } from '../../utils/toast'
 import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
-import EventInvitationCard, { INVITATION_TEMPLATES, templateFits } from './EventInvitationCard'
+import EventInvitationCard from './EventInvitationCard'
+import { templateOf } from './invitationTemplates'
+import InvitationGallery from './InvitationGallery'
+import DownloadInvitation from './DownloadInvitation'
 import { SaveBar } from './EventUi'
 import InvitationScene from './InvitationScene'
 import InvitationPreviewDialog from './InvitationPreviewDialog'
@@ -21,9 +24,8 @@ import useErrorToast from '../../utils/useErrorToast'
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
 const OCCASION_SWATCHES = [['Midnight navy', '#1f3a5f'], ['Teal', '#1f7a72'], ['Champagne gold', '#96702e'], ['Plum', '#5b3a6e'], ['Forest', '#2f5d45'], ['Ink', '#26303f']]
 const BIRTHDAY_SWATCHES = [['Coral', '#d9603b'], ['Saffron', '#c98a0b'], ['Teal', '#1f7a72'], ['Berry', '#a3346b'], ['Royal blue', '#2f55c0'], ['Champagne gold', '#96702e']]
-const FILTERS = [['suggested', 'Suggested'], ['all', 'All'], ['wedding', 'Weddings'], ['birthday', 'Birthdays'], ['graduation', 'Graduations'], ['conference', 'Conferences'], ['religious', 'Religious'], ['party', 'Parties']]
-const FILTER_TYPES = { conference: ['conference', 'seminar', 'corporate'], party: ['party', 'social'], wedding: ['wedding', 'anniversary'] }
 const FONTS = [['classic', 'Classic serif', 'Aa', 'Timeless and formal'], ['modern', 'Modern sans', 'Aa', 'Clean and direct'], ['editorial', 'Editorial', 'Aa', 'Italic, airy capitals'], ['script', 'Script', 'Aa', 'Handwritten headline']]
+const SIGNATURE = ['signature', 'As designed', 'Aa', 'The pairing made for this design']
 const LAYOUTS = [['centered', 'Centred', 'lucide:align-center'], ['left', 'Left aligned', 'lucide:align-left'], ['split', 'Split', 'lucide:columns-2']]
 const IMAGERY = [['motif', 'Template art', 'lucide:sparkles'], ['botanical', 'Botanical', 'lucide:leaf'], ['geometric', 'Geometric', 'lucide:shapes'], ['confetti', 'Confetti', 'lucide:party-popper'], ['none', 'None', 'lucide:square']]
 const TONES = [['light', 'Light paper', 'lucide:sun'], ['dark', 'Midnight', 'lucide:moon']]
@@ -48,7 +50,6 @@ export default function EventInvitationBuilder({ initial }) {
   useErrorToast(error ? `${error} Your edits are kept. Reload this page to load changes from another tab.` : '', { title: 'Invitation not saved' })
   const [notice, setNotice] = useState('')
   const [device, setDevice] = useState('desktop')
-  const [filter, setFilter] = useState(initial.event.type === 'custom' ? 'all' : 'suggested')
   const [sampleNote, setSampleNote] = useState(false)
   const [preview, setPreview] = useState(null)
   const sampleGuest = sampleNote ? { ...SAMPLE_GUEST, greeting: 'Dear Amaka,', customMessage: 'It would mean so much to have you there.' } : SAMPLE_GUEST
@@ -84,6 +85,12 @@ export default function EventInvitationBuilder({ initial }) {
     const photo = response.data.settings.photo
     setEvent(response.data.event); setValues(current => ({ ...current, photo })); setSavedValues(current => ({ ...current, photo }))
   }
+  // A finished flyer replaces the photo, so an existing picture is only dropped on purpose.
+  async function uploadArtwork(file) {
+    if (!file) return
+    if (savedValues.photo && !(await confirm({ title: 'Replace your current picture?', description: 'This invitation keeps one picture. The new artwork takes its place straight away.', confirmLabel: 'Replace picture', icon: 'lucide:image-up' }))) return
+    if (await uploadPhoto(file) && isCurrent()) { const own = templateOf('artwork'); change({ template: own.id, ...own.preset, accent: values.accent }) }
+  }
   async function uploadPhoto(file) {
     if (photoInput.current) photoInput.current.value = ''
     if (!file) return
@@ -95,6 +102,7 @@ export default function EventInvitationBuilder({ initial }) {
       if (!isCurrent()) return
       applyPhoto(response)
       toast.success(replacing ? 'Photo replaced' : 'Photo added', { description: 'It is saved on your invitation. Guests see it once the invitation is published.' })
+      return true
     } catch (err) { if (isCurrent()) toast.error('Photo not saved', { description: err.response?.data?.message || 'Please try again.' }) }
     finally { if (isCurrent()) setPhotoBusy(false) }
   }
@@ -117,9 +125,11 @@ export default function EventInvitationBuilder({ initial }) {
   const changeRegistration = patch => change({ registration: { ...values.registration, ...patch } })
   const chooseTemplate = template => change({ template: template.id, ...template.preset })
   const canPublish = initial.publicationEnabled && (initial.plan || savedValues.published)
-  const swatches = persona(event.type) === 'wedding' ? WEDDING_SWATCHES : persona(event.type) === 'birthday' ? BIRTHDAY_SWATCHES : OCCASION_SWATCHES
-  const templates = useMemo(() => INVITATION_TEMPLATES.filter(template => filter === 'all' ? true
-    : filter === 'suggested' ? templateFits(template, event.type) : (FILTER_TYPES[filter] || [filter]).some(type => template.fits.includes(type) || template.fits.includes('all'))), [filter, event.type])
+  const swatches = templateOf(values.template).front?.palettes.length ? templateOf(values.template).front.palettes : persona(event.type) === 'wedding' ? WEDDING_SWATCHES : persona(event.type) === 'birthday' ? BIRTHDAY_SWATCHES : OCCASION_SWATCHES
+  // Designs with their own composition bring their palette, lettering and photo frame.
+  const front = templateOf(values.template).front
+  const ownArtwork = values.template === 'artwork'
+  const tones = front ? TONES.filter(([key]) => front.tones.includes(key)) : TONES
   const registrationLink = savedValues.registration?.slug ? `${window.location.origin}/event-register/${savedValues.registration.slug}` : ''
   const registrationLive = savedValues.registration?.enabled && savedValues.published && initial.publicationEnabled
   async function copyRegistration() {
@@ -130,13 +140,8 @@ export default function EventInvitationBuilder({ initial }) {
       <form className="builder-controls" id="invitation-builder" onSubmit={submit => { submit.preventDefault(); save() }}>
         <fieldset className="event-form-fields" disabled={busy}>
           <section className="builder-section surface event-form" aria-labelledby="b-template"><h3 id="b-template"><span>1</span>Template</h3>
-            <p className="field-hint">Start from a design made for {typeLabel(event).toLowerCase()} events, or start blank. Everything stays editable.</p>
-            <div className="template-filters" role="group" aria-label="Template collections">{FILTERS.map(([key, label]) => <button key={key} type="button" className="filter-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
-            <div className="template-picker" role="radiogroup" aria-labelledby="b-template">{templates.map(template => <label key={template.id} className="template-option">
-              <input type="radio" name="template" value={template.id} checked={values.template === template.id} onChange={() => chooseTemplate(template)} aria-label={`${template.name} template`} />
-              <span className="template-thumb" aria-hidden="true"><EventInvitationCard event={event} settings={{ ...values, template: template.id, ...template.preset }} guest={{ guestName: 'Guest', allowedGuests: 1 }} /></span>
-              <strong>{template.name}{templateFits(template, event.type) && !template.fits.includes('all') && <em className="template-badge">Suggested</em>}</strong><small>{template.note}</small>
-            </label>)}</div>
+            <p className="field-hint">Suggested for {event.shared.title || typeLabel(event)}. Changing the design keeps your details, guests, replies and photo.</p>
+            <InvitationGallery event={event} values={values} onChoose={chooseTemplate} onMood={mood => change({ mood })} onArtwork={uploadArtwork} artworkBusy={photoBusy} />
           </section>
           <section className="builder-section surface event-form style-section" aria-labelledby="b-style" style={{ '--thumb-accent': values.accent }}><h3 id="b-style"><span>2</span>Style</h3>
             <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>
@@ -145,21 +150,21 @@ export default function EventInvitationBuilder({ initial }) {
               </label>)}
                 <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>
             <div className="design-group"><p className="design-label">Typography</p>
-              <Choices name="font" label="Typography" options={FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
-            <div className="design-group"><p className="design-label">Layout</p><Choices visual name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} render={(key, title) => <><StyleThumb kind="layout" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
-            <div className="design-group"><p className="design-label">Imagery</p><Choices visual name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} render={(key, title) => <><StyleThumb kind="imagery" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
-            <div className="design-group"><p className="design-label" id="b-photo">Your photo or artwork</p>
+              <Choices name="font" label="Typography" options={front ? [SIGNATURE, ...FONTS] : FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}${key === 'signature' ? ` is-${values.template}` : ''}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
+            {!front && <div className="design-group"><p className="design-label">Layout</p><Choices visual name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} render={(key, title) => <><StyleThumb kind="layout" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}
+            {!front && <div className="design-group"><p className="design-label">Imagery</p><Choices visual name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} render={(key, title) => <><StyleThumb kind="imagery" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}
+            <div className="design-group"><p className="design-label" id="b-photo">{ownArtwork ? 'Your artwork' : 'Your photo'}</p>
               <div className="photo-field" aria-labelledby="b-photo" aria-busy={photoBusy}>
                 {savedValues.photo?.url ? <img className="photo-field-thumb" src={savedValues.photo.url} alt="Current invitation photo" referrerPolicy="no-referrer" /> : <span className="photo-field-thumb is-empty" aria-hidden="true"><Icon icon="lucide:image" /></span>}
                 <div className="photo-field-actions">
-                  <label className={`btn event-upload${photoBusy ? ' is-disabled' : ''}`}><Icon icon="lucide:image-up" aria-hidden="true" />{photoBusy ? 'Working…' : savedValues.photo ? 'Replace photo' : 'Upload photo'}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={e => uploadPhoto(e.target.files?.[0])} /></label>
+                  <label className={`btn event-upload${photoBusy ? ' is-disabled' : ''}`}><Icon icon="lucide:image-up" aria-hidden="true" />{photoBusy ? 'Working…' : savedValues.photo ? `Replace ${ownArtwork ? 'artwork' : 'photo'}` : `Upload ${ownArtwork ? 'artwork' : 'photo'}`}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={e => uploadPhoto(e.target.files?.[0])} /></label>
                   {savedValues.photo && <button type="button" className="text-button is-danger" disabled={photoBusy} onClick={removePhoto}>Remove</button>}
-                  <small className="field-meta">JPEG, PNG or WebP, up to 5 MB. Saved straight away.</small>
+                  <small className="field-meta">JPEG, PNG or WebP, up to 5 MB. Saved straight away.{front && ` ${front.photo}.`}</small>
                 </div>
               </div>
-              {savedValues.photo && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}
+              {savedValues.photo && !front && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}
             </div>
-            <div className="design-group"><p className="design-label">Card tone</p><Choices visual name="tone" label="Card tone" options={TONES} value={values.tone} onChange={tone => change({ tone })} render={(key, title) => <><StyleThumb kind="tone" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>
+            {tones.length > 1 && <div className="design-group"><p className="design-label">Card tone</p><Choices visual name="tone" label="Card tone" options={tones} value={values.tone} onChange={tone => change({ tone })} render={(key, title) => <><StyleThumb kind="tone" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}
           </section>
           <section className="builder-section surface event-form" aria-labelledby="b-opening"><h3 id="b-opening"><span>3</span>Opening</h3>
             <p className="field-hint">What guests see first. It plays once per visit, and they can skip it at any time.</p>
@@ -203,6 +208,7 @@ export default function EventInvitationBuilder({ initial }) {
             <div className="segmented" role="group" aria-label="Preview size">{[['desktop', 'Desktop'], ['mobile', 'Phone']].map(([key, label]) => <button key={key} type="button" aria-pressed={device === key} onClick={() => setDevice(key)}><Icon icon={key === 'desktop' ? 'lucide:monitor' : 'lucide:smartphone'} aria-hidden="true" /> {label}</button>)}</div>
           </div></div>
         <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} /><div className={`stage-frame is-${device}`}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
+        <DownloadInvitation event={event} settings={values} />
       </section>
     </div>
     <SaveBar form="invitation-builder" region="Save invitation" busy={busy} dirty={dirty} notice={notice} />

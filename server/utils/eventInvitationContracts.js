@@ -1,11 +1,15 @@
 const mongoose = require("mongoose");
 // Invitation design choices. Templates are presets of these; the client renders
 // every combination, so the server only validates membership.
-const INVITATION_TEMPLATES = Object.freeze(["minimalist", "floral", "atelier", "summit", "laurel", "sanctuary", "confetti", "blank"]);
-const INVITATION_FONTS = Object.freeze(["classic", "modern", "editorial", "script"]);
+const INVITATION_TEMPLATES = Object.freeze(["minimalist", "floral", "atelier", "summit", "laurel", "sanctuary", "confetti", "blank",
+  "modern-romance", "royal-heritage", "golden-hour", "pop-art", "neon-grid", "corporate-editorial", "heritage-patterns", "photo-story", "artwork"]);
+// "signature" is the pairing a design was drawn with.
+const INVITATION_FONTS = Object.freeze(["classic", "modern", "editorial", "script", "signature"]);
 const INVITATION_LAYOUTS = Object.freeze(["centered", "left", "split"]);
 const INVITATION_IMAGERY = Object.freeze(["motif", "botanical", "geometric", "confetti", "none"]);
 const INVITATION_TONES = Object.freeze(["light", "dark"]);
+// An optional feel the organizer picked, used only to order design suggestions.
+const INVITATION_MOODS = Object.freeze(["elegant", "modern", "romantic", "fun", "bold", "traditional", "professional", "minimal"]);
 const INVITATION_PHOTO_PLACEMENTS = Object.freeze(["banner", "portrait"]);
 // How the invitation opens for a guest. Decoration only: every style can be
 // skipped, and the invitation never depends on it.
@@ -39,6 +43,7 @@ const invitationSettingsSchema = new mongoose.Schema({
   layout: { type: String, enum: INVITATION_LAYOUTS, default: "centered" },
   imagery: { type: String, enum: INVITATION_IMAGERY, default: "motif" },
   tone: { type: String, enum: INVITATION_TONES, default: "light" },
+  mood: { type: String, enum: [...INVITATION_MOODS, null], default: undefined },
   showDescription: { type: Boolean, default: true },
   photo: { type: photoSchema, default: undefined },
   photoPlacement: { type: String, enum: INVITATION_PHOTO_PLACEMENTS, default: "banner" },
@@ -50,4 +55,4 @@ const invitationSettingsSchema = new mongoose.Schema({
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening };
+module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening };

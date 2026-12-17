@@ -1,0 +1,65 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '@iconify/react'
+import EventInvitationCard from './EventInvitationCard'
+import { INVITATION_TEMPLATES, MOODS, recommendTemplates } from './invitationTemplates'
+
+const FILTERS = [['recommended', 'Recommended'], ['all', 'All'], ...MOODS]
+const LIBRARY = INVITATION_TEMPLATES.filter(template => !template.own).length
+
+// Each preview is the real card with this event's own words. The chosen design shows the
+// organizer's current settings; the rest show how that design starts.
+function Option({ name, template, reason, event, values, onChoose, onConfirm }) {
+  const chosen = values.template === template.id
+  return <label className="template-option">
+    <input type="radio" name={name} value={template.id} checked={chosen} onChange={() => onChoose(template)} onClick={() => chosen && onConfirm?.()} aria-label={`${template.name} template`} />
+    <span className="template-thumb" aria-hidden="true"><span className={`thumb-sheet${template.front ? '' : ' is-wide'}`}><EventInvitationCard poster event={event} settings={chosen ? values : { ...values, ...template.preset, template: template.id }} /></span></span>
+    <strong>{template.name}</strong><small>{template.note}</small>{reason && <em className="template-badge">{reason}</em>}
+  </label>
+}
+
+function GalleryDialog({ event, values, mood, onChoose, onClose }) {
+  const dialog = useRef(null)
+  const [filter, setFilter] = useState('recommended')
+  useEffect(() => {
+    const element = dialog.current, opener = document.activeElement
+    element.showModal()
+    return () => { element.close(); opener?.focus?.({ preventScroll: true }) }
+  }, [])
+  const ranked = useMemo(() => recommendTemplates(event, { mood, hasPhoto: Boolean(values.photo) }), [event, mood, values.photo])
+  const shown = filter === 'recommended' ? ranked.filter(({ score }) => score >= 2.5).slice(0, 9)
+    : filter === 'all' ? ranked : ranked.filter(({ template }) => template.moods.includes(filter)).sort((a, b) => a.template.moods.indexOf(filter) - b.template.moods.indexOf(filter))
+  // An event with few clues still starts from a varied handful.
+  const list = filter === 'recommended' && shown.length < 4 ? ranked.slice(0, 6) : shown
+  const current = INVITATION_TEMPLATES.find(template => template.id === values.template)
+  return <dialog ref={dialog} className="design-gallery event-onboarding" aria-labelledby="gallery-title" onCancel={cancel => { cancel.preventDefault(); onClose() }}>
+    <header><div><h2 id="gallery-title">Invitation designs</h2><p>Every preview uses your event’s own details. Any design works for any event.</p></div>
+      <button type="button" className="btn is-primary" onClick={onClose}>{current ? `Use ${current.name}` : 'Done'}</button></header>
+    <div className="template-filters" role="group" aria-label="Filter designs">{FILTERS.map(([key, label]) => <button key={key} type="button" className="filter-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
+    <div className="gallery-grid" role="radiogroup" aria-label="Designs">{list.map(({ template, reason }) => <Option key={template.id} name="gallery-template" template={template} reason={filter === 'recommended' ? reason : ''} event={event} values={values} onChoose={onChoose} onConfirm={onClose} />)}</div>
+  </dialog>
+}
+
+function MoodPicker({ mood, onMood }) {
+  return <div className="mood-picker" role="group" aria-label="Mood (optional)"><span>Mood, if you have one in mind</span>{MOODS.map(([key, label]) => <button key={key} type="button" className="filter-chip" aria-pressed={mood === key} onClick={() => onMood(mood === key ? null : key)}>{label}</button>)}</div>
+}
+
+export default function InvitationGallery({ event, values, onChoose, onMood, onArtwork, artworkBusy }) {
+  const [open, setOpen] = useState(false)
+  const artwork = useRef(null)
+  const ranked = useMemo(() => recommendTemplates(event, { mood: values.mood, hasPhoto: Boolean(values.photo) }), [event, values.mood, values.photo])
+  // The design in use stays first and the shortlist keeps its order, so nothing jumps while choosing.
+  const [pinned] = useState(values.template)
+  const pin = INVITATION_TEMPLATES.find(template => template.id === pinned)
+  const picks = [...(pin ? [{ template: pin, reason: 'In use' }] : []), ...ranked.filter(({ template }) => template.id !== pinned)].slice(0, 4)
+  const elsewhere = !picks.some(({ template }) => template.id === values.template) && INVITATION_TEMPLATES.find(template => template.id === values.template)
+  const shown = elsewhere ? [{ template: elsewhere, reason: 'Selected' }, ...picks.slice(0, 3)] : picks
+  return <>
+    {event.type === 'custom' && <MoodPicker mood={values.mood} onMood={onMood} />}
+    <div className="template-picker" role="radiogroup" aria-labelledby="b-template">{shown.map(({ template, reason }) => <Option key={template.id} name="template" template={template} reason={reason} event={event} values={values} onChoose={onChoose} />)}</div>
+    <button type="button" className="btn gallery-open" onClick={() => setOpen(true)}><Icon icon="lucide:layout-grid" aria-hidden="true" />See all {LIBRARY} designs</button>
+    <div className="own-artwork"><span aria-hidden="true"><Icon icon="lucide:image-up" /></span>
+      <p><strong>Already have a flyer or invitation?</strong><small>Upload it and guests see it whole, with your event details and RSVP underneath.</small></p>
+      <label className={`btn event-upload${artworkBusy ? ' is-disabled' : ''}`}>{artworkBusy ? 'Working…' : 'Upload artwork'}<input ref={artwork} type="file" accept="image/jpeg,image/png,image/webp" disabled={artworkBusy} onChange={change => { const file = change.target.files?.[0]; artwork.current.value = ''; onArtwork(file) }} /></label></div>
+    {open && <GalleryDialog event={event} values={values} mood={values.mood} onChoose={onChoose} onClose={() => setOpen(false)} />}
+  </>
+}

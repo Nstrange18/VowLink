@@ -69,24 +69,9 @@
 .event-invitation-card .motif-arch { position:absolute; inset:18px 18px 0; }
 .event-invitation-card .arch-line { position:absolute; inset:0; border:1.5px solid color-mix(in srgb, var(--invitation-accent) 55%, transparent); border-bottom:0; border-radius:9999px 9999px 0 0 / 9999px 9999px 0 0; }
 .event-invitation-card .arch-line.is-inner { inset:9px 9px 0; border-width:1px; border-color:color-mix(in srgb, var(--invitation-accent) 26%, transparent); }
-.event-invitation-card .motif-flourish { position:absolute; width:46px; height:46px; }
-.event-invitation-card .motif-flourish.is-top-left { top:22px; left:22px; }
-.event-invitation-card .motif-flourish.is-top-right { top:22px; right:22px; transform:scaleX(-1); }
-.event-invitation-card .motif-flourish.is-bottom-left { bottom:22px; left:22px; transform:scaleY(-1); }
-.event-invitation-card .motif-flourish.is-bottom-right { bottom:22px; right:22px; transform:scale(-1,-1); }
-.event-invitation-card .motif-atelier::before { content:""; position:absolute; inset:12px; border:1px solid color-mix(in srgb, var(--invitation-accent) 60%, transparent); border-radius:4px; }
-.event-invitation-card .motif-atelier::after { content:""; position:absolute; inset:17px; border:1px solid color-mix(in srgb, var(--invitation-accent) 28%, transparent); border-radius:3px; }
 .event-invitation-card .motif-corner.is-bottom-left { opacity:.6; }
-.event-invitation-card .motif-rule { inset:14px; border:1px solid color-mix(in srgb, var(--invitation-accent) 35%, transparent); border-radius:8px; }
 .event-invitation-card .motif-crest { display:block; width:86px; height:auto; margin:10px auto -6px; color:var(--invitation-accent); }
 .event-invitation-card.layout-left .motif-crest, .event-invitation-card.layout-split .motif-crest { margin-left:0; }
-@container (max-width:380px) {
-  .event-invitation-card .motif-flourish { width:32px; height:32px; }
-  .event-invitation-card .motif-flourish.is-top-left, .event-invitation-card .motif-flourish.is-top-right { top:14px; }
-  .event-invitation-card .motif-flourish.is-bottom-left, .event-invitation-card .motif-flourish.is-bottom-right { bottom:14px; }
-  .event-invitation-card .motif-flourish.is-top-left, .event-invitation-card .motif-flourish.is-bottom-left { left:14px; }
-  .event-invitation-card .motif-flourish.is-top-right, .event-invitation-card .motif-flourish.is-bottom-right { right:14px; }
-}
 
 /* Organizer photo or artwork. Banner sits at the top of the card head; portrait is a framed circle. */
 .event-invitation-card .card-photo { margin:0 0 22px; position:relative; z-index:1; }
@@ -110,3 +95,35 @@
 
 /* Long unbroken words (pasted links, keyboard mash) wrap instead of breaking out of the card. */
 .event-invitation-card :is(h1, h2, h3, p, strong, span, small, li) { overflow-wrap:anywhere; }
+
+/* ---------- The strengthened originals ---------- */
+/* --w is the longest word in the name, so long names step down instead of breaking. */
+/* Minimalist: one hairline, light type at a generous size, air around everything. */
+.event-invitation-card .motif-hairline { inset:20px; border:1px solid color-mix(in srgb, var(--invitation-accent) 42%, transparent); }
+.event-onboarding .event-invitation-card.event-template-minimalist.font-classic h2.card-names { font-weight:300 !important; letter-spacing:-.015em; font-size:clamp(26px, min(18cqi, 196cqi / var(--w)), 84px) !important; line-height:1.02 !important; color:color-mix(in oklab, var(--invitation-accent) 30%, #1c2333) !important; }
+.event-onboarding .event-invitation-card.event-template-minimalist.tone-dark h2.card-names { color:#f7f0e0 !important; }
+.event-invitation-card.event-template-minimalist .card-amp { color:var(--invitation-accent); font-size:.5em; }
+.event-onboarding .event-invitation-card.event-template-minimalist { padding-block:84px 68px; }
+/* Floral: painted roses at the corners, words on the open paper between them. */
+/* Each half is as tall as its picture, so it has faded out before the picture ends on long cards. */
+.motif-painted span { position:absolute; left:0; right:0; aspect-ratio:5 / 7; max-height:62%; width:100%; background-size:100% auto; background-repeat:no-repeat; }
+.motif-painted span:first-child { top:0; background-position:50% 0; -webkit-mask-image:linear-gradient(#000 70%, transparent); mask-image:linear-gradient(#000 70%, transparent); }
+.motif-painted span:last-child { bottom:0; background-position:50% 100%; -webkit-mask-image:linear-gradient(transparent, #000 34%); mask-image:linear-gradient(transparent, #000 34%); }
+.event-onboarding .event-invitation-card.event-template-floral.imagery-motif.imagery-motif { padding:108px 17% 116px; background:#fdf6f0; }
+.event-onboarding .event-invitation-card.event-template-floral.imagery-motif.tone-dark.tone-dark.tone-dark { background:#0c0c0e; }
+.event-onboarding .event-invitation-card.event-template-floral.font-classic h2.card-names { font-size:clamp(24px, min(18cqi, 190cqi / var(--w)), 74px) !important; line-height:1.04 !important; }
+/* Atelier: gilt. */
+.event-invitation-card .motif-atelier { inset:14px; border-inline:1.4px solid color-mix(in srgb, var(--invitation-accent) 85%, transparent); }
+.deco-fan { position:absolute; left:-1px; top:0; width:calc(100% + 2px); height:auto; } .deco-fan.is-below { top:auto; bottom:0; transform:scaleY(-1); }
+.event-onboarding .event-invitation-card.event-template-atelier.imagery-motif { padding-top:calc(32% + 10px); padding-bottom:calc(32% + 16px); border-radius:2px; }
+.event-onboarding .event-invitation-card.event-template-atelier.font-editorial h2.card-names { font-size:clamp(26px, min(17cqi, 196cqi / var(--w)), 78px) !important; line-height:1 !important; }
+/* Laurel: a certificate with a pressed seal. */
+.motif-certificate i { position:absolute; background:var(--invitation-accent); opacity:.62; -webkit-mask:var(--edge) 0 0 / 80px 10px; mask:var(--edge) 0 0 / 80px 10px; }
+.motif-certificate i:nth-child(1), .motif-certificate i:nth-child(2) { left:16px; right:16px; height:10px; top:16px; } .motif-certificate i:nth-child(2) { top:auto; bottom:16px; }
+.motif-certificate i:nth-child(n+3) { width:10px; top:16px; bottom:16px; left:16px; -webkit-mask:var(--edge-y) 0 0 / 10px 80px; mask:var(--edge-y) 0 0 / 10px 80px; } .motif-certificate i:nth-child(4) { left:auto; right:16px; }
+.event-invitation-card.event-template-laurel .motif-seal { width:92px; margin:14px auto -2px; }
+.event-onboarding .event-invitation-card.event-template-laurel.font-classic h2.card-names { font-style:italic; font-size:clamp(26px, min(15cqi, 196cqi / var(--w)), 92px) !important; line-height:1.02 !important; }
+.event-onboarding .event-invitation-card.event-template-laurel.imagery-motif { padding-inline:44px; }
+/* Confetti: a party, not a sprinkle. */
+.party-top { position:absolute; left:0; top:0; width:100%; height:auto; } .party-side { position:absolute; left:0; bottom:0; width:18%; height:auto; } .party-side.is-right { left:auto; right:0; bottom:9%; }
+.event-onboarding .event-invitation-card.event-template-confetti:is(.imagery-confetti, .imagery-motif) { padding:calc(16% + 34px) 15% 64px; }

@@ -4,6 +4,7 @@ import Wordmark from '../../components/Wordmark'
 import { persona as personaOf } from './eventCatalog'
 import { daysUntil } from './eventFormat'
 import EventInvitationCard from './EventInvitationCard'
+import { SaveInvitation } from './DownloadInvitation'
 import EventPublicSections from './EventPublicSections'
 import InvitationOpening from './InvitationOpening'
 import InvitationScene from './InvitationScene'
@@ -58,6 +59,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
             {closed ? (lifecycle?.notice ? null : <p className="event-notice">RSVP is closed. Please contact the organizer.</p>) : <button ref={rsvpButton} type="button" className="btn is-primary" onClick={onRsvp}>{rsvpLabel}</button>}
             {settings.rsvpDeadline && <p className="rsvp-deadline">Please respond by {new Date(settings.rsvpDeadline).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.</p>}
           </div>
+          {!preview && lifecycle?.state !== 'cancelled' && <SaveInvitation event={event} settings={settings} lifecycle={lifecycle} />}
         </EventInvitationCard></div></div>
       </section>
       <InviteGlance data={data} onRsvp={onRsvp} />

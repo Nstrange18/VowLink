@@ -1,57 +1,67 @@
-import { getTemplateLayout, getBlockStyles } from '../../utils/templateLayouts'
-import FrameBorder from '../../components/invitation/FrameBorder'
-import ThemeOrnaments from '../../components/invitation/ThemeOrnaments'
+import { useState } from 'react'
 import { formatEventDate, formatWeekday, timezoneCity, placeLabel, eventNames, hostName } from './eventFormat'
 import { formatEventTime } from './eventTime'
 import { eventMeta, persona, typeLabel } from './eventCatalog'
 import InvitationMotif, { SummitField } from './InvitationMotif'
+import { templateOf } from './invitationTemplates'
+import InvitationFront from './InvitationFront'
 import './invitationDesigns.css'
 
-// Template registry: the builder lists these, so adding a template is one entry
-// here plus its styles. Server-side validation still decides which are allowed.
-// `fits` lists the event types a template is suggested for; `preset` is applied
-// when it is chosen and can then be changed freely.
-export const INVITATION_TEMPLATES = [
-  { id: 'minimalist', name: 'Minimalist', note: 'Clean lines, generous space', fits: ['all'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
-  { id: 'floral', name: 'Floral', note: 'Soft botanical corners', fits: ['wedding', 'anniversary', 'birthday', 'dinner', 'social'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
-  { id: 'atelier', name: 'Atelier', note: 'Midnight navy and gold leaf', fits: ['wedding', 'anniversary', 'dinner', 'corporate', 'conference'], preset: { accent: '#96702e', font: 'editorial', layout: 'centered', imagery: 'motif', tone: 'dark' } },
-  { id: 'summit', name: 'Summit', note: 'Confident type for professional events', fits: ['conference', 'seminar', 'corporate', 'community'], preset: { font: 'modern', layout: 'left', imagery: 'geometric', tone: 'light' } },
-  { id: 'laurel', name: 'Laurel', note: 'A wreath for milestones and honours', fits: ['graduation', 'anniversary', 'corporate', 'seminar'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
-  { id: 'sanctuary', name: 'Sanctuary', note: 'A calm arch for services and blessings', fits: ['religious', 'wedding', 'community', 'dinner'], preset: { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light' } },
-  { id: 'confetti', name: 'Confetti', note: 'Bright and playful for parties', fits: ['birthday', 'party', 'social', 'graduation'], preset: { font: 'script', layout: 'centered', imagery: 'confetti', tone: 'light' } },
-  { id: 'blank', name: 'Start blank', note: 'A plain card you style yourself', fits: ['all'], preset: { font: 'modern', layout: 'centered', imagery: 'none', tone: 'light' } },
-]
-export const templateFits = (template, type) => template.fits.includes('all') || template.fits.includes(type)
-export const templateName = id => INVITATION_TEMPLATES.find(template => template.id === id)?.name || 'Minimalist'
 const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light', showDescription: true, template: 'minimalist' }
+
+// A picture that cannot load is left out instead of showing a broken frame.
+function CardPhoto({ url, placement }) {
+  const [broken, setBroken] = useState(false)
+  return broken ? null : <figure className={`card-photo is-${placement}`}><img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setBroken(true)} /></figure>
+}
+
+// Under a design's face: the words for this guest, and the reply. Artwork also repeats the
+// event facts as text here, because nobody can be expected to read them out of a picture.
+function CardDetails({ event, design, guest, lifecycle, poster, children }) {
+  const { shared } = event
+  return <div className="card-body">
+    {design.template === 'artwork' && design.photo?.url && <div className="d-facts"><h2 className="card-names">{event.type === 'wedding' ? eventNames(event).join(' & ') : shared.title}</h2>
+      <p className="card-date">{lifecycle?.dateToBeAnnounced ? 'New date to be announced' : <>{formatWeekday(shared.eventDate)} {formatEventDate(shared.eventDate)}{shared.startTime && `, ${formatEventTime(shared.startTime)}`}</>}</p>
+      <p className="card-place">{placeLabel(shared)}{shared.locationState === 'specified' && shared.locationAddress && `, ${shared.locationAddress}`}</p></div>}
+    {!poster && <>
+      <p className="card-greeting">{guest.greeting || `Dear ${guest.guestName},`}</p>
+      <p className="event-invitation-message">{design.message}</p>
+      {guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
+      {design.showDescription && shared.description && <p className="card-description">{shared.description}</p>}
+      <div className="d-meta event-muted">{shared.startTime && <p>{formatEventTime(shared.startTime)}, {timezoneCity(shared.timezone)} time</p>}
+        {shared.format && shared.format !== 'physical' && <p>{shared.format === 'virtual' ? 'Join online' : 'Also streaming online'} · link shared with invited guests</p>}
+        {hostName(event) && <p>Hosted by {hostName(event)}</p>}</div>
+      {children}</>}
+  </div>
+}
 
 // One card for the builder preview, the guest view and registration, so what
 // the organizer designs is exactly what guests see.
-export default function EventInvitationCard({ event, settings, guest, lifecycle, children }) {
+// `poster` shows only what is the same for everyone (no guest name, note or reply), for
+// the gallery and the downloaded image.
+export default function EventInvitationCard({ event, settings, guest = {}, lifecycle, children, poster = false }) {
   const design = { ...DESIGN, ...settings }
-  const layout = getTemplateLayout(design.template)
-  // Minimalist and Floral keep the original block styles; the others are set in CSS.
-  const block = name => (['minimalist', 'floral'].includes(design.template) ? getBlockStyles(name, layout, design.layout === 'centered' ? 'center' : 'left', design.layout !== 'centered', 'invite') : undefined)
+  if (templateOf(design.template).front) return <article className={`event-invitation-card is-designed event-template-${design.template} persona-${persona(event.type)} font-${design.font} tone-${design.tone}${design.photo?.url ? ' has-photo' : ''}${poster ? ' is-poster' : ''}`} style={{ '--invitation-accent': design.accent }}>
+    <InvitationFront event={event} settings={design} lifecycle={lifecycle} />
+    {(!poster || (design.template === 'artwork' && design.photo?.url)) && <CardDetails event={event} design={design} guest={guest} lifecycle={lifecycle} poster={poster}>{children}</CardDetails>}
+  </article>
   const wedding = event.type === 'wedding'
-  // The original two templates keep their exact ornaments.
-  const classic = ['minimalist', 'floral'].includes(design.template) && design.imagery === 'motif'
   // Events with no one being celebrated (a meetup, a conference) lead with the
   // event name; the host moves to the line below instead of taking the headline.
   const leadTitle = !wedding && event.type !== 'birthday' && !event.host?.honoreeName && Boolean(event.shared.title)
-  const greeting = guest.greeting || `Dear ${guest.guestName},`
+  const headline = wedding ? eventNames(event).join(' ') : leadTitle ? event.shared.title : eventNames(event)[0]
+  const longest = Math.max(6, ...String(headline || '').split(/[\s-]+/).map(word => word.length))
   // The organizer's own photo or artwork. no-referrer keeps guest links out of image requests.
-  const photo = design.photo?.url ? <figure className={`card-photo is-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}`}><img src={design.photo.url} alt="" referrerPolicy="no-referrer" decoding="async" /></figure> : null
-  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent }}>
-    {classic && <FrameBorder frameBorder={layout.frameBorder || 'minimalist'} />}
-    {classic && (wedding ? <ThemeOrnaments theme={design.template} pri={design.accent} sec={design.accent} ter={design.accent} isFreeUser /> : <div className="card-confetti" aria-hidden="true" />)}
-    {design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : !classic && <InvitationMotif template={design.template} imagery={design.imagery} />}
+  const photo = design.photo?.url ? <CardPhoto key={design.photo.url} url={design.photo.url} placement={design.photoPlacement === 'portrait' ? 'portrait' : 'banner'} /> : null
+  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${poster ? ' is-poster' : ''}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent, '--w': longest }}>
+    {design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : <InvitationMotif template={design.template} imagery={design.imagery} accent={design.accent} tone={design.tone} />}
     <div className="event-invitation-content">
       <header className="card-head">
         {design.photoPlacement !== 'portrait' && photo}
         <p className="event-eyebrow">{event.type === 'custom' ? `You’re invited · ${typeLabel(event)}` : eventMeta(event.type).eyebrow}</p>
         {design.photoPlacement === 'portrait' && photo}
         {design.template === 'laurel' && design.imagery === 'motif' && !(photo && design.photoPlacement === 'portrait') && <InvitationMotif template="laurel-crest" imagery="motif" />}
-        <h2 className="card-names" style={block('coupleNames')}>{wedding
+        <h2 className="card-names">{wedding
           ? <>{event.wedding.partner1Name}<span className="card-amp" aria-hidden="true">&amp;</span><span className="sr-only"> and </span>{event.wedding.partner2Name}</>
           : leadTitle ? event.shared.title : eventNames(event)[0]}</h2>
         {leadTitle ? event.host?.hostName && <p className="event-invitation-title">Hosted by {event.host.hostName}</p> : <p className="event-invitation-title">{event.shared.title}</p>}
@@ -59,9 +69,9 @@ export default function EventInvitationCard({ event, settings, guest, lifecycle,
       </header>
       <div className="card-body">
         <hr />
-        <p className="card-greeting">{greeting}</p>
+        {!poster && <p className="card-greeting">{guest.greeting || `Dear ${guest.guestName},`}</p>}
         <p className="event-invitation-message">{design.message}</p>
-        {guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
+        {!poster && guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
         {lifecycle?.dateToBeAnnounced ? <p className="card-date">Postponed<br /><span className="card-time">New date to be announced</span></p> : <p className="card-date">{formatWeekday(event.shared.eventDate)}<br />{formatEventDate(event.shared.eventDate)}{event.shared.startTime && <><br /><span className="card-time">{formatEventTime(event.shared.startTime)}</span></>}</p>}
         <p className="event-muted">{timezoneCity(event.shared.timezone)} time</p>
         <p className="card-place">{placeLabel(event.shared)}</p>

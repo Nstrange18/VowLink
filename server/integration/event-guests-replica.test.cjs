@@ -266,6 +266,14 @@ test("invitation photo upload is owner-only, survives design saves, replaces cle
   assert.equal(response.body.settings.opening, "digital");
   response = await design({}, response.body.event.revision);
   assert.equal(response.body.settings.opening, "digital");
+  // The design library: new designs save with their own lettering and an optional mood, and the photo stays.
+  assert.equal((await design({ template: "vaporwave" }, response.body.event.revision)).status, 400);
+  assert.equal((await design({ mood: "gloomy" }, response.body.event.revision)).status, 400);
+  response = await design({ template: "neon-grid", font: "signature", tone: "dark", mood: "professional" }, response.body.event.revision);
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.deepEqual([response.body.settings.template, response.body.settings.font, response.body.settings.mood, response.body.settings.opening, response.body.settings.photo.url], ["neon-grid", "signature", "professional", "digital", first]);
+  response = await design({ template: "artwork", mood: null }, response.body.event.revision);
+  assert.deepEqual([response.body.settings.template, response.body.settings.mood], ["artwork", null]);
   const { settings: readSettings } = require("../services/workspaceInvitations");
   const designOf = (published) => ({ type: "wedding", invitationSettings: { template: "floral", published, toObject() { return { template: "floral", published }; } } });
   assert.equal(readSettings(designOf(true)).opening, "direct");

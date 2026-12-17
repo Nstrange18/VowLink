@@ -9,7 +9,7 @@ const { editableEvent, workspacePublic } = require("./eventSetup");
 const { runRsvpTransaction } = require("../utils/rsvpTransactions");
 const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
-const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening } = require("../utils/eventInvitationContracts");
+const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
@@ -49,7 +49,7 @@ async function ready(accountId, id) {
 }
 // shared.rsvpDeadline is the sole deadline authority; design/publication fields
 // belong to invitationSettings. Setup edits must preserve an omitted deadline.
-const DESIGN_DEFAULTS = { font: "classic", layout: "centered", imagery: "motif", tone: "light", showDescription: true, photoPlacement: "banner" };
+const DESIGN_DEFAULTS = { font: "classic", layout: "centered", imagery: "motif", tone: "light", mood: null, showDescription: true, photoPlacement: "banner" };
 const settings = event => {
   const saved = event.invitationSettings?.toObject() || {};
   const registration = saved.registration ? { enabled: Boolean(saved.registration.enabled), slug: saved.registration.slug || null, maxPeople: saved.registration.maxPeople ?? null, partyMax: saved.registration.partyMax || 1 } : { enabled: false, slug: null, maxPeople: null, partyMax: 1 };
@@ -189,7 +189,7 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
   });
 }
 async function saveSettings(accountId, id, input) {
-  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "showDescription", "photoPlacement", "opening", "registration"]);
+  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "mood", "showDescription", "photoPlacement", "opening", "registration"]);
   revision(input.revision);
   const event = await ready(accountId, id);
   if (event.__v !== input.revision) throw fail(409, "This event changed in another tab. Reload before saving.");
@@ -201,7 +201,7 @@ async function saveSettings(accountId, id, input) {
     if (!allowed.includes(input[key])) throw fail(400, "Check invitation settings.");
     return input[key];
   };
-  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS) };
+  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), mood: choose("mood", [...INVITATION_MOODS, null]), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS) };
   const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
   if (input.published && !event.invitationSettings?.published && ["cancelled", "archived"].includes(lifecycleRules.stateOf(event))) throw Object.assign(fail(409, "A cancelled or archived event cannot be published."), { code: "EVENT_NOT_PUBLISHABLE" });
