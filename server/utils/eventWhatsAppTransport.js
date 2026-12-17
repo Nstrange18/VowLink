@@ -5,19 +5,17 @@
 //   even when real WhatsApp credentials are present in the environment. No code
 //   path here can call graph.facebook.com on a laptop, in CI or in the QA
 //   harness.
-// - In production, live sends need the Cloud API credentials AND an event
-//   template that an operator has marked approved by Meta
-//   (WHATSAPP_EVENT_TEMPLATE_APPROVED=true). Until then One-Send for events is
-//   unavailable and nothing is sent or charged.
+// - In production, live sends need the Cloud API credentials AND an operator
+//   switching events on (WHATSAPP_EVENT_TEMPLATE_APPROVED=true). Until then
+//   One-Send for events is unavailable and nothing is sent or charged.
 //
-// The legacy wedding template is never used for events: its body says
-// "celebrate the wedding of" and its button only opens /invite/<slug> links.
+// Events use the same approved template as weddings, vowlink_invitation. Its
+// fixed text names no occasion: the event's own wording goes in invite_message.
 const crypto = require("node:crypto");
 const { isProduction } = require("./runtimeSafety");
-const { getWhatsAppConfigStatus, postCloudMessage } = require("./whatsappCloud");
+const { DEFAULT_TEMPLATE_NAME, getInvitationHeaderImageUrl, getWhatsAppConfigStatus, postCloudMessage } = require("./whatsappCloud");
 
-const DEFAULT_EVENT_TEMPLATE = "vowlink_event_invitation";
-const LOGO_URL = "https://vowlink.co/vowlink-logo.jpg";
+const DEFAULT_EVENT_TEMPLATE = DEFAULT_TEMPLATE_NAME;
 const flag = (value) => ["true", "1", "yes", "on"].includes(String(value ?? "").trim().toLowerCase());
 
 const eventTemplateStatus = () => {
@@ -25,26 +23,23 @@ const eventTemplateStatus = () => {
   return { name, languageCode: process.env.WHATSAPP_EVENT_TEMPLATE_LANGUAGE || "en", approved: flag(process.env.WHATSAPP_EVENT_TEMPLATE_APPROVED) };
 };
 
-// Text of the proposed event-neutral template, used for the in-app preview and
-// for the simulated transport. Keep in step with docs/whatsapp-one-send-milestone-3.md.
-// Parameters cannot end the sentence twice ("Co.."), so trailing dots are trimmed.
-const clean = (value) => String(value || "").replace(/[.\s]+$/, "");
-const templateText = ({ guestName, eventName, hostName, details }) =>
-  `Hello ${clean(guestName) || "Guest"}, you are invited to ${clean(eventName)}, hosted by ${clean(hostName)}.\n\n${clean(details)}\n\n` +
-  "Tap the button below to view your personal invitation and reply. Reply STOP to stop invitations from VowLink.";
+// Template variables may not contain line breaks, tabs or long runs of spaces.
+const oneLine = (value, limit) => String(value || "").replace(/\s+/g, " ").trim().slice(0, limit);
+const guestParameter = (name) => oneLine(name, 120) || "Guest";
+const messageParameter = (message) => oneLine(message, 800);
 
-// Only public HTTPS images can be a template header; anything else uses the logo.
-const headerImage = (photoUrl) => {
-  try {
-    const url = new URL(photoUrl);
-    return url.protocol === "https:" && !url.username && !url.password && !["localhost", "127.0.0.1"].includes(url.hostname) ? url.href : LOGO_URL;
-  } catch { return LOGO_URL; }
-};
+// The approved wording, for the in-app preview. Only the two variables change;
+// everything else is fixed text in Meta, so keep this in step with the template.
+const TEMPLATE_FOOTER = "Powered by VowLink";
+const TEMPLATE_BUTTON = "Visit Invitation";
+const templateText = ({ guestName, message }) =>
+  `Hello ${guestParameter(guestName)}, ${messageParameter(message)}\n\nTap the button below to view your personal invitation and RSVP.`;
 
-function buildEventTemplatePayload({ to, guestName, eventName, hostName, details, token, photoUrl }) {
+function buildEventTemplatePayload({ to, guestName, message, token, photoUrl }) {
   if (!/^[a-f0-9]{48}$/.test(String(token || ""))) throw new Error("Invalid guest invitation link.");
+  if (!messageParameter(message)) throw new Error("The invitation message is empty.");
   const template = eventTemplateStatus();
-  const text = (name, value) => ({ type: "text", parameter_name: name, text: clean(value).replace(/\s*\n\s*/g, " ").slice(0, 900) });
+  const { guestNameParameter, inviteMessageParameter } = getWhatsAppConfigStatus();
   return {
     messaging_product: "whatsapp",
     to,
@@ -53,9 +48,13 @@ function buildEventTemplatePayload({ to, guestName, eventName, hostName, details
       name: template.name,
       language: { code: template.languageCode },
       components: [
-        { type: "header", parameters: [{ type: "image", image: { link: headerImage(photoUrl) } }] },
-        { type: "body", parameters: [text("guest_name", guestName || "Guest"), text("event_name", eventName), text("host_name", hostName), text("event_details", details)] },
-        // Button URL base in the template: https://vowlink.co/event-invite/{{1}}
+        { type: "header", parameters: [{ type: "image", image: { link: getInvitationHeaderImageUrl(photoUrl) } }] },
+        { type: "body", parameters: [
+          { type: "text", parameter_name: guestNameParameter, text: guestParameter(guestName) },
+          { type: "text", parameter_name: inviteMessageParameter, text: messageParameter(message) },
+        ] },
+        // The approved button is https://vowlink.co/invite/{{1}}. The site forwards
+        // a 48-character event token from there to /event-invite/<token>.
         { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: token }] },
       ],
     },
@@ -111,5 +110,5 @@ function eventTransport() {
 }
 const transportMode = () => eventTransport()?.mode || "unavailable";
 
-module.exports = { DEFAULT_EVENT_TEMPLATE, eventTemplateStatus, templateText, buildEventTemplatePayload, simulatedTransport, simulatedOutcome,
+module.exports = { DEFAULT_EVENT_TEMPLATE, eventTemplateStatus, templateText, TEMPLATE_FOOTER, TEMPLATE_BUTTON, buildEventTemplatePayload, simulatedTransport, simulatedOutcome,
   setEventWhatsAppTransport, eventTransport, transportMode };

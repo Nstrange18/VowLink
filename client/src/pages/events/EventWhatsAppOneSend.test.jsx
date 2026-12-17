@@ -19,7 +19,7 @@ let overview
 function base(extra = {}) {
   return { access: { available: true, reason: 'included' }, published: true, publicationEnabled: true, transport: 'simulated', checkoutConfigured: true,
     usage: { included: 0, extra: 10, limit: 10, used: 0, remaining: 10 }, packs: [{ id: 'pack_100', sends: 100, priceInNgn: 5000 }, { id: 'pack_250', sends: 250, priceInNgn: 12000 }],
-    preview: { text: 'Hello {guest}, you are invited to Ada and Tobi, hosted by Ada.\n\nSaturday\n\nTap the button below.', buttonLabel: 'View invitation', photoUrl: '' },
+    preview: { text: 'Hello {guest}, you are specially invited to celebrate the wedding of Ada and Tobi on Saturday.\n\nTap the button below to view your personal invitation and RSVP.', buttonLabel: 'Visit Invitation', footer: 'Powered by VowLink', photoUrl: '' },
     guests: [guest('g1', 'Ada Obi'), guest('g2', 'Bayo Ade'), guest('g3', 'Chi Eze', { eligibility: 'opted_out', optedOut: true }), guest('g4', 'Dayo Bello', { eligibility: 'no_phone', phoneLast4: '' })],
     batches: [], ...extra }
 }

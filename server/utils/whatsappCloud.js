@@ -253,6 +253,8 @@ const postCloudMessage = async (payload, sensitiveValues = []) => {
 
 module.exports = {
   GRAPH_API_VERSION,
+  DEFAULT_TEMPLATE_NAME,
+  getInvitationHeaderImageUrl,
   postCloudMessage,
   getWhatsAppConfigStatus,
   isWhatsAppCloudConfigured,

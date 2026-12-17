@@ -15,7 +15,7 @@ Status: implemented on `codex/event-workspace-foundation` and tested locally wit
 | Phone normalisation (`normalizeWhatsAppPhoneNumber`) and phone hashing | `server/utils/whatsappCloud.js`, `whatsappCredits.js` | Every number is normalised and validated before a credit is reserved. Only a hash and the last four digits are stored on send records. |
 | Plan entitlements and `featureAccess` | `server/utils/eventPlans.js`, `workspaceFeatures.js` | New `whatsappOneSend` flag: false for Classic and Plus, true for Pro. Checked on the server for every One-Send route. |
 
-The legacy wedding template (`vowlink_wedding_invitation`) talks about a wedding couple and cannot be reused for birthdays, conferences or reunions, so events use a new event-neutral template (section 4).
+Events use the same approved template as weddings, `vowlink_invitation`. Its fixed text names no occasion, so each event's own wording goes in `invite_message` (section 4).
 
 ## 2. What was built
 
@@ -52,34 +52,40 @@ Packs bought from the event page:
 - `POST /packs` creates a `WhatsAppPackCheckout` with a unique `vowlink-wa-<uuid>` reference and a signed `checkoutId` in the Paystack metadata.
 - The credits are applied once by either the verify call or the webhook, whichever arrives first. Both go through the unique purchase reference, so the second becomes a no-op (test G). The amount, currency, email and signature are checked before anything is credited.
 
-## 4. Message template and Meta approval needed
+## 4. Message template
 
-Template name `vowlink_event_invitation` (override with `WHATSAPP_EVENT_TEMPLATE_NAME`), language `en`, category Utility requested.
+Events send the approved template `vowlink_invitation` (English, Marketing). No new Meta approval is needed. It is shared with weddings, so editing it in WhatsApp Manager affects both.
 
-- Header: image (VowLink logo, or the event's cover photo when it is a public HTTPS image)
+- Header: image (the event's photo when it is a public Cloudinary image, converted to JPEG, otherwise the VowLink logo)
 - Body:
-  > Hello {{guest_name}}, you are invited to {{event_name}}, hosted by {{host_name}}.
+  > Hello {{guest_name}}, {{invite_message}}
   >
-  > {{event_details}}
-  >
-  > Tap the button below to view your personal invitation and reply. Reply STOP to stop invitations from VowLink.
-- Named body parameters (sent as `parameter_name`): guest name, event name, host name, and a date and venue line
-- Footer (static text in the template): "Sent with VowLink"
-- Button: URL, "View invitation", `https://vowlink.co/event-invite/{{1}}` (the guest's 48-character personal token)
+  > Tap the button below to view your personal invitation and RSVP.
+- Footer: "Powered by VowLink"
+- Button: "Visit Invitation", `https://vowlink.co/invite/{{1}}`
 
-Before live sending, someone with access to the WhatsApp Business Manager needs to:
-1. Submit this template exactly as above and wait for approval. Meta may reclassify it as Marketing, which changes per-message cost and delivery rules. Confirm the category before setting prices or promises around it.
-2. Confirm the WABA phone number's messaging tier and quality rating can handle the expected batch sizes (One-Send caps a batch at 100 guests).
-3. Confirm the status webhook subscription covers `messages` for the phone number used for events.
-4. Then set `WHATSAPP_EVENT_TEMPLATE_APPROVED=true` in production.
+`invite_message` is built by `inviteMessage` in `server/services/eventWhatsApp.js`, for example:
+- Wedding: "you are specially invited to celebrate the wedding of Ada and Tobi on Saturday 2 July 2031 at 2:00 PM. Venue: Landmark Centre."
+- Birthday: "you are specially invited to celebrate the birthday of Ada on ..."
+- Other events: "you are specially invited to Lagos Product Summit, hosted by Synthetic Product Co on ..."
+
+The button value is the guest's 48-character token. `client/src/utils/forwardEventInvite.js` forwards `/invite/<token>` to `/event-invite/<token>` before the app renders, so **the client must be deployed before live event sending is switched on**. Wedding slugs are not affected.
+
+The template does not mention replying STOP. STOP replies are still recorded as opt-outs.
+
+Before live sending:
+1. Confirm in WhatsApp Manager that the button address is `https://vowlink.co/invite/{{1}}`.
+2. Confirm the phone number's messaging tier and quality rating can handle the batch sizes (One-Send caps a batch at 100 guests).
+3. Confirm the status webhook subscription covers `messages`.
+4. Deploy, then set `WHATSAPP_EVENT_TEMPLATE_APPROVED=true` in production.
 
 ## 5. Environment flags
 
 | Variable | Effect |
 | --- | --- |
 | `NODE_ENV !== "production"` | Always simulated, even if real WhatsApp credentials are present. No call can reach Meta from local, test or staging builds. |
-| `WHATSAPP_EVENT_TEMPLATE_APPROVED` | Production only. Until it is `true`, event One-Send returns 503 "waiting for template approval", nothing is charged, and the page explains that manual sharing still works. |
-| `WHATSAPP_EVENT_TEMPLATE_NAME`, `WHATSAPP_EVENT_TEMPLATE_LANGUAGE` | Optional overrides for the approved template. |
+| `WHATSAPP_EVENT_TEMPLATE_APPROVED` | Production only. Until it is `true`, event One-Send returns 503 "not switched on yet", nothing is charged, and the page explains that manual sharing still works. |
+| `WHATSAPP_EVENT_TEMPLATE_NAME`, `WHATSAPP_EVENT_TEMPLATE_LANGUAGE` | Optional overrides. Leave unset to use `vowlink_invitation` in `en`. |
 | Existing `WHATSAPP_CLOUD_*` credentials, Paystack keys | Reused as they are; nothing new to configure. |
 
 Production public-event publishing stays behind the existing feature flag, and One-Send requires a published invitation, so it is unavailable wherever publishing is off.

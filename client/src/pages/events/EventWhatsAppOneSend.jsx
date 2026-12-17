@@ -128,7 +128,7 @@ export default function EventWhatsAppOneSend({ id }) {
       </div>
     </section>
 
-    {data.transport === 'unavailable' && <p className="event-notice">One-Send for events is waiting for WhatsApp to approve VowLink’s event invitation template. You can still share invitations manually from <Link to={`/events/${id}/guests`}>Guest management</Link>.</p>}
+    {data.transport === 'unavailable' && <p className="event-notice">One-Send for events is not switched on yet. You can still share invitations manually from <Link to={`/events/${id}/guests`}>Guest management</Link>.</p>}
     {!(data.published && data.publicationEnabled) && <p className="event-notice">Publish this event’s invitation first, so every message carries a working guest link. <Link to={`/events/${id}/invitation`}>Open the invitation builder</Link></p>}
 
     {activeBatch && <BatchProgress id={id} batch={activeBatch} onChange={setActiveBatch} onDone={refresh} onClose={() => setActiveBatch(null)} />}
@@ -216,7 +216,7 @@ function MessagePreview({ preview, guestName }) {
         <div className="wa-bubble">
           <div className="wa-media">{preview.photoUrl ? <img src={preview.photoUrl} alt="" /> : <img src="/vowlink-mark.webp" alt="" className="is-logo" />}</div>
           <p>{text.split('\n\n').map((part, index) => <span key={index}>{part}</span>)}</p>
-          <small className="wa-footer">Sent with VowLink</small>
+          <small className="wa-footer">{preview.footer}</small>
           <span className="wa-button"><Icon icon="lucide:external-link" aria-hidden="true" />{preview.buttonLabel}</span>
         </div>
       </div>

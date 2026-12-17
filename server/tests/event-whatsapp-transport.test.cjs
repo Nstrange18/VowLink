@@ -24,15 +24,46 @@ test("production without credentials is unavailable even if approved", () => {
   delete process.env.WHATSAPP_ACCESS_TOKEN;
   expect(load().transportMode()).toBe("unavailable");
 });
-test("payload uses the event template, guest token button and a safe header image", () => {
-  const { buildEventTemplatePayload } = load();
+test("payload matches the approved vowlink_invitation template", () => {
+  const { buildEventTemplatePayload, templateText } = load();
   const token = "a".repeat(48);
-  const payload = buildEventTemplatePayload({ to: "2348031234567", guestName: "Ada", eventName: "Summit.", hostName: "Co.", details: "Monday", token, photoUrl: "http://127.0.0.1/x.png" });
-  expect(payload.template.name).toBe("vowlink_event_invitation");
-  expect(payload.template.components[0].parameters[0].image.link).toBe("https://vowlink.co/vowlink-logo.jpg");
-  expect(payload.template.components[1].parameters.map((item) => item.text)).toEqual(["Ada", "Summit", "Co", "Monday"]);
-  expect(payload.template.components[2].parameters[0].text).toBe(token);
-  expect(() => buildEventTemplatePayload({ to: "1", token: "../../evil" })).toThrow("Invalid guest invitation link.");
+  const build = (extra) => buildEventTemplatePayload({ to: "2348031234567", guestName: "Ada", message: "you are invited\n\tto  the Summit.", token, ...extra });
+  const { template } = build({ photoUrl: "http://127.0.0.1/x.png" });
+  expect(template.name).toBe("vowlink_invitation");
+  expect(template.language).toEqual({ code: "en" });
+  expect(template.components).toEqual([
+    { type: "header", parameters: [{ type: "image", image: { link: "https://vowlink.co/vowlink-logo.jpg" } }] },
+    { type: "body", parameters: [
+      { type: "text", parameter_name: "guest_name", text: "Ada" },
+      { type: "text", parameter_name: "invite_message", text: "you are invited to the Summit." },
+    ] },
+    { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: token }] },
+  ]);
+  // WhatsApp only takes JPEG and PNG headers, so uploaded photos are converted.
+  expect(build({ photoUrl: "https://res.cloudinary.com/x/image/upload/v1/a.webp" }).template.components[0].parameters[0].image.link).toContain("/upload/f_jpg");
+  expect(() => build({ token: "../../evil" })).toThrow("Invalid guest invitation link.");
+  expect(() => build({ message: " " })).toThrow("The invitation message is empty.");
+  expect(templateText({ guestName: "Ada", message: "you are invited." })).toBe("Hello Ada, you are invited.\n\nTap the button below to view your personal invitation and RSVP.");
+});
+describe("invitation wording", () => {
+  const { inviteMessage } = require("../services/eventWhatsApp");
+  const shared = { title: "Ada at 30", eventDate: "2031-10-14", startTime: "18:00", locationState: "specified", locationName: "Landmark Centre" };
+  const day = /on Tuesday,? 14 October 2031 at 6:00 PM\. Venue: Landmark Centre\.$/;
+  test.each([
+    ["wedding", { wedding: { partner1Name: "Ada", partner2Name: "Tobi" } }, "you are specially invited to celebrate the wedding of Ada and Tobi on "],
+    ["birthday", { birthday: { honoreeName: "Ada", organizerName: "Bola" } }, "you are specially invited to celebrate the birthday of Ada on "],
+    ["custom", { host: { hostName: "Nwuba Allen", customCategory: "Tech Event" } }, "you are specially invited to Ada at 30, hosted by Nwuba Allen on "],
+    ["reunion", { host: { hostName: "" } }, "you are specially invited to Ada at 30 on "],
+  ])("%s", (type, details, start) => {
+    const text = inviteMessage({ type, shared, ...details });
+    expect(text.startsWith(start)).toBe(true);
+    expect(text).toMatch(day);
+    if (type !== "wedding") expect(text).not.toMatch(/wedding|couple/i);
+  });
+  test("online events and events without a date or venue", () => {
+    expect(inviteMessage({ type: "seminar", shared: { title: "Career talk.", format: "virtual" } })).toBe("you are specially invited to Career talk. This is an online event.");
+    expect(inviteMessage({ type: "party", shared: { title: "House party", locationState: "tba" } })).toBe("you are specially invited to House party. Venue to be announced.");
+  });
 });
 test("strict phone validation", () => {
   const { checkPhone } = require("../services/eventWhatsApp");

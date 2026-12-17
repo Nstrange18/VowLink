@@ -14,7 +14,7 @@ const {
   applyWhatsAppSendPackPurchase, getEventWhatsAppUsage, getPhoneHash, getWhatsAppSendPack, getWhatsAppSendPacks,
   releaseEventWhatsAppCredits, reserveEventWhatsAppCredits,
 } = require("../utils/whatsappCredits");
-const { buildEventTemplatePayload, eventTemplateStatus, eventTransport, templateText, transportMode } = require("../utils/eventWhatsAppTransport");
+const { buildEventTemplatePayload, eventTemplateStatus, eventTransport, templateText, TEMPLATE_BUTTON, TEMPLATE_FOOTER, transportMode } = require("../utils/eventWhatsAppTransport");
 const { paystack } = require("./paystackClient");
 const { matchPrice } = require("../utils/paystackAmount");
 
@@ -25,7 +25,7 @@ const { matchPrice } = require("../utils/paystackAmount");
 // exactly-once credit, phone normalization, the Cloud API sender, delivery
 // failure wording and the signed Meta webhook. What is new is scoped to the
 // event: Pro gating per event, batches with an idempotency key, per-guest
-// claims, per-message credit states and an event-neutral template.
+// claims and per-message credit states.
 const fail = (status, message, code, extra) => Object.assign(new Error(message), { status, code, ...extra });
 const ready = (accountId, id) => require("./workspaceInvitations").ready(accountId, id);
 const site = () => (process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || process.env.FRONTEND_URL || "https://vowlink.co").replace(/\/+$/, "");
@@ -53,29 +53,37 @@ function checkPhone(raw) {
   return { phone };
 }
 
-const hostName = (event) => {
-  if (event.type === "wedding" && event.wedding) return [event.wedding.partner1Name, event.wedding.partner2Name].filter(Boolean).join(" and ") || "the couple";
-  if (event.type === "birthday" && event.birthday) return event.birthday.organizerName || event.birthday.honoreeName || "the host";
-  return event.host?.hostName || event.host?.customCategory || "the host";
-};
-function eventDetails(event) {
-  const shared = event.shared || {};
-  const parts = [];
-  if (shared.eventDate) {
-    const date = new Date(`${String(shared.eventDate).slice(0, 10)}T00:00:00Z`);
-    if (!Number.isNaN(date.getTime())) parts.push(date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }));
+// What the guest is invited to, finishing the approved "Hello <guest>, ..." line.
+const bare = (value) => String(value || "").trim().replace(/[.\s]+$/, "");
+function occasion(event) {
+  const title = bare(event.shared?.title);
+  if (event.type === "wedding") {
+    const couple = [event.wedding?.partner1Name, event.wedding?.partner2Name].map(bare).filter(Boolean).join(" and ");
+    if (couple) return `you are specially invited to celebrate the wedding of ${couple}`;
   }
-  if (shared.startTime) {
-    const [h, m] = shared.startTime.split(":").map(Number);
-    parts.push(`${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`);
+  if (event.type === "birthday") {
+    const honoree = bare(event.birthday?.honoreeName);
+    if (honoree) return `you are specially invited to celebrate the birthday of ${honoree}`;
   }
-  if (shared.format === "virtual") parts.push("Online");
-  else if (shared.locationState === "specified" && shared.locationName) parts.push(shared.locationName);
-  else parts.push("Venue to be announced");
-  return parts.join(" · ");
+  const host = bare(event.host?.hostName);
+  return `you are specially invited to ${title || "our event"}${host && !title.toLowerCase().includes(host.toLowerCase()) ? `, hosted by ${host}` : ""}`;
 }
-const messageContext = (event) => ({ eventName: event.shared?.title || "our event", hostName: hostName(event), details: eventDetails(event),
-  photoUrl: event.invitationSettings?.photo?.url || "" });
+function inviteMessage(event) {
+  const shared = event.shared || {};
+  let when = "";
+  const date = shared.eventDate ? new Date(`${String(shared.eventDate).slice(0, 10)}T00:00:00Z`) : null;
+  if (date && !Number.isNaN(date.getTime())) {
+    when = ` on ${date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}`;
+    if (shared.startTime) {
+      const [h, m] = shared.startTime.split(":").map(Number);
+      when += ` at ${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+    }
+  }
+  const place = shared.locationState === "specified" && bare(shared.locationName);
+  const where = shared.format === "virtual" ? "This is an online event." : place ? `Venue: ${place}${shared.format === "hybrid" ? ", and online" : ""}.` : "Venue to be announced.";
+  return `${occasion(event)}${when}. ${where}`;
+}
+const messageContext = (event) => ({ message: inviteMessage(event), photoUrl: event.invitationSettings?.photo?.url || "" });
 
 async function optedOutHashes(hashes) {
   if (!hashes.length) return new Set();
@@ -118,7 +126,7 @@ async function overview(accountId, id) {
   const base = { access, transport: transportMode(), template: { name: template.name, approved: template.approved },
     published: Boolean(event.invitationSettings?.published), publicationEnabled: invitationsEnabled(), packs: getWhatsAppSendPacks(),
     checkoutConfigured: paystack().configured(), usage: await walletUsage(accountId),
-    preview: { ...context, text: templateText({ guestName: "{guest}", ...context }), buttonLabel: "View invitation", linkBase: `${site()}/event-invite/` } };
+    preview: { ...context, text: templateText({ guestName: "{guest}", ...context }), buttonLabel: TEMPLATE_BUTTON, footer: TEMPLATE_FOOTER } };
   if (!access.available) return { ...base, guests: [], batches: [] };
   const guests = await WorkspaceInvitation.find({ workspaceId: id, userId: accountId, revokedAt: null })
     .select("guestName category group phoneNumber whatsappCloud whatsappOptOutAt createdAt").sort({ createdAt: 1 }).lean();
@@ -163,7 +171,7 @@ async function createBatch(accountId, id, input) {
   const { ids, key } = parseBatchInput(input);
   if (!event.invitationSettings?.published || !invitationsEnabled()) throw fail(409, "Publish this event's invitation first, so every message has a working guest link.", "NOT_PUBLISHED");
   const transport = eventTransport();
-  if (!transport) throw fail(503, "One-Send for events is waiting for WhatsApp template approval. Nothing was sent or charged. Manual WhatsApp sharing still works.", "TRANSPORT_UNAVAILABLE");
+  if (!transport) throw fail(503, "One-Send for events is not switched on yet. Nothing was sent or charged. Manual WhatsApp sharing still works.", "TRANSPORT_UNAVAILABLE");
   const replay = await WhatsAppEventBatch.findOne({ workspaceId: id, idempotencyKey: key, userId: accountId });
   if (replay) return { replay: true, batch: await batchView(replay), usage: await walletUsage(accountId) };
   let batch;
@@ -266,7 +274,7 @@ async function processBatch(batchId) {
       let result;
       try {
         const payload = buildEventTemplatePayload({ to: check.phone, guestName: guest.guestName, token: guest.slug, ...context });
-        result = await transport.send(payload, [check.phone, guest.phoneNumber, guest.guestName, guest.slug, context.photoUrl]);
+        result = await transport.send(payload, [check.phone, guest.phoneNumber, guest.guestName, guest.slug, context.message, context.photoUrl]);
       } catch (error) {
         if (error.deliveryUnknown) {
           await WhatsAppEventSend.updateOne({ _id: send._id, status: "dispatching" }, { $set: { status: "unknown", failureReason: PUBLIC_FAILURE.unknown } });
@@ -458,4 +466,4 @@ async function applyPackWebhook(data) {
 }
 
 module.exports = { overview, setOptOut, createBatch, listBatches, getBatch, processBatch, applyProviderStatus, recordReplyOptOut,
-  initializePack, verifyPack, applyPackWebhook, checkPhone, eventDetails, MAX_BATCH };
+  initializePack, verifyPack, applyPackWebhook, checkPhone, inviteMessage, MAX_BATCH };

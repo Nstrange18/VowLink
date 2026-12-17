@@ -144,7 +144,9 @@ test("A: Pro organizer sends to five guests with personalised messages and exact
   assert.equal(overview.body.access.available, true);
   assert.equal(overview.body.usage.remaining, 10);
   assert.equal(overview.body.guests.filter((item) => item.eligibility === "ready").length, 5);
-  assert.match(overview.body.preview.text, /Lagos Product Summit, hosted by Synthetic Product Co\.\n\nTuesday,? 14 October 2031 · 9:30 AM · Landmark Centre\n\n/);
+  const message = overview.body.preview.text.split("\n\n")[0].replace("Hello {guest}, ", "");
+  assert.match(message, /^you are specially invited to Lagos Product Summit, hosted by Synthetic Product Co on Tuesday,? 14 October 2031 at 9:30 AM\. Venue: Landmark Centre\.$/);
+  assert.equal(overview.body.preview.buttonLabel, "Visit Invitation");
   assert.doesNotMatch(JSON.stringify(overview.body), /0803123|token|slug|phoneNumber/);
 
   const response = await send(token, event, guests.map((item) => item.id));
@@ -157,9 +159,9 @@ test("A: Pro organizer sends to five guests with personalised messages and exact
   for (const item of guests) {
     const payload = dispatched.find((entry) => entry.template.components[1].parameters[0].text === item.guestName);
     assert.ok(payload, item.guestName);
-    assert.equal(payload.template.name, "vowlink_event_invitation");
+    assert.equal(payload.template.name, "vowlink_invitation");
     assert.equal(payload.template.components[2].parameters[0].text, item.token);
-    assert.equal(payload.template.components[1].parameters[1].text, "Lagos Product Summit");
+    assert.equal(payload.template.components[1].parameters[1].text, message);
   }
   assert.deepEqual(dispatched.map((item) => item.to).sort(), ["2347031230005", "2348031230001", "2348031230003", "2348091230007", "2348101230009"]);
   assert.equal((await usage(user)).used, 5);
