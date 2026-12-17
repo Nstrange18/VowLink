@@ -140,7 +140,7 @@ html.vowlink-light .event-onboarding .invite-experience { --persona:color-mix(in
 }
 .scene-summit :is(.invite-countdown strong, .invite-glance-card p) { font-family:var(--font-ui); letter-spacing:-.02em; }
 .event-onboarding .scene-summit .invite-glance, .scene-summit .invite-sections { width:min(100% - 20px, 1240px); max-width:1240px; }
-.event-onboarding .scene-summit :is(.event-public-section, .event-faq) > h2 { font:500 clamp(28px, 4vw, 44px)/1.05 var(--font-ui) !important; letter-spacing:-.035em; text-align:left; }
+.event-onboarding .scene-summit :is(.event-public-section, .event-faq) > h2 { font:500 clamp(26px, 3vw, 36px)/1.08 var(--font-ui) !important; letter-spacing:-.035em; text-align:left; }
 .event-onboarding .scene-summit :is(.event-public-section, .event-faq) > h2::before { margin-left:0; height:3px; border-radius:3px; }
 .event-onboarding .scene-summit .event-entry-pass > h2::before { margin-left:auto; }
 .scene-confetti :is(.invite-glance-card, .event-public-section, .event-faq, .countdown-unit) { border-radius:26px !important; border-width:2px; }
@@ -149,20 +149,20 @@ html.vowlink-light .event-onboarding .invite-experience { --persona:color-mix(in
 /* ---------- Schedule: a timeline the guest can follow at a glance ---------- */
 .event-schedule-section { container-type:inline-size; display:flex; flex-direction:column; }
 .invite-sections .event-schedule-section > h2 { margin-bottom:6px; }
-.event-onboarding .schedule-when { margin:0 0 28px; color:var(--ink-muted); font-size:15px; text-align:center; } .event-onboarding .scene-summit .schedule-when { text-align:left; }
-.invite-sections .event-schedule-list { flex:1; display:flex; flex-direction:column; width:100%; max-width:720px; margin:0 auto; } .scene-summit .event-schedule-list { margin:0; }
-.invite-sections .event-schedule-list li { position:relative; display:grid; grid-template-columns:48px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:18px; row-gap:2px; padding:0 0 30px; border:0; }
-.invite-sections .event-schedule-list li:not(:last-child) { flex:1 0 auto; } .invite-sections .event-schedule-list li:last-child { padding-bottom:0; }
-.event-schedule-list li:not(:last-child)::before { content:""; position:absolute; left:23px; top:56px; bottom:8px; width:2px; border-radius:2px; background:linear-gradient(color-mix(in srgb, var(--persona) 55%, transparent), color-mix(in srgb, var(--persona) 16%, transparent)); }
-.moment-icon { grid-row:1 / 3; display:grid; place-items:center; width:48px; height:48px; border-radius:50%; background:var(--persona-soft); color:var(--persona); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--persona) 34%, transparent); } .moment-icon svg { width:21px; height:21px; }
-.event-onboarding .event-schedule-list .event-schedule-time { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:0; color:var(--persona); font:500 16px/1.4 var(--font-ui); font-variant-numeric:tabular-nums; } .event-schedule-time span { color:var(--ink-muted); font-weight:400; font-size:14px; }
-.event-onboarding .event-schedule-list h3 { margin:0; color:var(--ink); font:500 24px/1.2 var(--font-display); text-wrap:balance; } .event-onboarding .scene-summit .event-schedule-list h3 { font:500 21px/1.25 var(--font-ui); letter-spacing:-.015em; }
-.event-onboarding .event-schedule-list .moment-text p { margin:6px 0 0; color:var(--ink-muted); font-size:15px; line-height:1.5; } .event-onboarding .event-schedule-list .moment-place { display:flex; gap:7px; } .moment-place svg { flex:none; width:16px; height:16px; margin-top:3px; color:var(--persona); }
+.event-onboarding .schedule-when { margin:0 0 26px; color:var(--ink-muted); font-size:14px; text-align:center; } .event-onboarding .scene-summit .schedule-when { text-align:left; }
+.invite-sections .event-schedule-list { display:flex; flex-direction:column; width:100%; max-width:720px; margin:0 auto; } .scene-summit .event-schedule-list { margin:0; }
+.invite-sections .event-schedule-list li { position:relative; display:grid; grid-template-columns:42px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:16px; row-gap:1px; padding:0 0 40px; border:0; }
+.invite-sections .event-schedule-list li:last-child { padding-bottom:0; }
+.event-schedule-list li:not(:last-child)::before { content:""; position:absolute; left:20px; top:49px; bottom:7px; width:2px; border-radius:2px; background:linear-gradient(color-mix(in srgb, var(--persona) 55%, transparent), color-mix(in srgb, var(--persona) 16%, transparent)); }
+.moment-icon { grid-row:1 / 3; display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:var(--persona-soft); color:var(--persona); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--persona) 34%, transparent); } .moment-icon svg { width:18px; height:18px; }
+.event-onboarding .event-schedule-list .event-schedule-time { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:0; color:var(--persona); font:500 14px/1.4 var(--font-ui); font-variant-numeric:tabular-nums; } .event-schedule-time span { color:var(--ink-muted); font-weight:400; font-size:13px; }
+.event-onboarding .event-schedule-list h3 { margin:0; color:var(--ink); font:500 21px/1.2 var(--font-display); text-wrap:balance; } .event-onboarding .scene-summit .event-schedule-list h3 { font:500 17px/1.3 var(--font-ui); letter-spacing:-.01em; }
+.event-onboarding .event-schedule-list .moment-text p { margin:5px 0 0; color:var(--ink-muted); font-size:14px; line-height:1.5; } .event-onboarding .event-schedule-list .moment-place { display:flex; gap:7px; } .moment-place svg { flex:none; width:16px; height:16px; margin-top:3px; color:var(--persona); }
 /* With room to spare, the times get their own column and read like a programme. */
 @container (min-width:640px) {
-  .invite-sections .event-schedule-list li { grid-template-columns:128px 48px minmax(0,1fr); grid-template-rows:auto; column-gap:24px; min-height:78px; }
-  .moment-icon { grid-area:1 / 2; } .event-schedule-list li:not(:last-child)::before { left:175px; }
-  .event-onboarding .event-schedule-list .event-schedule-time { grid-area:1 / 1; flex-direction:column; align-items:flex-end; align-self:start; padding-top:10px; font-size:19px; } .moment-text { padding-top:9px; }
+  .invite-sections .event-schedule-list li { grid-template-columns:112px 42px minmax(0,1fr); grid-template-rows:auto; column-gap:22px; min-height:74px; }
+  .moment-icon { grid-area:1 / 2; } .event-schedule-list li:not(:last-child)::before { left:154px; }
+  .event-onboarding .event-schedule-list .event-schedule-time { grid-area:1 / 1; flex-direction:column; align-items:flex-end; align-self:start; padding-top:9px; font-size:16px; } .moment-text { padding-top:8px; }
 }
 @media (min-width:1040px) { .invite-sections .event-public-sections > .event-entry-pass:has(+ .event-schedule-section), .invite-sections .event-entry-pass + .event-schedule-section { align-self:stretch; align-content:start; } }
 
