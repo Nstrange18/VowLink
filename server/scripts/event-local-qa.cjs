@@ -11,10 +11,10 @@ if (
   offset < 0 ||
   offset > 1000 ||
   args.some(
-    (arg) => arg.startsWith("--") && arg !== "--check" && arg !== offsetArg,
+    (arg) => arg.startsWith("--") && !["--check", "--no-web", offsetArg].includes(arg),
   )
 )
-  throw new Error("Use --port-offset=0..1000 or --check.");
+  throw new Error("Use --port-offset=0..1000, --check or --no-web.");
 const ports = { mongo: 27029 + offset, api: 5057 + offset, web: 5190 + offset };
 const origin = `http://localhost:${ports.web}`;
 for (const key of Object.keys(process.env)) {
@@ -709,6 +709,8 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     await stop();
     return;
   }
+  // The built-site check serves its own compiled copy instead of the dev server.
+  if (args.includes("--no-web")) return;
   vite = spawn(
     process.execPath,
     [

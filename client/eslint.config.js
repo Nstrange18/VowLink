@@ -37,6 +37,11 @@ export default defineConfig([
     },
   },
   {
+    files: ['scripts/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: { ...globals.node, ...globals.browser }, sourceType: 'module' },
+  },
+  {
     files: ['api/**/*.js'],
     languageOptions: {
       globals: {

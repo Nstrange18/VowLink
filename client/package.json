@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "smoke": "node scripts/smoke-build.mjs",
+    "smoke:full": "node scripts/smoke-build.mjs --full"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

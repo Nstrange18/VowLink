@@ -10,6 +10,12 @@ export default defineConfig({
   ],
   build: {
     rollupOptions: {
+      // Chunks that import each other can start in the wrong order and leave a blank page,
+      // which no test or dev server shows. Stop the build instead of shipping it.
+      onwarn(warning, warn) {
+        if (/^Circular chunk/.test(warning.message)) throw new Error(warning.message)
+        warn(warning)
+      },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined

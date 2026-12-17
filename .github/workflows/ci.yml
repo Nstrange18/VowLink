@@ -105,3 +105,5 @@ jobs:
         run: npm test -- --pool=threads --maxWorkers=1 --testTimeout=60000
       - run: npm run lint
       - run: npm run build
+      # Opens the compiled site in Chrome: a build can succeed and still show a blank page.
+      - run: npm run smoke
