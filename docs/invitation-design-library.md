@@ -9,7 +9,8 @@ Twenty-eight designs plus "Your own artwork" (target: 40). Every place that show
 | `invitationTemplates.js` | One entry per design: categories, moods, keywords, starting style, palettes, headline box, photo support. Also the suggestion rules. |
 | `InvitationFront.jsx` + `invitationFronts.css` | Layout, lettering and colours of the designs that have their own composition. |
 | `InvitationFrontArt.jsx` | Their drawn artwork (SVG, no remote files). |
-| `InvitationFrontArtLibrary.jsx` + `invitationFrontsLibrary.css` | Artwork and styles of the second wave (Universal and Technology). New designs go here, or in a further file per wave. |
+| `InvitationFrontArtLibrary.jsx` + `invitationFrontsLibrary.css` | Artwork and styles of the second wave (Universal and Technology). |
+| `InvitationFrontArtWave3.jsx` + `invitationFrontsWave3.css` | Artwork and styles of the third wave (Wedding, Birthday, Heritage, Graduation, Technology). |
 | `InvitationMotif.jsx` + `invitationDesigns.css` | Artwork of the original eight. |
 | `InvitationGallery.jsx` | Shortlist, filters, optional mood, own-artwork upload. |
 | `invitationImage.jsx`, `DownloadInvitation.jsx` | Download as card (1620 px wide portrait) or story (1080 x 1920), PNG or JPEG. |
@@ -38,7 +39,13 @@ A category never limits which events can use a design.
 | | Photo Story, Minimalist | Universal |
 | 2 (12) | Signature Line, Paper Cut, Ticket Stub, Terrazzo, Bauhaus, Postcard, Aurora, Big Date | Universal |
 | | Terminal, Circuit Board, Blueprint, Keynote | Technology |
-| 3 (12, planned) | 1 Technology, 4 Wedding, 3 Birthday, 2 Heritage, 2 Graduation | |
+| 3 (12) | Pressed Botanical, Deco Fan, Lace Medallion, Starlit | Wedding |
+| | Icing Drip, Mirror Ball, Pixel Party | Birthday |
+| | Adire Indigo, Coral Beads | Heritage |
+| | Cap Toss, Yearbook | Graduation |
+| | Orbit | Technology |
+
+The library is complete at 40: Universal 11 (plus "Your own artwork"), Technology 8, Wedding 8, Birthday 6, Heritage 4, Graduation 3.
 
 ## Suggestions
 
@@ -50,7 +57,7 @@ They never contain the guest's name, personal note, private link, QR code, reply
 
 ## Artwork and fonts
 
-Drawn artwork is original to VowLink. Painted backgrounds are the files already shipped in `client/public/templates`. New fonts are open licence (OFL), installed from `@fontsource` and served by VowLink itself. Wave 2 added Instrument Serif, DM Serif Display, Big Shoulders Display, IBM Plex Mono, Fraunces, Archivo Black, Caveat, Syne, Bricolage Grotesque, Space Grotesk and Chakra Petch (all OFL-1.1). Big Shoulders Display is imported without the `.css` suffix because its package only exports `./*`.
+Drawn artwork is original to VowLink. Painted backgrounds are the files already shipped in `client/public/templates`. New fonts are open licence (OFL), installed from `@fontsource` and served by VowLink itself. Wave 2 added Instrument Serif, DM Serif Display, Big Shoulders Display, IBM Plex Mono, Fraunces, Archivo Black, Caveat, Syne, Bricolage Grotesque, Space Grotesk and Chakra Petch (all OFL-1.1). Wave 3 added Cinzel and Pixelify Sans (OFL-1.1). Designs whose display face is hard to read in paragraphs (Pixel Party, Orbit) keep it for the card and use a plainer face for the letter below. Big Shoulders Display is imported without the `.css` suffix because its package only exports `./*`.
 
 Artwork rules for the image download: no SVG `id`s, filters or CSS `filter`; soft light (Aurora) is CSS gradients, paper shadows (Paper Cut) are offset shapes.
 

@@ -4,6 +4,7 @@ import { formatEventTime } from './eventTime'
 import { eventMeta, typeLabel } from './eventCatalog'
 import InvitationFrontArt, { EditorialPlate } from './InvitationFrontArt'
 import { LibraryExtras } from './InvitationFrontArtLibrary'
+import { Wave3Extras } from './InvitationFrontArtWave3'
 import { headlineSize, templateOf } from './invitationTemplates'
 import '@fontsource/pinyon-script/400.css'
 import '@fontsource/playfair-display/400.css'
@@ -49,8 +50,14 @@ import '@fontsource/space-grotesk/500.css'
 import '@fontsource/space-grotesk/600.css'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
+// The third wave.
+import '@fontsource/cinzel/600.css'
+import '@fontsource/pixelify-sans/500.css'
+import '@fontsource/pixelify-sans/600.css'
+import '@fontsource/pixelify-sans/700.css'
 import './invitationFronts.css'
 import './invitationFrontsLibrary.css'
+import './invitationFrontsWave3.css'
 
 // What an invitation says, separate from how a design arranges it.
 function factsOf(event, lifecycle) {
@@ -74,7 +81,8 @@ function factsOf(event, lifecycle) {
 }
 // Designs that stack a couple inside one headline box, rather than giving each name its own.
 const STACKED = ['golden-hour', 'pop-art', 'neon-grid', 'corporate-editorial', 'photo-story', 'artwork',
-  'signature-line', 'paper-cut', 'ticket', 'terrazzo', 'bauhaus', 'postcard', 'aurora', 'big-date', 'terminal', 'circuit', 'blueprint', 'keynote']
+  'signature-line', 'paper-cut', 'ticket', 'terrazzo', 'bauhaus', 'postcard', 'aurora', 'big-date', 'terminal', 'circuit', 'blueprint', 'keynote',
+  'pressed-botanical', 'deco-fan', 'lace-medallion', 'starlit', 'icing-drip', 'mirror-ball', 'pixel-party', 'adire-indigo', 'coral-beads', 'cap-toss', 'yearbook', 'orbit']
 function sizeOf(template, facts) {
   const { fit } = templateOf(template).front
   const height = STACKED.includes(template) ? (facts.couple ? fit.height / 2.5 : fit.height) : facts.couple ? fit.height : fit.height * 2.2
@@ -99,6 +107,7 @@ export default function InvitationFront({ event, settings, lifecycle }) {
     {!picture && ['royal-heritage', 'heritage-patterns'].includes(template) && <span className={`f-crest${facts.couple ? ' is-couple' : ''}`} aria-hidden="true">{facts.couple ? initials(event) : facts.names[0].trim()[0]}</span>}
     {!picture && template === 'corporate-editorial' && <EditorialPlate />}
     <LibraryExtras template={template} facts={facts} />
+    <Wave3Extras template={template} facts={facts} />
     <p className="f-kind"><span>{facts.eyebrow}</span></p>
     <div className="f-title">
       <h2 className={`card-names f-names${facts.couple ? ' is-couple' : ''}`}>{facts.couple

@@ -1,5 +1,6 @@
 import { nearest, painted } from './invitationTemplates'
 import { LIBRARY_ART } from './InvitationFrontArtLibrary'
+import { WAVE3_ART } from './InvitationFrontArtWave3'
 
 // Original artwork for the designs with their own composition. Inline SVG coloured by
 // the variables in invitationFronts.css, so it follows the organizer's colour.
@@ -89,7 +90,7 @@ export const EditorialPlate = () => <div className="f-plate" aria-hidden="true">
   <rect width="468" height="234" className="p2" /><path d="M0 234 V117 A117 117 0 0 1 117 234 Z M117 117 A117 117 0 0 0 234 0 H117 Z M468 0 V117 A117 117 0 0 1 351 0 Z" className="p1" /><path d="M234 0 H351 V117 A117 117 0 0 1 234 0 Z M117 234 A117 117 0 0 1 234 117 V234 Z" className="p3" /><circle cx="292.500" cy="175.500" r="58.500" className="p1" /><rect x="351" y="117" width="117" height="117" className="p4" /><path d="M351 234 A117 117 0 0 1 468 117 V234 Z" className="p3" /><path d="M0 0 H117 V117 A117 117 0 0 1 0 0 Z" className="p4" />
 </svg></div>
 
-const ART = { 'modern-romance': ModernRomance, 'royal-heritage': RoyalHeritage, 'golden-hour': GoldenHour, 'pop-art': PopArt, 'neon-grid': NeonGrid, 'heritage-patterns': HeritagePatterns, 'photo-story': PhotoStory, ...LIBRARY_ART }
+const ART = { 'modern-romance': ModernRomance, 'royal-heritage': RoyalHeritage, 'golden-hour': GoldenHour, 'pop-art': PopArt, 'neon-grid': NeonGrid, 'heritage-patterns': HeritagePatterns, 'photo-story': PhotoStory, ...LIBRARY_ART, ...WAVE3_ART }
 export default function InvitationFrontArt({ template, accent, photo }) {
   const Art = ART[template]
   return Art ? <div className="front-art" aria-hidden="true"><Art accent={accent} photo={photo} /></div> : null
