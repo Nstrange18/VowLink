@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import EventInvitationCard from './EventInvitationCard'
-import { INVITATION_TEMPLATES, MOODS, recommendTemplates } from './invitationTemplates'
+import { CATEGORIES, INVITATION_TEMPLATES, MOODS, recommendTemplates } from './invitationTemplates'
 
-const FILTERS = [['recommended', 'Recommended'], ['all', 'All'], ...MOODS]
+// Universal designs suit any occasion, so they sit beside Recommended. Every design stays
+// open to every event; categories only help people browse.
+const [UNIVERSAL, ...OCCASIONS] = CATEGORIES
+const SECTIONS = [['recommended', 'Recommended'], UNIVERSAL, ['all', 'All'], ...OCCASIONS]
+const counts = Object.fromEntries(CATEGORIES.map(([key]) => [key, INVITATION_TEMPLATES.filter(template => !template.own && template.category === key).length]))
 const LIBRARY = INVITATION_TEMPLATES.filter(template => !template.own).length
 
 // Each preview is the real card with this event's own words. The chosen design shows the
@@ -26,15 +30,19 @@ function GalleryDialog({ event, values, mood, onChoose, onClose }) {
     return () => { element.close(); opener?.focus?.({ preventScroll: true }) }
   }, [])
   const ranked = useMemo(() => recommendTemplates(event, { mood, hasPhoto: Boolean(values.photo) }), [event, mood, values.photo])
+  const byCategory = CATEGORIES.some(([key]) => key === filter)
   const shown = filter === 'recommended' ? ranked.filter(({ score }) => score >= 2.5).slice(0, 9)
-    : filter === 'all' ? ranked : ranked.filter(({ template }) => template.moods.includes(filter)).sort((a, b) => a.template.moods.indexOf(filter) - b.template.moods.indexOf(filter))
+    : filter === 'all' ? ranked
+      : byCategory ? ranked.filter(({ template }) => template.category === filter)
+        : ranked.filter(({ template }) => template.moods.includes(filter)).sort((a, b) => a.template.moods.indexOf(filter) - b.template.moods.indexOf(filter))
   // An event with few clues still starts from a varied handful.
   const list = filter === 'recommended' && shown.length < 4 ? ranked.slice(0, 6) : shown
   const current = INVITATION_TEMPLATES.find(template => template.id === values.template)
   return <dialog ref={dialog} className="design-gallery event-onboarding" aria-labelledby="gallery-title" onCancel={cancel => { cancel.preventDefault(); onClose() }}>
     <header><div><h2 id="gallery-title">Invitation designs</h2><p>Every preview uses your event’s own details. Any design works for any event.</p></div>
       <button type="button" className="btn is-primary" onClick={onClose}>{current ? `Use ${current.name}` : 'Done'}</button></header>
-    <div className="template-filters" role="group" aria-label="Filter designs">{FILTERS.map(([key, label]) => <button key={key} type="button" className="filter-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
+    <div className="template-filters" role="group" aria-label="Browse designs">{SECTIONS.map(([key, label]) => <button key={key} type="button" className={`filter-chip${key === 'universal' ? ' is-featured' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}{counts[key] ? <small>{counts[key]}</small> : null}</button>)}</div>
+    <div className="template-filters is-moods" role="group" aria-label="Filter by mood"><span>Mood</span>{MOODS.map(([key, label]) => <button key={key} type="button" className="filter-chip" aria-pressed={filter === key} onClick={() => setFilter(filter === key ? 'all' : key)}>{label}</button>)}</div>
     <div className="gallery-grid" role="radiogroup" aria-label="Designs">{list.map(({ template, reason }) => <Option key={template.id} name="gallery-template" template={template} reason={filter === 'recommended' ? reason : ''} event={event} values={values} onChoose={onChoose} onConfirm={onClose} />)}</div>
   </dialog>
 }

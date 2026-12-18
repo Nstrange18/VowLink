@@ -3380,6 +3380,44 @@ html.vowlink-light .event-art.is-occasion + .event-art-monogram {
   gap: 6px;
   margin: 0 0 var(--space-4);
 }
+.template-filters:has(+ .is-moods) {
+  margin-bottom: var(--space-2);
+}
+.template-filters.is-moods {
+  align-items: center;
+}
+.template-filters.is-moods > span {
+  margin-right: 4px;
+  color: var(--ink-muted);
+  font: 500 12px/1 var(--font-ui);
+}
+.template-filters.is-moods .filter-chip {
+  min-height: 30px;
+  padding: 5px 11px;
+  border-style: dashed;
+}
+.event-onboarding .filter-chip small {
+  margin-left: 6px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  opacity: .8;
+}
+@media (max-width: 640px) {
+  .design-gallery .template-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .design-gallery .template-filters::-webkit-scrollbar {
+    display: none;
+  }
+}
+.event-onboarding .filter-chip.is-featured {
+  border-color: color-mix(in srgb, var(--persona) 40%, var(--line));
+  color: var(--ink);
+  font-weight: 600;
+}
 .event-onboarding .filter-chip {
   flex: none;
   min-height: 34px;

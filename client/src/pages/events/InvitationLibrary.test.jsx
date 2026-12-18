@@ -6,7 +6,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import EventInvitationCard from './EventInvitationCard'
 import InvitationGallery from './InvitationGallery'
-import { INVITATION_TEMPLATES, MOODS, headlineSize, recommendTemplates } from './invitationTemplates'
+import { CATEGORIES, INVITATION_TEMPLATES, MOODS, headlineSize, recommendTemplates } from './invitationTemplates'
 import { imageError } from './invitationImage'
 
 const base = { shared: { title: 'DevMeet Techies', eventDate: '2027-01-10', startTime: '13:00', timezone: 'Africa/Lagos', locationState: 'specified', locationName: 'Grand Ballroom', locationAddress: 'Lagos', format: 'physical' } }
@@ -39,11 +39,19 @@ describe('design library', () => {
       expect(preset.accent).toMatch(/^#[0-9a-f]{6}$/); moods.forEach(mood => expect(listed('INVITATION_MOODS')).toContain(mood))
     }
   })
+  it('files every design under one browsing category', () => {
+    const keys = CATEGORIES.map(([key]) => key)
+    for (const template of INVITATION_TEMPLATES) expect(keys).toContain(template.category)
+    const count = key => INVITATION_TEMPLATES.filter(template => template.category === key && !template.own).length
+    expect(count('universal')).toBeGreaterThanOrEqual(8); expect(count('technology')).toBeGreaterThanOrEqual(7)
+    const universal = ['signature-line', 'paper-cut', 'ticket', 'terrazzo', 'bauhaus', 'postcard', 'aurora', 'big-date']
+    for (const id of universal) expect(INVITATION_TEMPLATES.find(template => template.id === id)).toMatchObject({ category: 'universal', fits: ['all'] })
+  })
   it('suggests by event name, then by a chosen mood, and never hides a design', () => {
     expect(recommendTemplates(custom)[0].template.id).toBe('neon-grid')
     expect(recommendTemplates(custom)[0].reason).toBe('Suits your event name')
     expect(recommendTemplates(wedding)[0].template.moods).toContain('romantic')
-    const plain = { ...custom, shared: { title: 'Our evening' }, host: {} }
+    const plain = { ...custom, shared: { title: 'Our get-together' }, host: {} }
     for (const [mood] of MOODS) expect(recommendTemplates(plain, { mood })[0].template.moods).toContain(mood)
     expect(recommendTemplates(plain)).toHaveLength(INVITATION_TEMPLATES.length - 1)
     expect(recommendTemplates(plain, { hasPhoto: true })[0].template.id).toBe('photo-story')
@@ -90,11 +98,19 @@ describe('gallery', () => {
   it('previews this event, filters by mood and keeps the rest of the invitation when a design is chosen', () => {
     render(<Gallery />)
     expect(screen.getByRole('radio', { name: 'Neon Grid template' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /See all 16 designs/ }))
+    fireEvent.click(screen.getByRole('button', { name: /See all 28 designs/ }))
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'All' }))
-    expect(within(dialog).getAllByRole('radio')).toHaveLength(16)
-    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(16)
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(28)
+    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(28)
+    // Universal sits beside Recommended, and a category narrows without locking any design away.
+    const sections = within(dialog).getByRole('group', { name: 'Browse designs' })
+    expect([...sections.querySelectorAll('button')].slice(0, 3).map(button => button.firstChild.textContent)).toEqual(['Recommended', 'Universal', 'All'])
+    fireEvent.click(within(sections).getByRole('button', { name: /^Universal/ }))
+    expect(within(dialog).getAllByRole('radio').length).toBe(INVITATION_TEMPLATES.filter(template => template.category === 'universal' && !template.own).length)
+    expect(within(dialog).getByRole('radio', { name: 'Ticket Stub template' })).toBeTruthy()
+    fireEvent.click(within(sections).getByRole('button', { name: /^Wedding/ }))
+    expect(within(dialog).getByRole('radio', { name: 'Floral template' })).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Romantic' }))
     expect(within(dialog).queryByRole('radio', { name: 'Neon Grid template' })).toBeNull()
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Modern Romance template' }))

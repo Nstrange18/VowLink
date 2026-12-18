@@ -1,6 +1,6 @@
 # Invitation design library
 
-Sixteen designs plus "Your own artwork". Every place that shows an invitation (gallery, editor, guest page, downloaded image) renders the same card component.
+Twenty-eight designs plus "Your own artwork" (target: 40). Every place that shows an invitation (gallery, editor, guest page, downloaded image) renders the same card component.
 
 ## Where things are (`client/src/pages/events/`)
 
@@ -9,6 +9,7 @@ Sixteen designs plus "Your own artwork". Every place that shows an invitation (g
 | `invitationTemplates.js` | One entry per design: categories, moods, keywords, starting style, palettes, headline box, photo support. Also the suggestion rules. |
 | `InvitationFront.jsx` + `invitationFronts.css` | Layout, lettering and colours of the designs that have their own composition. |
 | `InvitationFrontArt.jsx` | Their drawn artwork (SVG, no remote files). |
+| `InvitationFrontArtLibrary.jsx` + `invitationFrontsLibrary.css` | Artwork and styles of the second wave (Universal and Technology). New designs go here, or in a further file per wave. |
 | `InvitationMotif.jsx` + `invitationDesigns.css` | Artwork of the original eight. |
 | `InvitationGallery.jsx` | Shortlist, filters, optional mood, own-artwork upload. |
 | `invitationImage.jsx`, `DownloadInvitation.jsx` | Download as card (1620 px wide portrait) or story (1080 x 1920), PNG or JPEG. |
@@ -21,6 +22,24 @@ The server accepts design ids, fonts and moods listed in `server/utils/eventInvi
 2. Add its artwork to `InvitationFrontArt.jsx` and its styles to `invitationFronts.css`. Sizes use `--u` (1/540 of the card width) so every size is the same picture.
 3. Check a short name, a very long name, no date, a photo and a 320 px phone, then download it.
 
+## Categories
+
+Each design has one `category`, used only for browsing: Universal, Technology & Professional, Wedding & Romantic,
+Birthday & Celebration, Heritage & Cultural, Graduation & Milestone. Universal sits beside Recommended in the gallery.
+A category never limits which events can use a design.
+
+| Wave | Designs | Category |
+| --- | --- | --- |
+| 1 (16) | Modern Romance, Royal Heritage, Floral, Atelier | Wedding |
+| | Golden Hour, Pop Art Party, Confetti | Birthday |
+| | Neon Grid, Corporate Editorial, Summit | Technology |
+| | Heritage Patterns, Sanctuary | Heritage |
+| | Laurel | Graduation |
+| | Photo Story, Minimalist | Universal |
+| 2 (12) | Signature Line, Paper Cut, Ticket Stub, Terrazzo, Bauhaus, Postcard, Aurora, Big Date | Universal |
+| | Terminal, Circuit Board, Blueprint, Keynote | Technology |
+| 3 (12, planned) | 1 Technology, 4 Wedding, 3 Birthday, 2 Heritage, 2 Graduation | |
+
 ## Suggestions
 
 Plain rules, no AI: event category, then words in the event name, then the chosen mood, then whether there is a photo. Every design stays available to every event.
@@ -31,7 +50,9 @@ They never contain the guest's name, personal note, private link, QR code, reply
 
 ## Artwork and fonts
 
-Drawn artwork is original to VowLink. Painted backgrounds are the files already shipped in `client/public/templates`. New fonts are open licence (OFL), installed from `@fontsource` and served by VowLink itself.
+Drawn artwork is original to VowLink. Painted backgrounds are the files already shipped in `client/public/templates`. New fonts are open licence (OFL), installed from `@fontsource` and served by VowLink itself. Wave 2 added Instrument Serif, DM Serif Display, Big Shoulders Display, IBM Plex Mono, Fraunces, Archivo Black, Caveat, Syne, Bricolage Grotesque, Space Grotesk and Chakra Petch (all OFL-1.1). Big Shoulders Display is imported without the `.css` suffix because its package only exports `./*`.
+
+Artwork rules for the image download: no SVG `id`s, filters or CSS `filter`; soft light (Aurora) is CSS gradients, paper shadows (Paper Cut) are offset shapes.
 
 ## Artwork compatibility
 

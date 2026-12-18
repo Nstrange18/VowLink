@@ -2,7 +2,8 @@ const mongoose = require("mongoose");
 // Invitation design choices. Templates are presets of these; the client renders
 // every combination, so the server only validates membership.
 const INVITATION_TEMPLATES = Object.freeze(["minimalist", "floral", "atelier", "summit", "laurel", "sanctuary", "confetti", "blank",
-  "modern-romance", "royal-heritage", "golden-hour", "pop-art", "neon-grid", "corporate-editorial", "heritage-patterns", "photo-story", "artwork"]);
+  "modern-romance", "royal-heritage", "golden-hour", "pop-art", "neon-grid", "corporate-editorial", "heritage-patterns", "photo-story", "artwork",
+  "signature-line", "paper-cut", "ticket", "terrazzo", "bauhaus", "postcard", "aurora", "big-date", "terminal", "circuit", "blueprint", "keynote"]);
 // "signature" is the pairing a design was drawn with.
 const INVITATION_FONTS = Object.freeze(["classic", "modern", "editorial", "script", "signature"]);
 const INVITATION_LAYOUTS = Object.freeze(["centered", "left", "split"]);
