@@ -27,6 +27,7 @@ const photoSchema = new mongoose.Schema({
 }, { _id: false, strict: "throw" });
 // Open registration for public events. The slug is issued on first enable and
 // kept, so a shared link stays stable across toggles.
+const INVITATION_ARTWORK = ["classic", "refreshed"];
 const registrationSchema = new mongoose.Schema({
   enabled: { type: Boolean, default: false },
   slug: { type: String, match: /^[a-f0-9]{24}$/ },
@@ -47,6 +48,9 @@ const invitationSettingsSchema = new mongoose.Schema({
   showDescription: { type: Boolean, default: true },
   photo: { type: photoSchema, default: undefined },
   photoPlacement: { type: String, enum: INVITATION_PHOTO_PLACEMENTS, default: "banner" },
+  // No default: blank means "decide from history" (see settings()). Invitations published
+  // before the December 2026 artwork refresh keep the classic artwork of the five refreshed designs.
+  artwork: { type: String, enum: INVITATION_ARTWORK },
   // No default: blank means the organizer has not chosen yet (see settings()).
   opening: { type: String, enum: INVITATION_OPENINGS },
   published: { type: Boolean, default: false },
@@ -55,4 +59,4 @@ const invitationSettingsSchema = new mongoose.Schema({
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, suggestedOpening };
+module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, suggestedOpening };

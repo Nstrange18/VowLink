@@ -12,7 +12,7 @@ function Option({ name, template, reason, event, values, onChoose, onConfirm }) 
   const chosen = values.template === template.id
   return <label className="template-option">
     <input type="radio" name={name} value={template.id} checked={chosen} onChange={() => onChoose(template)} onClick={() => chosen && onConfirm?.()} aria-label={`${template.name} template`} />
-    <span className="template-thumb" aria-hidden="true"><span className={`thumb-sheet${template.front ? '' : ' is-wide'}`}><EventInvitationCard poster event={event} settings={chosen ? values : { ...values, ...template.preset, template: template.id }} /></span></span>
+    <span className="template-thumb" aria-hidden="true"><span className={`thumb-sheet${template.front ? '' : ' is-wide'}`}><EventInvitationCard poster event={event} settings={chosen ? values : { ...values, ...template.preset, template: template.id, artwork: 'refreshed' }} /></span></span>
     <strong>{template.name}</strong><small>{template.note}</small>{reason && <em className="template-badge">{reason}</em>}
   </label>
 }

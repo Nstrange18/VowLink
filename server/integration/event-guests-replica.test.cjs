@@ -278,6 +278,19 @@ test("invitation photo upload is owner-only, survives design saves, replaces cle
   const designOf = (published) => ({ type: "wedding", invitationSettings: { template: "floral", published, toObject() { return { template: "floral", published }; } } });
   assert.equal(readSettings(designOf(true)).opening, "direct");
   assert.equal(readSettings(designOf(false)).opening, "classic");
+  // Artwork compatibility: published before the refresh keeps the classic artwork, a draft gets the refreshed one,
+  // an organizer's choice is kept, and an ordinary design save stores the current look so it never shifts later.
+  assert.deepEqual([readSettings(designOf(true)).artwork, readSettings(designOf(false)).artwork], ["classic", "refreshed"]);
+  assert.equal(readSettings({ ...designOf(false), firstPublishedAt: new Date() }).artwork, "classic");
+  const chosen = { type: "wedding", invitationSettings: { toObject: () => ({ template: "floral", published: true, artwork: "refreshed" }) } };
+  assert.equal(readSettings(chosen).artwork, "refreshed");
+  assert.equal((await design({ artwork: "vintage" }, response.body.event.revision)).status, 400);
+  response = await design({ artwork: "refreshed" }, response.body.event.revision);
+  assert.equal(response.body.settings.artwork, "refreshed");
+  response = await design({ artwork: "classic" }, response.body.event.revision);
+  assert.equal(response.body.settings.artwork, "classic");
+  response = await design({}, response.body.event.revision);
+  assert.equal(response.body.settings.artwork, "classic");
   // Replacing deletes the old file; parallel replacements leave no orphan.
   const before = destroyed.length;
   const burst = await Promise.all([put(PNG), put(PNG), put(PNG)]);

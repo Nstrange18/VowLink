@@ -5,6 +5,7 @@ import { eventMeta, persona, typeLabel } from './eventCatalog'
 import InvitationMotif, { SummitField } from './InvitationMotif'
 import { templateOf } from './invitationTemplates'
 import InvitationFront from './InvitationFront'
+import ClassicArtwork, { LaurelCrest, classicNameStyle, usesClassicArtwork } from './ClassicArtwork'
 import './invitationDesigns.css'
 
 const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'light', showDescription: true, template: 'minimalist' }
@@ -52,16 +53,18 @@ export default function EventInvitationCard({ event, settings, guest = {}, lifec
   const headline = wedding ? eventNames(event).join(' ') : leadTitle ? event.shared.title : eventNames(event)[0]
   const longest = Math.max(6, ...String(headline || '').split(/[\s-]+/).map(word => word.length))
   // The organizer's own photo or artwork. no-referrer keeps guest links out of image requests.
+  // Invitations published before the artwork refresh keep their original look (see ClassicArtwork).
+  const classic = usesClassicArtwork(design)
   const photo = design.photo?.url ? <CardPhoto key={design.photo.url} url={design.photo.url} placement={design.photoPlacement === 'portrait' ? 'portrait' : 'banner'} /> : null
-  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${poster ? ' is-poster' : ''}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent, '--w': longest }}>
-    {design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : <InvitationMotif template={design.template} imagery={design.imagery} accent={design.accent} tone={design.tone} />}
+  return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${classic ? ' art-classic' : ''}${poster ? ' is-poster' : ''}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent, '--w': longest }}>
+    {classic ? <ClassicArtwork design={design} wedding={wedding} /> : design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : <InvitationMotif template={design.template} imagery={design.imagery} accent={design.accent} tone={design.tone} />}
     <div className="event-invitation-content">
       <header className="card-head">
         {design.photoPlacement !== 'portrait' && photo}
         <p className="event-eyebrow">{event.type === 'custom' ? `You’re invited · ${typeLabel(event)}` : eventMeta(event.type).eyebrow}</p>
         {design.photoPlacement === 'portrait' && photo}
-        {design.template === 'laurel' && design.imagery === 'motif' && !(photo && design.photoPlacement === 'portrait') && <InvitationMotif template="laurel-crest" imagery="motif" />}
-        <h2 className="card-names">{wedding
+        {design.template === 'laurel' && design.imagery === 'motif' && !(photo && design.photoPlacement === 'portrait') && (classic ? <LaurelCrest /> : <InvitationMotif template="laurel-crest" imagery="motif" />)}
+        <h2 className="card-names" style={classic ? classicNameStyle(design) : undefined}>{wedding
           ? <>{event.wedding.partner1Name}<span className="card-amp" aria-hidden="true">&amp;</span><span className="sr-only"> and </span>{event.wedding.partner2Name}</>
           : leadTitle ? event.shared.title : eventNames(event)[0]}</h2>
         {leadTitle ? event.host?.hostName && <p className="event-invitation-title">Hosted by {event.host.hostName}</p> : <p className="event-invitation-title">{event.shared.title}</p>}

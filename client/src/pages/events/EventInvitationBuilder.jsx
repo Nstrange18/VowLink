@@ -14,6 +14,7 @@ import { SaveBar } from './EventUi'
 import InvitationScene from './InvitationScene'
 import InvitationPreviewDialog from './InvitationPreviewDialog'
 import { OPENINGS, openingOf } from './invitationOpenings'
+import { REFRESHED_TEMPLATES } from './ClassicArtwork'
 import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
@@ -123,7 +124,8 @@ export default function EventInvitationBuilder({ initial }) {
     finally { if (isCurrent()) setPhotoBusy(false) }
   }
   const changeRegistration = patch => change({ registration: { ...values.registration, ...patch } })
-  const chooseTemplate = template => change({ template: template.id, ...template.preset })
+  // Picking a different design means the look shown in the gallery, so it uses the refreshed artwork.
+  const chooseTemplate = template => change({ template: template.id, ...template.preset, ...(template.id !== values.template ? { artwork: 'refreshed' } : {}) })
   const canPublish = initial.publicationEnabled && (initial.plan || savedValues.published)
   const swatches = templateOf(values.template).front?.palettes.length ? templateOf(values.template).front.palettes : persona(event.type) === 'wedding' ? WEDDING_SWATCHES : persona(event.type) === 'birthday' ? BIRTHDAY_SWATCHES : OCCASION_SWATCHES
   // Designs with their own composition bring their palette, lettering and photo frame.
@@ -142,6 +144,8 @@ export default function EventInvitationBuilder({ initial }) {
           <section className="builder-section surface event-form" aria-labelledby="b-template"><h3 id="b-template"><span>1</span>Template</h3>
             <p className="field-hint">Suggested for {event.shared.title || typeLabel(event)}. Changing the design keeps your details, guests, replies and photo.</p>
             <InvitationGallery event={event} values={values} onChoose={chooseTemplate} onMood={mood => change({ mood })} onArtwork={uploadArtwork} artworkBusy={photoBusy} />
+            {REFRESHED_TEMPLATES.includes(values.template) && savedValues.artwork === 'classic' && <label className="publish-row is-switch"><span><strong>Use the refreshed artwork</strong><small>This invitation was published with the original {templateOf(values.template).name} artwork, and guests keep seeing it until you switch this on and save.</small></span>
+              <input type="checkbox" role="switch" checked={values.artwork !== 'classic'} onChange={e => change({ artwork: e.target.checked ? 'refreshed' : 'classic' })} /></label>}
           </section>
           <section className="builder-section surface event-form style-section" aria-labelledby="b-style" style={{ '--thumb-accent': values.accent }}><h3 id="b-style"><span>2</span>Style</h3>
             <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>

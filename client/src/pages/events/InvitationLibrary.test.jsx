@@ -18,6 +18,17 @@ const contracts = readFileSync(resolve(cwd(), '../server/utils/eventInvitationCo
 beforeAll(() => { HTMLDialogElement.prototype.showModal ||= function showModal() { this.open = true }; HTMLDialogElement.prototype.close ||= function close() { this.open = false } })
 
 describe('design library', () => {
+  it('keeps the original artwork on invitations published before the refresh', () => {
+    const look = (template, artwork, event = wedding) => { const { container, unmount } = render(<EventInvitationCard poster event={event} settings={{ ...settings, template, imagery: 'motif', font: 'classic', artwork }} />); const card = container.querySelector('article'); const result = { classic: card.classList.contains('art-classic'), html: card.innerHTML }; unmount(); return result }
+    expect(look('floral', 'classic')).toMatchObject({ classic: true }); expect(look('floral', 'classic').html).not.toContain('motif-painted')
+    expect(look('floral', 'refreshed').html).toContain('motif-painted'); expect(look('floral', undefined).classic).toBe(false)
+    expect(look('atelier', 'classic').html).toContain('motif-flourish'); expect(look('atelier', 'refreshed').html).toContain('deco-fan')
+    expect(look('laurel', 'classic').html).toContain('motif-rule'); expect(look('laurel', 'refreshed').html).toContain('motif-seal')
+    expect(look('confetti', 'classic', custom).html).not.toContain('party-top'); expect(look('confetti', 'refreshed', custom).html).toContain('party-top')
+    expect(look('minimalist', 'classic').html).not.toContain('motif-hairline'); expect(look('minimalist', 'refreshed').html).toContain('motif-hairline')
+    // Designs that were not refreshed ignore the setting.
+    expect(look('sanctuary', 'classic').classic).toBe(false)
+  })
   it('lists every design, mood and preset the server accepts', () => {
     const listed = name => [...contracts.match(new RegExp(`const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`))[1].matchAll(/"([\w-]+)"/g)].map(match => match[1])
     expect(INVITATION_TEMPLATES.map(template => template.id).sort()).toEqual(listed('INVITATION_TEMPLATES').sort())

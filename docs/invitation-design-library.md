@@ -32,3 +32,19 @@ They never contain the guest's name, personal note, private link, QR code, reply
 ## Artwork and fonts
 
 Drawn artwork is original to VowLink. Painted backgrounds are the files already shipped in `client/public/templates`. New fonts are open licence (OFL), installed from `@fontsource` and served by VowLink itself.
+
+## Artwork compatibility
+
+The December 2026 refresh changed the artwork of five original designs (Minimalist, Floral, Atelier,
+Laurel, Confetti). A live invitation must not change look without its organizer's say, so invitation
+settings carry `artwork`: `classic` or `refreshed`. There is no stored default and no migration:
+
+- An invitation that was published, or has ever been published (`firstPublishedAt`), reads as
+  `classic` and keeps the original artwork on the guest page, in the builder and in downloads.
+- A draft that was never published reads as `refreshed`.
+- Any design save stores the value it was read with, so it never shifts later.
+- The builder shows a "Use the refreshed artwork" switch for such invitations. Picking a different
+  design in the gallery uses the refreshed artwork, because that is what the gallery shows.
+
+The original artwork lives in `ClassicArtwork.jsx` and `invitationClassic.css`; the refreshed rules
+in `invitationDesigns.css` skip cards marked `art-classic`. New designs are unaffected.
