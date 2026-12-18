@@ -232,6 +232,9 @@ const AdminBillingPage = () => {
   const getFormattedNgnPrice = (priceInNgn) => formatNgnPrice(priceInNgn, currency);
 
   const getFormattedPrice = (plan) => getFormattedNgnPrice(plan.priceInNgn);
+  // An upgrade pays only the difference from the plan already held (the server decides).
+  const heldPlan = PLANS.find(item => item.id === currentTier);
+  const payableNgn = (plan) => heldPlan && plan.priceInNgn > heldPlan.priceInNgn ? plan.priceInNgn - heldPlan.priceInNgn : plan.priceInNgn;
 
   const handleOpenCheckout = async (plan) => {
     if (checkoutSubmittingRef.current) return;
@@ -252,7 +255,7 @@ const AdminBillingPage = () => {
     try {
       const { data: checkout } = await api.post("/auth/upgrade/initialize", { tier: plan.id });
       // A stale cached page must not charge an amount different from its display.
-      if (checkout.currency !== "NGN" || checkout.amount !== plan.priceInNgn * 100) {
+      if (checkout.currency !== "NGN" || checkout.amount !== payableNgn(plan) * 100) {
         throw new Error("Prices have changed. Reload this page before paying.");
       }
       const loaded = await loadPaystackScript();
@@ -584,7 +587,8 @@ const AdminBillingPage = () => {
                   </span>
                   <span className="text-white/40 text-xs">/ {plan.period}</span>
                 </div>
-                {currency !== "NGN" && <p className="mb-6 text-sm text-white/60">Estimated conversion · charged {formatNgnPrice(plan.priceInNgn, "NGN")}</p>}
+                {!isActive && !isIncluded && payableNgn(plan) !== plan.priceInNgn && <p className="mb-6 -mt-4 text-sm text-[#D8B76A]">Upgrade from {heldPlan.name.replace(" Plan", "")} for {getFormattedNgnPrice(payableNgn(plan))}. You only pay the difference.</p>}
+                {currency !== "NGN" && <p className="mb-6 text-sm text-white/60">Estimated conversion · charged {formatNgnPrice(payableNgn(plan), "NGN")}</p>}
                 <hr className="border-white/10 mb-6" />
 
                 {/* Features */}

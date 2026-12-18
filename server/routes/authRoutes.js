@@ -10,7 +10,8 @@ const { sendTransactionalEmail, isEmailConfigured } = require("../services/trans
 const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
 const axios = require("axios");
 const { splitCharge } = require("../utils/paystackAmount");
-const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier } = require("../utils/planPricing");
+const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, legacyPlanQuote } = require("../utils/planPricing");
+const { applyLegacyPlanPayment } = require("../services/legacyPlanPayments");
 const cloudinary = require("cloudinary").v2;
 const mongoose = require("mongoose");
 const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
@@ -974,6 +975,14 @@ router.get("/pricing", (_req, res) => {
     checkoutConfigured: /^sk_(test|live)_/.test(process.env.PAYSTACK_SECRET_KEY?.trim() || ""),
     legacyCutoverAt: PRICING_CUTOVER_AT, release: process.env.RENDER_GIT_COMMIT || null });
 });
+// What this account would pay for each plan: full price for a first plan, the
+// difference for an upgrade, nothing for a plan it already holds.
+router.get("/upgrade/quote", protect, async (req, res) => {
+  const user = await User.findById(req.user.id).select("tier").lean();
+  if (!user) return res.status(404).json({ message: "User not found." });
+  res.set("Cache-Control", "no-store").json({ version: PRICING_VERSION, currency: "NGN", currentTier: user.tier || "unpaid",
+    quotes: Object.fromEntries(Object.keys(PLAN_PRICES_NGN).map((tier) => [tier, legacyPlanQuote(user.tier || "unpaid", tier)])) });
+});
 router.post("/upgrade/initialize", protect, async (req, res) => {
   try {
     const { tier, currency = "NGN" } = req.body || {};
@@ -983,12 +992,14 @@ router.post("/upgrade/initialize", protect, async (req, res) => {
     }
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found." });
-    if (retainPurchasedTier(user.tier, tier) === user.tier) return res.status(409).json({ message: "Your current plan already includes this plan." });
+    const quote = legacyPlanQuote(user.tier || "unpaid", tier);
+    if (!quote) return res.status(409).json({ message: "Your current plan already includes this plan." });
     const secret = getPaystackSecretKey();
-    const amount = PLAN_PRICES_NGN[tier] * 100;
+    const amount = quote.amountNgn * 100;
     const reference = `vowlink-plan-${crypto.randomUUID()}`;
-    const metadata = { paymentType: "couple_upgrade", tier, userId: String(user._id), pricingVersion: PRICING_VERSION,
-      priceSignature: quoteSignature(secret, { tier, userId: user._id, email: user.email, reference, amount }) };
+    const upgrade = quote.kind === "upgrade" ? { kind: "upgrade", fromTier: quote.fromTier } : {};
+    const metadata = { paymentType: "couple_upgrade", tier, userId: String(user._id), pricingVersion: quote.pricingVersion, ...upgrade,
+      priceSignature: quoteSignature(secret, { tier, userId: user._id, email: user.email, reference, amount, pricingVersion: quote.pricingVersion, fromTier: upgrade.fromTier }) };
     const site = (process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || process.env.FRONTEND_URL || "https://vowlink.co").replace(/\/+$/, "");
     const initialized = await axios.post("https://api.paystack.co/transaction/initialize", {
       email: user.email, amount, currency: "NGN", reference, metadata,
@@ -1000,7 +1011,7 @@ router.post("/upgrade/initialize", protect, async (req, res) => {
       return res.status(502).json({ message: "Could not initialize checkout. Please retry." });
     }
     res.set("Cache-Control", "no-store").json({ reference, amount, currency: "NGN", accessCode: data.access_code,
-      authorizationUrl: data.authorization_url, version: PRICING_VERSION });
+      authorizationUrl: data.authorization_url, version: quote.pricingVersion, kind: quote.kind, fromTier: quote.fromTier });
   } catch (error) {
     res.status(error.statusCode || 502).json({ message: "Payments are temporarily unavailable. No plan has been changed." });
   }
@@ -1062,19 +1073,22 @@ router.post("/upgrade/verify", protect, async (req, res) => {
       return res.status(400).json({ message: `Payment amount mismatch. Expected amount for ${tier.toUpperCase()}.` });
     }
 
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    user.tier = retainPurchasedTier(user.tier, tier);
-    await user.save();
-
+    const current = await User.findById(req.user.id);
+    if (!current) return res.status(404).json({ message: "User not found." });
+    const applied = await applyLegacyPlanPayment({ user: current, transaction: paystackData, tier, via: "verify" });
+    const user = applied.user || current;
+    const name = user.tier === "free" ? "CLASSIC" : String(user.tier).toUpperCase();
     res.status(200).json({
-      message: `Successfully verified and upgraded to ${user.tier === "free" ? "CLASSIC" : user.tier.toUpperCase()} tier! `,
+      message: applied.outcome === "needs_review"
+        ? `Payment received. Your plan is ${name}; our team will review this payment because ${applied.reason === "already_held" ? "your account already had this plan" : "your plan changed while you were paying"}. Nothing else is charged.`
+        : `Successfully verified and upgraded to ${name} tier! `,
+      outcome: applied.outcome,
       accessToken: generateAccessToken(user),
       user: userPublic(user),
     });
   } catch (error) {
     console.error("Paystack verification error:", error.response?.data || error.message);
+    if (error.statusCode === 409) return res.status(409).json({ message: error.message });
     res.status(500).json({ message: "Verification failed", error: error.message });
   }
 });
@@ -1223,9 +1237,8 @@ router.post("/paystack/webhook", async (req, res) => {
           : await User.findOne({ email: email.toLowerCase() });
         const paymentMatches = user && planPaymentMatches(event.data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
         if (paymentMatches) {
-          user.tier = retainPurchasedTier(user.tier, targetTier);
-          await user.save();
-          console.log(`[PAYSTACK WEBHOOK] Upgraded couple ${email} to ${targetTier}`);
+          const applied = await applyLegacyPlanPayment({ user, transaction: event.data, tier: targetTier, via: "webhook" });
+          console.log(`[PAYSTACK WEBHOOK] Original wedding plan payment ${reference}: ${applied.outcome}`);
         }
       } else if (paymentType === "whatsapp_send_pack") {
         const pack = getWhatsAppSendPack(metadata?.packId);

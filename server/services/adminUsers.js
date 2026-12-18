@@ -1,8 +1,10 @@
+const { getWhatsAppWallet } = require("../utils/whatsappCredits");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const EventWorkspace = require("../models/EventWorkspace");
 const EventEntitlement = require("../models/EventEntitlement");
 const EventPurchase = require("../models/EventPurchase");
+const LegacyPlanPurchase = require("../models/LegacyPlanPurchase");
 const VendorProfile = require("../models/VendorProfile");
 const VendorPayment = require("../models/VendorPayment");
 const WhatsAppPackCheckout = require("../models/WhatsAppPackCheckout");
@@ -20,8 +22,9 @@ const clean = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, m
 const nameOf = (u) => u.displayName || [u.partner1Name, u.partner2Name].filter(Boolean).join(" & ") || u.email;
 const isLegacy = (u) => u.accountMode !== "events" && Boolean(u.partner1Name && u.partner2Name);
 const TIER_LABEL = { unpaid: "Unpaid", free: "Classic", plus: "Plus", pro: "Pro" };
-const FIELDS = "email displayName partner1Name partner2Name accountMode role adminRoles accountStatus tier createdAt weddingDate whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed";
-const whatsappBalance = (u) => Math.max(0, (u.whatsappCloudIncludedSends || 0) + (u.whatsappCloudExtraSends || 0) - (u.whatsappCloudSendsUsed || 0));
+const FIELDS = "email displayName partner1Name partner2Name accountMode role adminRoles accountStatus tier createdAt weddingDate whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed whatsappEventSendsUsed";
+// Complimentary sends (original wedding Pro only) and purchased credits are shown apart.
+const whatsappBalance = (u) => { const w = getWhatsAppWallet(u); return w.complimentaryRemaining + w.purchasedRemaining; };
 
 async function list(query = {}) {
   const filter = {};
@@ -64,7 +67,7 @@ async function load(id) {
 
 async function detail(id) {
   const user = await load(id);
-  const [workspaces, vendor, purchases, packs, vendorPayments, cases, legacyGuests] = await Promise.all([
+  const [workspaces, vendor, purchases, packs, vendorPayments, cases, legacyGuests, weddingPlans] = await Promise.all([
     EventWorkspace.find({ ownerUserId: user._id }).select("type setupState dataSource shared.title shared.eventDate invitationSettings.published firstPublishedAt adminRestriction createdAt").sort({ createdAt: -1 }).limit(50).lean(),
     VendorProfile.findOne({ userId: user._id }).lean(),
     EventPurchase.find({ userId: user._id }).select("reference tier kind fromTier amountKobo status createdAt paidAt workspaceId review.state").sort({ createdAt: -1 }).limit(20).lean(),
@@ -72,6 +75,7 @@ async function detail(id) {
     VendorPayment.find({ userId: user._id }).select("reference amountKobo status createdAt paidAt periodEnd").sort({ createdAt: -1 }).limit(20).lean(),
     ModerationCase.find({ targetType: "account", targetId: user._id }).select("category severity status createdAt").sort({ createdAt: -1 }).limit(10).lean(),
     isLegacy(user) ? Invitation.countDocuments({ userId: user._id }) : Promise.resolve(null),
+    LegacyPlanPurchase.find({ userId: user._id }).select("reference kind fromTier tier amountKobo status reviewReason paidAt createdAt").sort({ createdAt: -1 }).limit(20).lean(),
   ]);
   const entitlements = await EventEntitlement.find({ workspaceId: { $in: workspaces.map((w) => w._id) } }).select("workspaceId tier").lean();
   const plans = new Map(entitlements.map((e) => [String(e.workspaceId), e.tier]));
@@ -80,13 +84,15 @@ async function detail(id) {
     user: { id: String(user._id), name: nameOf(user), email: user.email, platform: user.role === "admin", roles: user.adminRoles || [], status: user.accountStatus?.state || "active",
       statusReason: user.accountStatus?.reason || "", statusChangedAt: user.accountStatus?.changedAt || null, joinedAt: user.createdAt, accountMode: user.accountMode || "legacy",
       legacyWedding: isLegacy(user) ? { tier: user.tier || "unpaid", tierLabel: TIER_LABEL[user.tier || "unpaid"], weddingDate: user.weddingDate || null, guestInvitations: legacyGuests } : null,
-      whatsapp: { balance: whatsappBalance(user), used: user.whatsappCloudSendsUsed || 0 } },
+      whatsapp: (({ complimentary, complimentaryRemaining, purchased, purchasedRemaining, weddingUsed, eventUsed }) => ({ balance: complimentaryRemaining + purchasedRemaining, used: weddingUsed + eventUsed,
+        complimentary: { total: complimentary, remaining: complimentaryRemaining, usableFor: "original wedding" }, purchased: { total: purchased, remaining: purchasedRemaining } }))(getWhatsAppWallet(user)) },
     events: workspaces.map((w) => ({ id: String(w._id), title: w.shared?.title || (w.dataSource === "legacy_user" ? "Wedding (original dashboard)" : "Untitled event"), type: w.type,
       plan: plans.get(String(w._id)) || (w.dataSource === "legacy_user" ? `legacy:${user.tier || "unpaid"}` : "none"), lifecycle: lifecycle(w), eventDate: w.shared?.eventDate || null,
       restricted: Boolean(w.adminRestriction?.restricted), createdAt: w.createdAt })),
     vendor: vendor ? { id: String(vendor._id), businessName: vendor.businessName, status: vendor.status, verified: Boolean(vendor.verification?.verifiedAt), listing: listingState(vendor) } : null,
     payments: [
       ...purchases.map((p) => ({ kind: p.kind === "upgrade" ? "event_upgrade" : "event_plan", reference: p.reference, label: `${TIER_LABEL[p.tier]}${p.kind === "upgrade" ? ` upgrade from ${TIER_LABEL[p.fromTier]}` : ""}`, amountNgn: p.amountKobo / 100, status: p.status, review: p.review?.state || null, at: p.paidAt || p.createdAt })),
+      ...weddingPlans.map((p) => ({ kind: p.kind === "upgrade" ? "wedding_upgrade" : "wedding_plan", reference: p.reference, label: `Original wedding ${TIER_LABEL[p.tier]}${p.kind === "upgrade" ? ` upgrade from ${TIER_LABEL[p.fromTier]}` : ""}`, amountNgn: p.amountKobo / 100, status: p.status, review: p.status === "needs_review" ? p.reviewReason : null, at: p.paidAt || p.createdAt })),
       ...packs.map((p) => ({ kind: "whatsapp_credits", reference: p.reference, label: `${p.sends} WhatsApp credits`, amountNgn: p.amountKobo / 100, status: p.status, at: p.createdAt })),
       ...vendorPayments.map((p) => ({ kind: "vendor_listing", reference: p.reference, label: "Vendor listing, 30 days", amountNgn: p.amountKobo / 100, status: p.status, at: p.paidAt || p.createdAt })),
     ].sort((a, b) => new Date(b.at) - new Date(a.at)),
