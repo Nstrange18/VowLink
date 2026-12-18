@@ -73,7 +73,9 @@ router.get("/", async (req, res) => {
       const summary = summaries.get(String(reply.workspaceId)); summary.replied += 1; if (reply.attending === "Yes") summary.attending += reply.people;
     }
     res.json({ events: workspaces.map(item => ({ ...workspacePublic(item), published: Boolean(item.invitationSettings?.published), template: item.invitationSettings?.template || null, summary: summaries.get(String(item._id)) })), types: EVENT_TYPES, maxDrafts: draftLimit(),
-      legacyWedding: account.accountMode !== "events" && Boolean(account.partner1Name && account.partner2Name) });
+      legacyWedding: account.accountMode !== "events" && Boolean(account.partner1Name && account.partner2Name),
+      // Display only: the original wedding plan stays with that wedding and never applies to these events.
+      legacyPlan: account.accountMode !== "events" ? ({ free: "Classic", plus: "Plus", pro: "Pro" })[account.tier] || null : null });
   } catch (error) { errorResponse(error, res); }
 });
 router.post("/", async (req, res) => {

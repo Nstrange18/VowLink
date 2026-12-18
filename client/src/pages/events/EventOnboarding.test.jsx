@@ -63,7 +63,7 @@ test('creation retries reuse the persisted key and payload after interruption an
 })
 test('draft cap disables creation while preserving resume links and honest status', async () => {
   api.get.mockResolvedValue({ data: { ...eventList, events: Array.from({ length: 5 }, (_, i) => ({ ...birthday, id: String(i), shared: { title: `Draft ${i}` } })) } })
-  list(); await screen.findByText('5 of 5 unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.')
+  list(); await screen.findByText('5 of 5 unfinished drafts. Each event has its own plan, so a new event never inherits a plan from another event or your original wedding. WhatsApp credits stay on your account.')
   await userEvent.setup().click(screen.getByRole('button', { name: 'Create an event' }))
   expect(screen.getByRole('button', { name: 'Create draft' }).disabled).toBe(true)
   expect(screen.getAllByRole('link', { name: 'Resume setup' })).toHaveLength(5)

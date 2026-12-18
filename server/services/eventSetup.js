@@ -11,7 +11,7 @@ function draftLimit() {
 }
 async function eventAccount(accountId) {
   if (!mongoose.isObjectIdOrHexString(accountId)) throw failure(401, "ACCOUNT_REQUIRED", "Sign in to continue.");
-  const account = await require("../models/User").findById(accountId).select("_id role accountMode partner1Name partner2Name").lean();
+  const account = await require("../models/User").findById(accountId).select("_id role accountMode partner1Name partner2Name tier").lean();
   if (!account) throw failure(401, "ACCOUNT_REQUIRED", "Account no longer exists.");
   if (account.role !== "user") throw failure(403, "EVENT_OWNER_REQUIRED", "An event owner account is required.");
   return account;

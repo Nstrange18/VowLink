@@ -102,8 +102,8 @@ function AccountEvents() {
     {(others.length > 0 || data.legacyWedding) && <section aria-labelledby="occasions-heading">
       <div className="section-head"><h2 id="occasions-heading">{featured ? 'More occasions' : 'Your occasions'}<span className="count">{others.length + (data.legacyWedding ? 1 : 0)}</span></h2></div>
       <ul className="portfolio-list">
-        {data.legacyWedding && <li className="event-tile persona-wedding"><div className="tile-art"><div className="event-art is-wedding" aria-hidden="true" /><div className="tile-chips"><span className="chip is-accent">Existing wedding</span></div></div>
-          <div className="tile-body"><p className="eyebrow">Wedding</p><h3>Your wedding</h3><p className="tile-date">Your original tools, purchases and guest details.</p><Link className="tile-link" to="/admin/dashboard">Open wedding dashboard<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link></div></li>}
+        {data.legacyWedding && <li className="event-tile persona-wedding"><div className="tile-art"><div className="event-art is-wedding" aria-hidden="true" /><div className="tile-chips"><span className="chip is-accent">Existing wedding</span>{data.legacyPlan && <span className="chip">{data.legacyPlan} plan</span>}</div></div>
+          <div className="tile-body"><p className="eyebrow">Wedding</p><h3>Your wedding</h3><p className="tile-date">{data.legacyPlan ? `Your ${data.legacyPlan} plan, original tools and guest details stay here.` : 'Your original tools, purchases and guest details.'}</p><Link className="tile-link" to="/admin/dashboard">Open wedding dashboard<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link></div></li>}
         {others.map(item => <EventTile key={item.id} item={item} />)}
       </ul>
     </section>}
@@ -111,14 +111,14 @@ function AccountEvents() {
       <div className="section-head"><h2 id="drafts-heading">Drafts<span className="count">{drafts.length} of {data.maxDrafts}</span></h2></div>
       <ul className="portfolio-list">{drafts.map(item => <EventTile key={item.id} item={item} />)}</ul>
     </section>}
-    <p className="draft-note"><Icon icon="lucide:info" aria-hidden="true" />{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
+    <p className="draft-note"><Icon icon="lucide:info" aria-hidden="true" />{draftCount} of {data.maxDrafts} unfinished drafts. Each event has its own plan, so a new event never inherits a plan from another event or your original wedding. WhatsApp credits stay on your account.</p>
   </EventShell>
   return <EventShell step={data && !hasEvents ? 2 : undefined} eyebrow="A new occasion" title="What are you planning?" description="Weddings, birthdays, launches, dinners or something all your own. Pick a kind of event and give it a name. The rest can come together later.">
     {error && !data && <LoadFailed title="Your events did not load" retry={() => setReload(value => value + 1)} />}
     {!data && !error && <div className="event-panel event-skeleton" role="status" aria-label="Loading your events"><span /><span /><span /></div>}
     {data && <>
       {showCreation && creationForm}
-      <p className="event-footnote">{draftCount} of {data.maxDrafts} unfinished drafts. Existing wedding purchases and balances stay with that wedding; new events do not inherit them.</p>
+      <p className="event-footnote">{draftCount} of {data.maxDrafts} unfinished drafts. Each event has its own plan, so a new event never inherits a plan from another event or your original wedding. WhatsApp credits stay on your account.</p>
     </>}
   </EventShell>
 }
