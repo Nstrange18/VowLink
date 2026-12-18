@@ -6,11 +6,13 @@ import EventSetupPage from './EventSetupPage'
 import EventsPage from './EventsPage'
 import AdminLoginPage from '../admin/AdminLoginPage'
 import api from '../../utils/api'
+import { toast } from '../../utils/toast'
 import { findErrorToast, errorToastText, pressErrorToastAction } from '../../test/errorToasts'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
 vi.mock('../../utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const saved = title => waitFor(() => expect(toast.success).toHaveBeenCalledWith(title, expect.anything()))
 const A1 = { id: 'A1', type: 'wedding', setupState: 'draft', revision: 0, shared: { title: 'Wedding A1' }, wedding: { partner1Name: 'Alex', partner2Name: 'Sam' } }
 const A2 = { id: 'A2', type: 'birthday', setupState: 'draft', revision: 0, shared: { title: 'Birthday A2' }, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } }
 const list = { events: [A1, A2], types: ['wedding', 'birthday'], maxDrafts: 5, legacyWedding: false }
@@ -137,7 +139,7 @@ test('Stay cancels pending leave intent while allowing the existing save to fini
   await user.click(within(dialog).getByRole('button', { name: 'Save draft and leave' }))
   await user.click(within(dialog).getByRole('button', { name: 'Stay' }))
   await settle(pending)
-  await screen.findByText('Draft saved. You can return to it later.')
+  await saved('Draft saved')
   expect(router.state.location.pathname).toBe('/events/A1/setup')
   await act(async () => { await router.navigate('/events/A2/setup') })
   await screen.findByLabelText('Who is the birthday for?')
@@ -187,7 +189,7 @@ test('an account change during save-and-leave cannot proceed to the obsolete des
   await findErrorToast('Event not found.')
   await settle(pending)
   expect(router.state.location.pathname).toBe('/events/A1/setup')
-  expect(screen.queryByText('Draft saved. You can return to it later.')).toBeNull()
+  expect(toast.success).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -313,24 +315,25 @@ test.each(['wedding', 'birthday'])('completed %s edits persist through overview,
   expect(screen.queryByRole('button', { name: 'Save draft', exact: true })).toBeNull()
   await user.clear(field); await user.type(field, 'Updated person')
   await user.click(screen.getByRole('button', { name: 'Save changes', exact: true }))
-  await screen.findByText('Changes saved.')
+  await saved('Changes saved')
+  expect(screen.getByRole('region', { name: 'Save event details' }).textContent).toContain('All changes saved')
   expect(api.put.mock.calls[0][1]).toMatchObject({ complete: true, revision: 3, [type]: type === 'wedding' ? { partner1Name: 'Updated person', partner2Name: 'Sam' } : { honoreeName: 'Updated person', organizerName: 'Pat' } })
   expect(api.put.mock.calls[0][1].type).toBeUndefined()
   expect(store.get('A1')).toMatchObject({ setupState: 'ready', type, revision: 4 })
-  await user.click(screen.getByRole('link', { name: 'Cancel' }))
+  await act(async () => { await router.navigate('/events/A1') })
   await screen.findByRole('heading', { name: type === 'wedding' ? 'Updated person & Sam' : 'Celebrating Updated person' })
   await user.click(screen.getByRole('link', { name: 'Edit event details' }))
   expect((await screen.findByLabelText(label)).value).toBe('Updated person')
   expect(router.state.location.pathname).toBe('/events/A1/setup')
 })
 
-test('completed Cancel/Back Stay and Discard preserve the saved overview and reset transient edits', async () => {
+test('completed leave/Back Stay and Discard preserve the saved overview and reset transient edits', async () => {
   persistedEvents(completed('wedding'))
   const router = mount('/events/A1'); const user = userEvent.setup()
   await user.click(await screen.findByRole('link', { name: 'Edit event details' }))
   await edit(user)
-  await user.click(screen.getByRole('link', { name: 'Cancel' }))
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }))
+  expect(screen.getByRole('region', { name: 'Save event details' }).textContent).toContain('Unsaved changes')
+  await user.click(within(await leave(router, '/events/A1')).getByRole('button', { name: 'Stay' }))
   expect(screen.getByLabelText('Partner 1 name').value).toBe('Changed Alex')
   const dialog = await leave(router, -1)
   await user.click(within(dialog).getByRole('button', { name: 'Discard changes' }))

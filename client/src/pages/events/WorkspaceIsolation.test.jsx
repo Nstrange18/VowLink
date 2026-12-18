@@ -184,10 +184,10 @@ test('workspace changes reset validation, saved status, location selection and u
   await go(router, '/events/A1/setup')
   await screen.findByLabelText('Partner 1 name')
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
-  await screen.findByText('Draft saved. You can return to it later.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft saved', expect.objectContaining({ description: 'You can return to it later.' })))
   await go(router, '/events/A2/setup')
   await screen.findByLabelText('Who is the birthday for?')
-  expect(screen.queryByText('Draft saved. You can return to it later.')).toBeNull()
+  expect(toast.success).toHaveBeenCalledTimes(1)
 })
 
 test('late draft creation cannot navigate or alter retry storage after a legacy _id account changes', async () => {

@@ -94,7 +94,7 @@ test('birthday draft resumes persisted honoree, saves incomplete setup, and comp
   expect(screen.queryByLabelText('Partner 1 name')).toBeNull()
   await user.type(screen.getByLabelText('Organizer name'), 'Pat')
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
-  await screen.findByText('Draft saved. You can return to it later.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft saved', expect.objectContaining({ description: 'You can return to it later.' })))
   expect(api.put.mock.calls[0][1]).toMatchObject({ revision: 0, complete: false, birthday: { honoreeName: 'Robin', organizerName: 'Pat' } })
   await user.type(screen.getByLabelText('Date'), '2030-05-01')
   // The timezone is a genuine choice: empty until picked, with a visible requirement.
