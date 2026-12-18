@@ -31,7 +31,9 @@
 .front-art .pc-ground { fill:color-mix(in oklab, var(--ac) 16%, #fffdf8); } .front-art .pc-1 { fill:color-mix(in oklab, var(--ac) 30%, #fffdf8); } .front-art .pc-2 { fill:color-mix(in oklab, var(--ac) 62%, #fffdf8); } .front-art .pc-3 { fill:var(--ac); }
 .front-art .pc-shadow { fill:color-mix(in oklab, var(--ac) 50%, #0b0b0b); opacity:.2; } .front-art .pc-window { fill:#fffdf8; } .front-art .pc-edge { fill:none; stroke:color-mix(in oklab, var(--ac) 40%, #fffdf8); stroke-width:1.4; stroke-dasharray:2 6; stroke-linecap:round; }
 .event-template-paper-cut .front-face { padding:calc(222 * var(--u)) calc(120 * var(--u)) 0; }
-.event-template-paper-cut .with-photo { padding-top:calc(330 * var(--u)); }
+.event-template-paper-cut .with-photo { padding-top:calc(326 * var(--u)); }
+.event-onboarding .event-template-paper-cut.is-designed .with-photo h2.card-names.f-names.f-names { font-size:calc(var(--name) * .7 * var(--u)) !important; }
+.event-template-paper-cut .with-photo .f-line { -webkit-line-clamp:2; }
 .event-template-paper-cut .front-face .f-kind { color:color-mix(in oklab, var(--ac) 80%, #1b1b1b); letter-spacing:.24em; }
 .event-template-paper-cut .f-title { margin-top:calc(16 * var(--u)); }
 .event-onboarding .event-template-paper-cut.is-designed .front-face h2.card-names.f-names.f-names { --lead:1.02; --name-ink:color-mix(in oklab, var(--ac) 62%, #16181c); }
