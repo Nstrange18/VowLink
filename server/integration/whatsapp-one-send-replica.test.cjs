@@ -100,6 +100,7 @@ before(async () => {
   app.use(express.json({ verify: (req, res, buffer) => { req.rawBody = buffer; } }));
   app.use("/events", require("../routes/eventRoutes"));
   app.use("/whatsapp", require("../routes/whatsappRoutes"));
+  app.use("/invitations", require("../routes/invitationRoutes"));
   server = http.createServer(app);
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
 }, { timeout: 60000 });
@@ -342,18 +343,26 @@ test("G: a simulated Paystack send-pack purchase adds credits to the right accou
   } finally { paystack.setPaystackAdapter(null); }
 });
 
-test("H: legacy wedding balances are preserved and shared; legacy webhooks keep working", async () => {
+test("H: a legacy Pro's complimentary sends stay with the wedding; purchased credits are shared; legacy webhooks keep working", async () => {
   const { user, token } = await owner("legacy-h@example.test", { tier: "pro" });
   const Invitation = require("../models/Invitation");
   assert.equal(credits.getWhatsAppUsage(user).remaining, 100, "legacy complimentary sends unchanged");
   const event = await proEvent(user);
-  assert.equal((await usage(user)).remaining, 100, "legacy Pro complimentary sends usable for the account");
+  assert.equal((await usage(user)).remaining, 0, "complimentary sends are not an allowance for other events");
   const one = await guest(user, event, "Shared wallet", "08036660002");
+  const refused = await send(token, event, [one.id]);
+  assert.equal(refused.status, 402); assert.equal(refused.body.code, "INSUFFICIENT_CREDITS");
+  assert.equal((await User.findById(user._id).lean()).whatsappCloudSendsUsed, 0, "a refused event send charges nothing");
+  await credit(user, 5);
+  assert.equal((await usage(user)).remaining, 5, "purchased credits are usable by events");
   await settled(token, event, (await send(token, event, [one.id])).body.batch.id);
   const after = await User.findById(user._id).lean();
-  assert.equal(credits.getWhatsAppUsage(after).remaining, 99);
   assert.equal(after.whatsappCloudIncludedSends, 100, "included balance untouched");
-  assert.equal(after.whatsappCloudSendsUsed, 1);
+  assert.equal(after.whatsappCloudSendsUsed, 0, "the wedding's counter is untouched by event sends");
+  assert.equal(after.whatsappEventSendsUsed, 1);
+  assert.equal(credits.getWhatsAppWallet(after).complimentaryRemaining, 100, "the wedding keeps all 100 complimentary sends");
+  assert.equal(credits.getWhatsAppUsage(after).remaining, 104, "the wedding sees its 100 plus the 4 shared purchased credits left");
+  assert.equal((await Send.findOne({ guestId: one.id })).creditPool, "purchased");
   // Signed Meta webhook: event message and a legacy invitation in the same delivery.
   const legacy = await Invitation.create({ userId: user._id, guestName: "Legacy guest", slug: `legacy-${crypto.randomUUID().slice(0, 8)}`, greeting: "Dear", customMessage: "Hi", allowedGuests: 1,
     whatsappMessageId: "wamid.LEGACY.1", whatsappStatus: "queued" });
@@ -394,4 +403,19 @@ test("I: send history and statuses survive a refresh, and interrupted batches re
   assert.equal(by["In flight"].status, "unknown");
   assert.equal(by.Waiting.status, "accepted");
   assert.equal(dispatched.length, 1);
+});
+
+test("J: an original Classic wedding keeps its one invitation link and its complimentary-free wallet; Pro keeps 100 complimentary sends for the wedding", async () => {
+  const legacyToken = (user) => jwt.sign({ id: user._id, email: user.email, role: "user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  const classic = await User.create({ email: "legacy-classic-j@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free" });
+  const create = (user, guestName) => as(request(server).post("/invitations"), legacyToken(user)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
+  assert.equal((await create(classic, "Everyone")).status, 201, "the one Classic link");
+  const second = await create(classic, "Second link");
+  assert.equal(second.status, 403); assert.match(second.body.message, /1 invitation link for the Classic plan/);
+  assert.equal(credits.getWhatsAppWallet(await User.findById(classic._id).lean()).complimentary, 0, "Classic has no complimentary sends");
+  const pro = await User.create({ email: "legacy-pro-j@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "pro" });
+  const reserved = await credits.reserveWhatsAppSendCredit(pro._id);
+  assert.equal(reserved.reserved, true, "the wedding spends its complimentary sends");
+  const after = await User.findById(pro._id).lean();
+  assert.deepEqual([credits.getWhatsAppWallet(after).complimentaryRemaining, credits.getEventWhatsAppUsage(after).remaining], [99, 0]);
 });

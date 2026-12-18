@@ -18,6 +18,7 @@ const schema = new mongoose.Schema({
   skipReason: { type: String, enum: ["", "no_phone", "invalid_phone", "opted_out", "already_sent", "not_found"], default: "" },
   messageId: { type: String },
   creditState: { type: String, enum: ["none", "reserved", "consumed", "refunded"], default: "none" },
+  creditPool: { type: String, enum: ["purchased"] },
   failureReason: { type: String, default: "" },
   attemptedAt: Date, acceptedAt: Date, sentAt: Date, deliveredAt: Date, readAt: Date, failedAt: Date, creditSettledAt: Date,
 }, { timestamps: true });

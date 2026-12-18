@@ -79,7 +79,7 @@ async function overview(query = {}) {
     WhatsAppPackCheckout.aggregate([{ $match: { status: "success", ...inRange } }, { $group: { _id: null, n: { $sum: 1 }, sends: { $sum: "$sends" }, total: { $sum: "$amountKobo" } } }]),
     WhatsAppEventSend.aggregate([{ $match: { ...inRange, status: { $nin: ["pending", "skipped"] } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     WhatsAppSendLedger.countDocuments({ ...inRange, status: "accepted" }),
-    User.aggregate([{ $project: { b: { $subtract: [{ $add: [{ $ifNull: ["$whatsappCloudIncludedSends", 0] }, { $ifNull: ["$whatsappCloudExtraSends", 0] }] }, { $ifNull: ["$whatsappCloudSendsUsed", 0] }] } } }, { $match: { b: { $gt: 0 } } }, { $group: { _id: null, total: { $sum: "$b" }, accounts: { $sum: 1 } } }]),
+    User.aggregate([{ $project: { b: { $subtract: [{ $add: [{ $ifNull: ["$whatsappCloudIncludedSends", 0] }, { $ifNull: ["$whatsappCloudExtraSends", 0] }] }, { $add: [{ $ifNull: ["$whatsappCloudSendsUsed", 0] }, { $ifNull: ["$whatsappEventSendsUsed", 0] }] }] } } }, { $match: { b: { $gt: 0 } } }, { $group: { _id: null, total: { $sum: "$b" }, accounts: { $sum: 1 } } }]),
     VendorProfile.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]),
     VendorProfile.find({ status: "approved" }).select("listing moderationHold status").lean(),
     VendorPayment.aggregate([{ $match: { status: "success", ...inRange } }, { $group: { _id: null, n: { $sum: 1 }, total: { $sum: "$amountKobo" } } }]),

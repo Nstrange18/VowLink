@@ -11,7 +11,7 @@ test("reminder credit reservation uses a single bounded Pro-only atomic incremen
   expect(User.findOneAndUpdate).toHaveBeenCalledTimes(1);
   expect(User.findOneAndUpdate).toHaveBeenCalledWith({
     _id: "synthetic-user", tier: "pro", $expr: { $lt: [
-      { $ifNull: ["$whatsappCloudSendsUsed", 0] },
+      { $add: [{ $ifNull: ["$whatsappCloudSendsUsed", 0] }, { $ifNull: ["$whatsappEventSendsUsed", 0] }] },
       { $add: [{ $ifNull: ["$whatsappCloudIncludedSends", 100] }, { $ifNull: ["$whatsappCloudExtraSends", 0] }] },
     ] },
   }, { $inc: { whatsappCloudSendsUsed: 1 } }, { new: true });

@@ -84,7 +84,7 @@ function UserDetail({ id, can }) {
     </SectionHead>
     <div className="sa-detail-grid">
       <section className="event-panel"><h2>Account</h2>
-        <Facts items={[['Joined', shortDate(u.joinedAt)], ['Sign-in type', u.accountMode === 'events' ? 'Events account' : 'Original wedding account'], ['WhatsApp credits', `${number(u.whatsapp.balance)} left · ${number(u.whatsapp.used)} used`],
+        <Facts items={[['Joined', shortDate(u.joinedAt)], ['Sign-in type', u.accountMode === 'events' ? 'Events account' : 'Original wedding account'], ['WhatsApp credits', u.whatsapp.complimentary?.total ? `${number(u.whatsapp.purchased.remaining)} purchased left (any event) · ${number(u.whatsapp.complimentary.remaining)} complimentary left (original wedding only) · ${number(u.whatsapp.used)} used` : `${number(u.whatsapp.balance)} left · ${number(u.whatsapp.used)} used`],
           u.status === 'suspended' && ['Suspended', `${shortDate(u.statusChangedAt)}: ${u.statusReason}`]]} />
         {can('users.manage') && <div className="sa-actions">{u.status === 'suspended'
           ? <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => changeStatus('active')}><Icon icon="lucide:user-check" aria-hidden="true" />Reactivate</button>

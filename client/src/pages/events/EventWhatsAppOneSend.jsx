@@ -120,11 +120,11 @@ export default function EventWhatsAppOneSend({ id }) {
         <span className="wallet-mark" aria-hidden="true"><WhatsAppMark /></span>
         <div><p className="event-eyebrow" id="wallet-title">WhatsApp credits</p>
           <p className="wallet-figure"><strong>{usage.remaining}</strong><span>available</span></p>
-          <p className="event-muted">1 credit sends 1 invitation. Credits belong to your account and are only used when WhatsApp accepts a message; failed and undelivered messages are refunded.</p></div>
+          <p className="event-muted">1 credit sends 1 invitation. Purchased credits belong to your account and are only used when WhatsApp accepts a message; failed and undelivered messages are refunded.{usage.weddingComplimentaryRemaining > 0 && ` The ${usage.weddingComplimentaryRemaining} complimentary sends from your original wedding Pro plan stay with that wedding.`}</p></div>
       </div>
       <div className="wallet-actions">
         <button type="button" className="event-primary" onClick={() => setBuying(true)} disabled={!data.checkoutConfigured}><Icon icon="lucide:plus" aria-hidden="true" />Buy credits</button>
-        <dl className="wallet-stats"><div><dt>Purchased</dt><dd>{usage.extra}</dd></div>{usage.included > 0 && <div><dt>Included</dt><dd>{usage.included}</dd></div>}<div><dt>Used</dt><dd>{usage.used}</dd></div></dl>
+        <dl className="wallet-stats"><div><dt>Purchased</dt><dd>{usage.extra}</dd></div><div><dt>Used</dt><dd>{usage.used}</dd></div></dl>
       </div>
     </section>
 

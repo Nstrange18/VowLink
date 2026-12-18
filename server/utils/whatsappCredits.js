@@ -4,6 +4,7 @@ const WhatsAppSendLedger = require("../models/WhatsAppSendLedger");
 const WhatsAppSendPackPurchase = require("../models/WhatsAppSendPackPurchase");
 
 const DEFAULT_INCLUDED_WHATSAPP_SENDS = 100;
+const WALLET_FIELDS = "tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed whatsappEventSendsUsed";
 
 const WHATSAPP_SEND_PACKS = {
   whatsapp_100: {
@@ -45,10 +46,36 @@ const getWhatsAppSendsUsed = (user = {}) => {
   return Number.isFinite(value) ? value : 0;
 };
 
+// Purchased credits spent by event One-Sends are counted apart from the original
+// wedding's counter, so an event can never draw on the wedding's complimentary sends.
+const getWhatsAppEventSendsUsed = (user = {}) => {
+  const value = Number(user.whatsappEventSendsUsed);
+  return Number.isFinite(value) ? value : 0;
+};
+
+// The account's two balances. Complimentary sends exist only on the original wedding
+// Pro plan and only the original wedding spends them, first. Everything else draws on
+// purchased credits, which are shared by the wedding and every event on the account.
+const getWhatsAppWallet = (user = {}) => {
+  const complimentary = user.tier === "pro" ? getWhatsAppIncludedSends(user) : 0;
+  const purchased = getWhatsAppExtraSends(user);
+  const weddingUsed = getWhatsAppSendsUsed(user);
+  const eventUsed = getWhatsAppEventSendsUsed(user);
+  const purchasedUsed = Math.max(0, weddingUsed - complimentary) + eventUsed;
+  return {
+    complimentary, complimentaryUsed: Math.min(weddingUsed, complimentary),
+    complimentaryRemaining: Math.max(0, complimentary - weddingUsed),
+    purchased, purchasedUsed, purchasedRemaining: Math.max(0, purchased - purchasedUsed),
+    weddingUsed, eventUsed,
+  };
+};
+
+// What the original wedding dashboard shows and spends: its complimentary sends plus
+// the shared purchased credits, less what events have already spent from them.
 const getWhatsAppUsage = (user = {}) => {
   const included = getWhatsAppIncludedSends(user);
   const extra = getWhatsAppExtraSends(user);
-  const used = getWhatsAppSendsUsed(user);
+  const used = getWhatsAppSendsUsed(user) + getWhatsAppEventSendsUsed(user);
   const limit = included + extra;
 
   return {
@@ -65,16 +92,14 @@ const reserveWhatsAppSendCredit = async (userId, { atomic = true } = {}) => {
     const user = await User.findOneAndUpdate({
       _id: userId, tier: "pro",
       $expr: { $lt: [
-        { $ifNull: ["$whatsappCloudSendsUsed", 0] },
+        { $add: [{ $ifNull: ["$whatsappCloudSendsUsed", 0] }, { $ifNull: ["$whatsappEventSendsUsed", 0] }] },
         { $add: [{ $ifNull: ["$whatsappCloudIncludedSends", DEFAULT_INCLUDED_WHATSAPP_SENDS] }, { $ifNull: ["$whatsappCloudExtraSends", 0] }] },
       ] },
     }, { $inc: { whatsappCloudSendsUsed: 1 } }, { new: true });
-    const balance = user || await User.findById(userId).select("tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed");
+    const balance = user || await User.findById(userId).select(WALLET_FIELDS);
     return { reserved: Boolean(user), user, usage: getWhatsAppUsage(balance || {}) };
   }
-  const current = await User.findById(userId).select(
-    "tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed",
-  );
+  const current = await User.findById(userId).select(WALLET_FIELDS);
 
   if (!current || current.tier !== "pro") {
     return {
@@ -97,11 +122,11 @@ const reserveWhatsAppSendCredit = async (userId, { atomic = true } = {}) => {
       $set: {
         whatsappCloudIncludedSends: usage.included,
         whatsappCloudExtraSends: usage.extra,
-        whatsappCloudSendsUsed: usage.used + 1,
+        whatsappCloudSendsUsed: getWhatsAppSendsUsed(current) + 1,
       },
     },
     { new: true },
-  ).select("whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed");
+  ).select(WALLET_FIELDS);
 
   return {
     reserved: true,
@@ -114,14 +139,12 @@ const refundWhatsAppSendCredit = async (userId, { atomic = true } = {}) => {
   if (atomic) {
     const user = await User.findOneAndUpdate({ _id: userId, whatsappCloudSendsUsed: { $gt: 0 } },
       { $inc: { whatsappCloudSendsUsed: -1 } }, { new: true });
-    const balance = user || await User.findById(userId).select("whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed");
+    const balance = user || await User.findById(userId).select(WALLET_FIELDS);
     return getWhatsAppUsage(balance || {});
   }
-  const current = await User.findById(userId).select(
-    "whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed",
-  );
+  const current = await User.findById(userId).select(WALLET_FIELDS);
   const usage = getWhatsAppUsage(current || {});
-  if (!current || usage.used <= 0) return usage;
+  if (!current || getWhatsAppSendsUsed(current) <= 0) return usage;
 
   const user = await User.findByIdAndUpdate(
     userId,
@@ -129,11 +152,11 @@ const refundWhatsAppSendCredit = async (userId, { atomic = true } = {}) => {
       $set: {
         whatsappCloudIncludedSends: usage.included,
         whatsappCloudExtraSends: usage.extra,
-        whatsappCloudSendsUsed: usage.used - 1,
+        whatsappCloudSendsUsed: getWhatsAppSendsUsed(current) - 1,
       },
     },
     { new: true },
-  ).select("whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed");
+  ).select(WALLET_FIELDS);
 
   return getWhatsAppUsage(user || {});
 };
@@ -182,43 +205,44 @@ const addWhatsAppExtraSends = async (userId, sends) => {
   return user;
 };
 
-// Event One-Send wallet. Credits live on the account (the same fields legacy
-// wedding sending uses), so purchased balances are shared, never duplicated.
-// Included (complimentary) sends belong to legacy wedding Pro accounts only.
-// The User schema stores 100 on every account by default, but only the legacy
-// wedding Pro plan could ever spend them, so an account without that plan
-// starts at 0 and buys credits. An event Pro plan includes no sends.
-const eventIncludedSends = (user = {}) => (user.tier === "pro" ? getWhatsAppIncludedSends(user) : 0);
+// Event One-Send wallet: purchased credits only. An event Pro plan includes no sends,
+// and the original wedding Pro plan's complimentary sends stay with that wedding.
+// Purchased credits live on the account, so they are shared, never duplicated.
+// Before 18 Dec 2026 event sends drew on the wedding counter (and so on a legacy Pro's
+// complimentary sends first). Those reservations carry no creditPool and are released
+// back to that counter; new ones carry creditPool "purchased".
 const getEventWhatsAppUsage = (user = {}) => {
-  const included = eventIncludedSends(user);
-  const extra = getWhatsAppExtraSends(user);
-  const used = getWhatsAppSendsUsed(user);
-  const limit = included + extra;
-  return { included, extra, limit, used, remaining: Math.max(0, limit - used) };
+  const wallet = getWhatsAppWallet(user);
+  return { included: 0, extra: wallet.purchased, limit: wallet.purchased, used: wallet.purchasedUsed, remaining: wallet.purchasedRemaining,
+    weddingComplimentaryRemaining: wallet.complimentaryRemaining };
 };
-const EVENT_INCLUDED_EXPR = { $cond: [{ $eq: ["$tier", "pro"] }, { $ifNull: ["$whatsappCloudIncludedSends", DEFAULT_INCLUDED_WHATSAPP_SENDS] }, 0] };
-const WALLET_FIELDS = "tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed";
+const COMPLIMENTARY_EXPR = { $cond: [{ $eq: ["$tier", "pro"] }, { $ifNull: ["$whatsappCloudIncludedSends", DEFAULT_INCLUDED_WHATSAPP_SENDS] }, 0] };
+const PURCHASED_USED_EXPR = { $add: [
+  { $max: [0, { $subtract: [{ $ifNull: ["$whatsappCloudSendsUsed", 0] }, COMPLIMENTARY_EXPR] }] },
+  { $ifNull: ["$whatsappEventSendsUsed", 0] },
+] };
+const EVENT_CREDIT_POOL = "purchased";
 
-// Reserves `count` credits in one conditional update: all or nothing, so two
+// Reserves `count` purchased credits in one conditional update: all or nothing, so two
 // simultaneous batches can never overdraw the balance.
 const reserveEventWhatsAppCredits = async (userId, count, session) => {
   const quantity = Number(count);
   if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Invalid WhatsApp credit quantity.");
   const user = await User.findOneAndUpdate({
     _id: userId,
-    $expr: { $lte: [{ $add: [{ $ifNull: ["$whatsappCloudSendsUsed", 0] }, quantity] },
-      { $add: [EVENT_INCLUDED_EXPR, { $ifNull: ["$whatsappCloudExtraSends", 0] }] }] },
-  }, { $inc: { whatsappCloudSendsUsed: quantity } }, { new: true, session }).select(WALLET_FIELDS);
+    $expr: { $lte: [{ $add: [PURCHASED_USED_EXPR, quantity] }, { $ifNull: ["$whatsappCloudExtraSends", 0] }] },
+  }, { $inc: { whatsappEventSendsUsed: quantity } }, { new: true, session }).select(WALLET_FIELDS);
   const balance = user || await User.findById(userId).select(WALLET_FIELDS).session(session || null);
-  return { reserved: Boolean(user), usage: getEventWhatsAppUsage(balance || {}) };
+  return { reserved: Boolean(user), pool: EVENT_CREDIT_POOL, usage: getEventWhatsAppUsage(balance || {}) };
 };
-// Returns credits to the account. Callers guard each credit with a conditional
-// state change first, so this runs at most once per credit.
-const releaseEventWhatsAppCredits = async (userId, count, session) => {
+// Returns credits to the counter they were reserved from. Callers guard each credit
+// with a conditional state change first, so this runs at most once per credit.
+const releaseEventWhatsAppCredits = async (userId, count, session, pool) => {
   const quantity = Number(count);
   if (!Number.isSafeInteger(quantity) || quantity <= 0) return null;
-  const user = await User.findOneAndUpdate({ _id: userId, whatsappCloudSendsUsed: { $gte: quantity } },
-    { $inc: { whatsappCloudSendsUsed: -quantity } }, { new: true, session }).select(WALLET_FIELDS);
+  const field = pool === EVENT_CREDIT_POOL ? "whatsappEventSendsUsed" : "whatsappCloudSendsUsed";
+  const user = await User.findOneAndUpdate({ _id: userId, [field]: { $gte: quantity } },
+    { $inc: { [field]: -quantity } }, { new: true, session }).select(WALLET_FIELDS);
   return getEventWhatsAppUsage(user || await User.findById(userId).select(WALLET_FIELDS) || {});
 };
 
@@ -267,7 +291,10 @@ module.exports = {
   getWhatsAppSendPack,
   getWhatsAppSendPacks,
   getWhatsAppUsage,
+  getWhatsAppWallet,
   getEventWhatsAppUsage,
+  EVENT_CREDIT_POOL,
+  WALLET_FIELDS,
   reserveEventWhatsAppCredits,
   releaseEventWhatsAppCredits,
   reserveWhatsAppSendCredit,

@@ -12,7 +12,7 @@ const { normalizeWhatsAppPhone } = require("../utils/whatsappCloud");
 const { classifyDeliveryFailure, failureMessages } = require("../utils/whatsappDelivery");
 const {
   applyWhatsAppSendPackPurchase, getEventWhatsAppUsage, getPhoneHash, getWhatsAppSendPack, getWhatsAppSendPacks,
-  releaseEventWhatsAppCredits, reserveEventWhatsAppCredits,
+  releaseEventWhatsAppCredits, reserveEventWhatsAppCredits, WALLET_FIELDS,
 } = require("../utils/whatsappCredits");
 const { buildEventTemplatePayload, eventTemplateStatus, eventTransport, templateText, TEMPLATE_BUTTON, TEMPLATE_FOOTER, transportMode } = require("../utils/eventWhatsAppTransport");
 const { paystack } = require("./paystackClient");
@@ -114,7 +114,7 @@ const batchView = async (batch) => {
 };
 
 async function walletUsage(accountId) {
-  return getEventWhatsAppUsage(await User.findById(accountId).select("tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed").lean() || {});
+  return getEventWhatsAppUsage(await User.findById(accountId).select(WALLET_FIELDS).lean() || {});
 }
 
 async function overview(accountId, id) {
@@ -220,15 +220,15 @@ async function createBatch(accountId, id, input) {
     await reject("insufficient_credits", fail(402, `You need ${claimed.length} WhatsApp credit${claimed.length === 1 ? "" : "s"} for this send and have ${reservation.usage.remaining}. Buy a send pack to continue. Nothing was sent or charged.`,
       "INSUFFICIENT_CREDITS", { details: { needed: claimed.length, usage: reservation.usage } }));
   }
-  await WhatsAppEventBatch.updateOne({ _id: batch._id }, { $set: { creditsReserved: claimed.length } });
+  await WhatsAppEventBatch.updateOne({ _id: batch._id }, { $set: { creditsReserved: claimed.length, creditPool: reservation.pool } });
   try {
     const row = (item, extra) => ({ batchId: batch._id, workspaceId: id, userId: accountId, guestId: item.guestId, guestName: item.guest?.guestName || "Guest",
       phoneHash: item.check?.phone ? getPhoneHash(item.check.phone) : "", phoneLast4: item.check?.phone ? item.check.phone.slice(-4) : "", ...extra });
-    await WhatsAppEventSend.insertMany([...claimed.map((item) => row(item, { status: "pending", creditState: "reserved" })),
+    await WhatsAppEventSend.insertMany([...claimed.map((item) => row(item, { status: "pending", creditState: "reserved", creditPool: reservation.pool })),
       ...skipped.map((item) => row(item, { status: "skipped", skipReason: item.reason, creditState: "none" }))]);
   } catch (error) {
     await WhatsAppEventSend.deleteMany({ batchId: batch._id });
-    await releaseEventWhatsAppCredits(accountId, claimed.length);
+    await releaseEventWhatsAppCredits(accountId, claimed.length, undefined, reservation.pool);
     await reject("could_not_prepare", error);
   }
   await WhatsAppEventBatch.updateOne({ _id: batch._id }, { $set: { status: "processing", heartbeatAt: new Date() } });
@@ -243,7 +243,7 @@ const mirror = (send, status) => WorkspaceInvitation.updateOne({ _id: send.guest
 async function refundOnce(send, nextFields) {
   const settled = await WhatsAppEventSend.findOneAndUpdate({ _id: send._id, creditState: { $in: ["reserved", "consumed"] } },
     { $set: { ...nextFields, creditState: "refunded", creditSettledAt: new Date() } }, { returnDocument: "after" });
-  if (settled) await releaseEventWhatsAppCredits(send.userId, 1);
+  if (settled) await releaseEventWhatsAppCredits(send.userId, 1, undefined, settled.creditPool);
   return settled;
 }
 
@@ -311,7 +311,7 @@ async function recoverStale(workspaceId) {
       if (!prepared) {
         await WorkspaceInvitation.updateMany({ workspaceId, "whatsappCloud.batchId": batch._id, "whatsappCloud.status": "pending" }, { $unset: { whatsappCloud: 1 } });
         const claimed = await WhatsAppEventBatch.findOneAndUpdate({ _id: batch._id, status: "preparing" }, { $set: { status: "rejected", rejectionReason: "interrupted", completedAt: new Date() } });
-        if (claimed?.creditsReserved) await releaseEventWhatsAppCredits(batch.userId, claimed.creditsReserved);
+        if (claimed?.creditsReserved) await releaseEventWhatsAppCredits(batch.userId, claimed.creditsReserved, undefined, claimed.creditPool);
         continue;
       }
       await WhatsAppEventBatch.updateOne({ _id: batch._id, status: "preparing" }, { $set: { status: "processing" } });

@@ -304,6 +304,13 @@ const userSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // Purchased credits spent by event One-Sends. Kept apart so events never use the
+    // original wedding Pro plan's complimentary sends (see utils/whatsappCredits.js).
+    whatsappEventSendsUsed: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     resetPasswordToken: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
     // Platform administration (Milestone 5). Only Super Admins can change these,
