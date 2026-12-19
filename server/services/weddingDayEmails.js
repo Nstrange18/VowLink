@@ -81,7 +81,10 @@ const checkWeddingDaysToday = async () => {
   try {
     users = await User.find({
       weddingDate: { $ne: null },
-      weddingEmailSent: { $ne: true }
+      weddingEmailSent: { $ne: true },
+      // Cancelled weddings, and postponed ones waiting for a new date, get no wedding-day email.
+      "weddingLifecycle.status": { $ne: "cancelled" },
+      "weddingLifecycle.dateToBeAnnounced": { $ne: true },
     });
   } catch {
     console.error("[SCHEDULER] Wedding day email check failed.");

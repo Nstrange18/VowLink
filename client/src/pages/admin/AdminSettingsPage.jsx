@@ -1,4 +1,5 @@
 import SettingsTabGuide from "../../components/settings/SettingsTabGuide";
+import WeddingStatusPanel from "../../components/admin/WeddingStatusPanel";
 import WeddingFAQEditor from "../../components/settings/WeddingFAQEditor";
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -1453,6 +1454,7 @@ const AdminSettingsPageContent = () => {
           {/* TAB 4: Security & Danger Zone */}
           {activeTab === "security" && (
             <div className="grid grid-cols-1 gap-6 pb-16 animate-fade-in xl:grid-cols-2 xl:items-start">
+              <WeddingStatusPanel />
               {/* Change Password Card */}
               <div className="p-3 sm:p-5 rounded-2xl border border-white/10 bg-[#0D1220] space-y-4">
                 <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">

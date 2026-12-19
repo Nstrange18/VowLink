@@ -50,13 +50,15 @@ router.post("/", rsvpLimiter, async (req, res) => {
       return res.status(400).json({ message: "Invalid RSVP details." });
     }
 
-    const invitation = await Invitation.findById(invitationId).populate("userId", "plusOnePolicy email partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue tier planLimitModel");
+    const invitation = await Invitation.findById(invitationId).populate("userId", "plusOnePolicy email partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue tier planLimitModel weddingLifecycle");
     if (!invitation) {
       return res.status(404).json({ message: "Invitation not found." });
     }
 
     const couple = invitation.userId;
     if (!couple) return res.status(404).json({ message: "Invitation not found." });
+    // A cancelled wedding takes no new replies (December 2026).
+    if (require("../utils/weddingLifecycle").isCancelled(couple)) return res.status(403).json({ code: "WEDDING_CANCELLED", message: "This wedding has been cancelled, so replies are closed. Please contact the couple." });
     const deadline = couple.rsvpDeadline == null ? null : new Date(couple.rsvpDeadline).getTime();
     if (deadline !== null && (!Number.isFinite(deadline) || Date.now() > deadline)) {
       return res.status(403).json({ message: "RSVP is now closed. Please contact the couple." });

@@ -282,6 +282,7 @@ const generateRefreshToken = (userId) =>
 
 const userPublic = (user) => user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : ({
   id: user._id,
+  weddingLifecycle: require("../utils/weddingLifecycle").publicStatus(user),
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
   couplePhone: user.couplePhone || "",
@@ -499,7 +500,8 @@ router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password -checkInPinHash -resetPasswordToken -resetPasswordExpires");
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.status(200).json(user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : user);
+    res.status(200).json(user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user)
+      : { ...user.toJSON(), weddingLifecycle: require("../utils/weddingLifecycle").publicStatus(user) });
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch profile", error: error.message });
   }
@@ -1066,6 +1068,8 @@ router.get("/upgrade/quote", protect, async (req, res) => {
 });
 router.post("/upgrade/initialize", protect, async (req, res) => {
   try {
+    const owner = await User.findById(req.user.id).select("weddingLifecycle");
+    if (require("../utils/weddingLifecycle").isCancelled(owner)) return res.status(409).json({ code: "WEDDING_CANCELLED", message: "Plan purchases are switched off because this wedding is cancelled. Restore the wedding in Settings first." });
     const { tier, currency = "NGN" } = req.body || {};
     if (!Object.hasOwn(PLAN_PRICES_NGN, tier) || currency !== "NGN" ||
         Object.keys(req.body || {}).some(key => !["tier", "currency"].includes(key))) {
@@ -1467,6 +1471,26 @@ router.post("/gallery-photo", protect, async (req, res) => {
     if (error.status) return res.status(error.status).json({ message: error.message });
     console.error("Gallery photo upload error:", error.message);
     return res.status(500).json({ message: "The photo could not be uploaded. Please try again." });
+  }
+});
+
+// Postpone or cancel the wedding, or bring it back (December 2026). The couple's own
+// session only. Guests see a notice; cancelling stops new RSVPs, payments and automated
+// sends. Nothing is deleted and no retention job applies.
+router.put("/wedding-status", protect, async (req, res) => {
+  try {
+    if (req.user?.type) return res.status(403).json({ message: "Sign in as the couple to change the wedding status." });
+    const lifecycle = require("../utils/weddingLifecycle");
+    const user = await User.findById(req.user.id);
+    if (!user || user.accountMode === "events") return res.status(404).json({ message: "User not found" });
+    const { set, unset } = lifecycle.statusChange(user, req.body);
+    const updated = await User.findOneAndUpdate({ _id: user._id, "weddingLifecycle.statusChangedAt": user.weddingLifecycle?.statusChangedAt ?? null },
+      { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: "after", runValidators: true });
+    if (!updated) return res.status(409).json({ message: "The wedding status changed in another tab. Reload and try again." });
+    return res.json({ weddingLifecycle: lifecycle.publicStatus(updated), user: userPublic(updated) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message, code: error.code });
+    return res.status(500).json({ message: "Could not change the wedding status." });
   }
 });
 

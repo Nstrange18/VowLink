@@ -20,10 +20,11 @@ const persistRsvp = async ({ invitationId, values }) => {
         const options = session ? { session } : {};
         const invitation = await Invitation.findById(invitationId).session(session);
         if (!invitation) throw fail(404, "Invitation not found.");
-        const owner = await User.findById(invitation.userId?._id || invitation.userId).select("rsvpDeadline tier plusOnePolicy wishSettings").session(session);
+        const owner = await User.findById(invitation.userId?._id || invitation.userId).select("rsvpDeadline tier plusOnePolicy wishSettings weddingLifecycle").session(session);
         if (!owner) throw fail(404, "Invitation not found.");
         if ((owner.tier || "unpaid") === "unpaid") throw fail(403, "This wedding workspace is not active yet.");
         assertDeadlineOpen(owner.rsvpDeadline);
+        if (require("../utils/weddingLifecycle").isCancelled(owner)) throw fail(403, "This wedding has been cancelled, so replies are closed. Please contact the couple.");
         const maximum = owner.plusOnePolicy === "plus_one_allowed" ? Math.min((invitation.allowedGuests || 1) + 1, 10) : invitation.allowedGuests || 1;
         if (values.attending === "Yes" && values.numberOfGuests > maximum) throw fail(400, "Confirmed guest count must be within your invitation allowance.");
         const existing = await findCurrentRsvp(invitationId, session);

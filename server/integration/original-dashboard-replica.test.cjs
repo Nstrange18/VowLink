@@ -47,6 +47,8 @@ before(async () => {
   app.use(express.json({ limit: "2mb" }));
   app.use("/auth", require("../routes/authRoutes"));
   app.use("/invitations", require("../routes/invitationRoutes"));
+  // Each synthetic guest replies from its own address, so the per-IP RSVP limit is not hit.
+  app.set("trust proxy", true);
   app.use("/rsvps", require("../routes/rsvpRoutes"));
   server = http.createServer(app);
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
@@ -386,7 +388,7 @@ test("wedding wishes: the couple approves, hides, removes and restores; earlier 
   const [early, later, quiet] = [await invite("Early Guest"), await invite("Later Guest"), await invite("Quiet Guest")];
   // A wish left before moderation existed: no status at all.
   await RSVP.create({ invitationId: early._id, currentKey: String(early._id), guestName: "Early Guest", phone: "08000000001", attending: "Yes", numberOfGuests: 1, message: "So happy for you!" });
-  const reply = (invitation, message) => request(server).post("/rsvps").send({ invitationId: String(invitation._id), guestName: invitation.guestName, phone: "08000000002", attending: "Yes", numberOfGuests: 1, message });
+  const reply = (invitation, message) => request(server).post("/rsvps").set("X-Forwarded-For", `10.9.${crypto.randomInt(255)}.${crypto.randomInt(255)}`).send({ invitationId: String(invitation._id), guestName: invitation.guestName, phone: "08000000002", attending: "Yes", numberOfGuests: 1, message });
   assert.equal((await reply(later, "Congratulations!")).status, 201);
   assert.equal((await reply(quiet, "")).status, 201);
   const wall = async () => (await request(server).get(`/invitations/slug/${early.slug}/wishes`)).body.map((wish) => wish.message).sort();
@@ -429,4 +431,59 @@ test("wedding wishes: the couple approves, hides, removes and restores; earlier 
   assert.equal((await moderate(id("Quiet Guest"), "approved")).status, 200);
   assert.equal((await reply(quiet, "Can't wait to dance!")).status, 201);
   assert.deepEqual(await wall(), ["Can't wait to dance!", "So happy for you!"]);
+});
+
+test("wedding postpone and cancel: guest notices, cancelled weddings stop replies, purchases and sends, and everything can be undone", async () => {
+  const owner = await couple("status-owner@example.test", { tier: "pro", weddingDate: new Date("2031-06-01T00:00:00Z"), registryEnabled: true, registryBankName: "Synthetic Bank" });
+  const invitation = await Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: "Status Guest", slug: `status-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 2 });
+  const status = (body, user = owner) => as(request(server).put("/auth/wedding-status"), user).send(body);
+  const page = async () => (await request(server).get(`/invitations/slug/${invitation.slug}`)).body;
+  const reply = () => request(server).post("/rsvps").set("X-Forwarded-For", `10.9.${crypto.randomInt(255)}.${crypto.randomInt(255)}`).send({ invitationId: String(invitation._id), guestName: "Status Guest", phone: "08000000003", attending: "Yes", numberOfGuests: 1 });
+  // Untouched weddings look exactly as before.
+  let guest = await page();
+  assert.equal(guest.lifecycle.state, "active"); assert.equal(guest.lifecycle.notice, "");
+  assert.equal(guest.userId.weddingLifecycle, undefined);
+  // Validation.
+  for (const bad of [{ status: "gone" }, { status: "postponed" }, { status: "postponed", weddingDate: "2020-01-01" }, { status: "postponed", weddingDate: "not-a-date" }, { status: "cancelled", note: "x".repeat(501) }, { status: "active", extra: 1 }])
+    assert.equal((await status(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await request(server).put("/auth/wedding-status").send({ status: "cancelled" })).status, 401);
+  // Postponed to a new date: notice, RSVPs still open, previous date kept, wedding-day email re-armed.
+  await User.updateOne({ _id: owner._id }, { $set: { weddingEmailSent: true } });
+  let response = await status({ status: "postponed", weddingDate: "2031-09-12", note: "New venue too." });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.weddingLifecycle.status, "postponed");
+  let saved = await User.findById(owner._id).lean();
+  assert.equal(saved.weddingDate.toISOString().slice(0, 10), "2031-09-12");
+  assert.equal(saved.weddingLifecycle.previousDate.toISOString().slice(0, 10), "2031-06-01");
+  assert.equal(saved.weddingEmailSent, false);
+  guest = await page();
+  assert.equal(guest.lifecycle.state, "postponed"); assert.match(guest.lifecycle.notice, /new date/); assert.equal(guest.lifecycle.note, "New venue too.");
+  assert.equal((await reply()).status, 201);
+  // Postponed, date to be announced.
+  response = await status({ status: "postponed", dateToBeAnnounced: true });
+  assert.equal(response.status, 200); assert.equal((await page()).lifecycle.dateToBeAnnounced, true);
+  // Cancelled: notice, no new replies, no gift details, no entry pass, no purchases or sends.
+  response = await status({ status: "cancelled", note: "We are so sorry." });
+  assert.equal(response.status, 200);
+  assert.equal((await status({ status: "cancelled" })).status, 409);
+  guest = await page();
+  assert.equal(guest.lifecycle.state, "cancelled"); assert.equal(guest.lifecycle.rsvp, false);
+  assert.equal(guest.userId.registryBankName, undefined); assert.equal(guest.checkInToken, undefined);
+  const refused = await reply();
+  assert.equal(refused.status, 403); assert.equal(refused.body.code, "WEDDING_CANCELLED");
+  assert.equal((await as(request(server).post("/auth/upgrade/initialize"), owner).send({ tier: "pro" })).status, 409);
+  // The RSVP already received and the wedding data are all still there.
+  const RSVP = require("../models/RSVP");
+  assert.ok(await RSVP.exists({ invitationId: invitation._id }));
+  assert.ok(await Invitation.exists({ _id: invitation._id }));
+  // Another couple's status is their own.
+  const other = await couple("status-other@example.test", { tier: "plus" });
+  assert.equal((await status({ status: "active" }, other)).status, 200);
+  assert.equal((await page()).lifecycle.state, "cancelled");
+  // Bringing it back restores everything.
+  response = await status({ status: "active" });
+  assert.equal(response.status, 200);
+  guest = await page();
+  assert.equal(guest.lifecycle.state, "active"); assert.equal(guest.userId.registryBankName, "Synthetic Bank");
+  assert.equal((await reply()).status, 201);
 });

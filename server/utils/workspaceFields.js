@@ -3,7 +3,7 @@
 const WEDDING_FIELDS = Object.freeze([
   "partner1Name", "partner2Name", "couplePhone", "weddingDate", "weddingTime", "rsvpDeadline",
   "venue", "venueName", "receptionLocation", "receptionName", "weddingColors", "dressCode",
-  "plusOnePolicy", "kidsAllowed", "galleryPhotos", "gallerySettings", "galleryCaptions", "galleryUploads", "mediaUploads", "wishSettings", "guestPage", "cardTheme", "customCardBg", "pageBgTemplate",
+  "plusOnePolicy", "kidsAllowed", "galleryPhotos", "gallerySettings", "galleryCaptions", "galleryUploads", "mediaUploads", "wishSettings", "weddingLifecycle", "guestPage", "cardTheme", "customCardBg", "pageBgTemplate",
   "defaultGuestTheme", "customTextColor", "customTextColors", "userHasCustomTextColor",
   "customFontFamily", "customVerticalOffset", "customTextSize", "customTextSizeTitle",
   "customTextSizeSubtitle", "customTextSizeCoupleNames", "customTextSizeGreeting", "customTextSizeMessage",

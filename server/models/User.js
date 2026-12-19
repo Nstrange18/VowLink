@@ -96,6 +96,15 @@ const userSchema = new mongoose.Schema(
     // Couple photo, card background and music files this couple uploaded (Settings). A media
     // address can be saved only if it is one of these, a built-in asset or the value it already
     // had; the storage id comes from here, never from a request.
+    // Postpone or cancel (December 2026, utils/weddingLifecycle.js). Blank means active.
+    weddingLifecycle: {
+      status: { type: String, enum: ["active", "postponed", "cancelled"] },
+      note: { type: String, trim: true, maxlength: 500 },
+      dateToBeAnnounced: Boolean,
+      previousDate: Date,
+      cancelledAt: Date,
+      statusChangedAt: Date,
+    },
     // Wedding wishes moderation (December 2026). Off by default, so wishes show as before.
     wishSettings: {
       requireApproval: { type: Boolean, default: false },

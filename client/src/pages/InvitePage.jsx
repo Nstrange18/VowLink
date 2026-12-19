@@ -480,6 +480,11 @@ const InvitePage = ({ setThemePreference }) => {
   const deadlinePassed = rsvpDeadline
     ? new Date(rsvpDeadline) < new Date()
     : false;
+  // Postponed or cancelled weddings (December 2026): a notice for guests; a cancelled
+  // wedding takes no new replies.
+  const lifecycle = invitation?.lifecycle;
+  const weddingCancelled = lifecycle?.state === "cancelled";
+  const rsvpClosed = deadlinePassed || weddingCancelled;
 
   const {
     register,
@@ -2000,7 +2005,7 @@ const InvitePage = ({ setThemePreference }) => {
           className="flex flex-col items-center justify-center py-10 px-4 gap-6 relative z-10 w-full download-exclude"
         >
           {/* ── Countdown (outside card, not downloaded) ── */}
-          {countdown &&
+          {countdown && !weddingCancelled && !lifecycle?.dateToBeAnnounced &&
             (countdown.days > 0 ||
               countdown.hours > 0 ||
               countdown.minutes > 0) && (
@@ -2010,8 +2015,20 @@ const InvitePage = ({ setThemePreference }) => {
               />
             )}
 
+          {/* Postponed or cancelled notice */}
+          {lifecycle?.notice && (
+            <div role="status" className={`invite-lifecycle-notice download-exclude flex max-w-md items-start gap-3 rounded-2xl border px-5 py-4 text-left ${weddingCancelled ? "border-red-400/30 bg-red-400/10 text-red-200" : "border-[#D8B76A]/40 bg-[#D8B76A]/10 text-[#F2D894]"}`}>
+              <Icon icon={weddingCancelled ? "lucide:calendar-x" : "lucide:calendar-clock"} className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="text-sm">
+                <p className="font-semibold">{weddingCancelled ? "Wedding cancelled" : "Wedding postponed"}</p>
+                <p className="mt-1 opacity-90">{lifecycle.notice}</p>
+                {lifecycle.note && <p className="mt-2 italic opacity-90">“{lifecycle.note}”</p>}
+              </div>
+            </div>
+          )}
+
           {/* RSVP Deadline badge */}
-          {rsvpDeadline && (
+          {rsvpDeadline && !weddingCancelled && (
             <div
               className={`invite-rsvp-deadline flex items-center gap-2 rounded-xl border px-5 py-2.5 download-exclude ${
                 deadlinePassed
@@ -2045,13 +2062,13 @@ const InvitePage = ({ setThemePreference }) => {
                 <Icon icon="lucide:check" className="h-4 w-4" />
                 We've received your RSVP. Thank you!
               </p>
-              {!deadlinePassed && <button type="button" onClick={() => setShowForm(true)} className="mt-3 rounded-full border border-emerald-400/30 px-4 py-2 text-sm text-emerald-400">Update RSVP</button>}
+              {!rsvpClosed && <button type="button" onClick={() => setShowForm(true)} className="mt-3 rounded-full border border-emerald-400/30 px-4 py-2 text-sm text-emerald-400">Update RSVP</button>}
             </div>
-          ) : deadlinePassed ? (
+          ) : rsvpClosed ? (
             <div className="invite-rsvp-status invite-rsvp-status-closed rounded-2xl border border-red-400/20 bg-red-400/10 px-8 py-4 download-exclude">
               <p className="flex items-center justify-center gap-1.5 text-sm text-red-400">
                 <Icon icon="lucide:lock" className="h-4 w-4" />
-                RSVP is now closed.
+                {weddingCancelled ? "Replies are closed." : "RSVP is now closed."}
               </p>
             </div>
           ) : (
@@ -2134,7 +2151,7 @@ const InvitePage = ({ setThemePreference }) => {
         <FAQSection faq={invitation.userId?.weddingSite?.faq} />
 
         {/* RSVP MODAL */}
-        {showForm && (
+        {showForm && !weddingCancelled && (
           <RsvpModal
             setShowForm={setShowForm}
             handleSubmit={handleSubmit}

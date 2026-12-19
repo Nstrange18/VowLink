@@ -244,7 +244,7 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
-const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign guestPage";
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign guestPage weddingLifecycle";
 router.get("/slug/:slug", async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
@@ -284,6 +284,12 @@ router.get("/slug/:slug", async (req, res) => {
       // Guests get the chosen design and picture address, never the storage key.
       const design = require("../services/legacyInviteDesign").publicDesign(publicInvitation.userId.inviteDesign);
       if (design?.template) publicInvitation.userId.inviteDesign = design; else delete publicInvitation.userId.inviteDesign;
+      // Postponed or cancelled weddings: only the guest notice, never internal dates.
+      const lifecycle = require("../utils/weddingLifecycle").guestNotice(publicInvitation.userId);
+      delete publicInvitation.userId.weddingLifecycle;
+      publicInvitation.lifecycle = lifecycle;
+      if (lifecycle.state === "cancelled") delete publicInvitation.checkInToken;
+      if (lifecycle.state === "cancelled") publicInvitation.userId.registryEnabled = false;
       if (!publicInvitation.userId.registryEnabled) {
         for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber", "registryNotes", "honeymoonFundTarget", "honeymoonFundCurrent"]) delete publicInvitation.userId[field];
       }

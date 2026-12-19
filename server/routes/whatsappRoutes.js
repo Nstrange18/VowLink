@@ -36,13 +36,18 @@ const getPublicSiteUrl = () =>
 const requireProWorkspace = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id).select(
-      "partner1Name partner2Name email tier couplePhotoUrl whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed",
+      "partner1Name partner2Name email tier couplePhotoUrl whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed weddingLifecycle",
     );
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
     if ((user.tier || "unpaid") !== "pro") {
       return res.status(403).json({ message: "Cloud WhatsApp broadcast is available on the Pro plan." });
+    }
+    // A cancelled wedding sends nothing and buys nothing new. Verifying a payment that was
+    // already made still works, so no purchase is ever lost.
+    if (req.method === "POST" && !/\/verify$/.test(req.path) && require("../utils/weddingLifecycle").isCancelled(user)) {
+      return res.status(409).json({ code: "WEDDING_CANCELLED", message: "WhatsApp sends and purchases are switched off because this wedding is cancelled. Restore the wedding in Settings to turn them back on." });
     }
     req.currentUser = user;
     return next();
