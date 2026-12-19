@@ -157,7 +157,7 @@ async function searchGuests(workspaceId, query, status, limit = 50) {
 }
 async function staffSearch({ accessToken, query, status }) {
   const event = await staffEvent(accessToken);
-  return { event: { title: event.shared.title, type: event.type }, guests: await searchGuests(event._id, query, status) };
+  return { event: { id: String(event._id), title: event.shared.title, type: event.type }, guests: await searchGuests(event._id, query, status) };
 }
 async function staffChange(guestId, accessToken, action) {
   const event = await staffEvent(accessToken);

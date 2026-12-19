@@ -251,15 +251,21 @@ test("check-in mode: the couple checks guests in with their own account, ushers 
   const ada = await guest(pro, "Ada Guest"), bola = await guest(pro, "Bola Guest", "Yes", 1), declined = await guest(pro, "Declined Guest", "No"), silent = await guest(pro, "Silent Guest", null);
   const plusGuest = await guest(plus, "Plus Guest"), foreign = await guest(other, "Other Wedding Guest");
 
-  // Totals for check-in mode: Plus and Pro only; search only on Pro.
+  // Check-in mode: Plus and Pro only. The couple can search on Plus, like Your events; staff mode (seating, ushers) is Pro.
   assert.equal((await as(request(server).get("/invitations/check-in/organizer/summary"), free)).status, 403);
+  assert.equal((await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(free._id) }), free)).status, 403, "no search on Classic");
   const plusSummary = await as(request(server).get("/invitations/check-in/organizer/summary"), plus);
-  assert.equal(plusSummary.status, 200); assert.equal(plusSummary.body.staffMode, false);
-  assert.equal((await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(plus._id) }), plus)).status, 403, "guest search stays on Pro");
+  assert.equal(plusSummary.status, 200); assert.equal(plusSummary.body.staffMode, false); assert.equal(plusSummary.body.search, true);
+  const plusSearch = await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(plus._id), status: "all" }), plus);
+  assert.equal(plusSearch.status, 200); assert.equal(plusSearch.body.invitations.length, 1);
 
   // The Plus couple scans a pass with their own session: no PIN, recorded as the couple.
   const plusScan = await as(request(server).post(`/invitations/check-in/${plusGuest.checkInToken}`).send({ eventId: String(plus._id) }), plus);
   assert.equal(plusScan.status, 200); assert.equal(plusScan.body.invitation.checkedInVia, "couple"); assert.equal(plusScan.body.invitation.confirmedGuests, 2);
+  // Plus couple: undo and check in by hand from the list.
+  assert.equal((await as(request(server).patch(`/invitations/check-in/staff/${plusGuest._id}/undo`).send({}), plus)).body.invitation.checkedIn, false);
+  const plusManual = await as(request(server).post(`/invitations/check-in/staff/${plusGuest._id}`).send({}), plus);
+  assert.equal(plusManual.status, 200); assert.equal(plusManual.body.invitation.checkedInVia, "couple");
 
   // Pro couple: search without a PIN, manual check-in, undo, all recorded as the couple.
   const search = await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(pro._id), query: "guest", status: "all" }), pro);

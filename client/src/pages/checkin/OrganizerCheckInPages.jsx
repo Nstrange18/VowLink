@@ -20,7 +20,8 @@ export function EventCheckInModePage() {
     exitLabel: 'Back to dashboard',
     async load({ query, status }) {
       const { data } = await api.get(`/events/${id}/check-in`, { params: { q: query || undefined, status } })
-      return { title: data.event?.title, staffMode: data.staffMode, guests: data.staffMode ? data.guests.map(eventGuest) : undefined,
+      // Plus and Pro organizers can search and check in by hand, as on the dashboard; staffMode (Pro) adds seating.
+      return { title: data.event?.title, search: true, staffMode: data.staffMode, guests: data.guests.map(eventGuest),
         totals: { ...data.totals, byOrganizer: data.totals.byOwner } }
     },
     async scan(token) {
@@ -54,8 +55,8 @@ export function WeddingCheckInModePage() {
       async load({ query, status }) {
         const { data } = await api.get('/invitations/check-in/organizer/summary')
         wedding.eventId = data.eventId
-        const guests = data.staffMode ? (await api.post('/invitations/check-in/staff/search', { eventId: wedding.eventId, query, status })).data.invitations.map(weddingGuest) : undefined
-        return { title: data.title, staffMode: data.staffMode, guests, totals: data.totals && { ...data.totals, byOrganizer: data.totals.byCouple } }
+        const guests = data.search ? (await api.post('/invitations/check-in/staff/search', { eventId: wedding.eventId, query, status })).data.invitations.map(weddingGuest) : undefined
+        return { title: data.title, search: Boolean(data.search), staffMode: data.staffMode, guests, totals: data.totals && { ...data.totals, byOrganizer: data.totals.byCouple } }
       },
       async scan(token) { const { data } = await api.post(`/invitations/check-in/${token}`, { eventId: wedding.eventId || undefined }); return { ...data, guest: weddingGuest(data.invitation) } },
       async check(guest) { const { data } = await api.post(`/invitations/check-in/staff/${guest.id}`, {}); return { ...data, guest: weddingGuest(data.invitation) } },

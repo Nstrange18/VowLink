@@ -87,6 +87,9 @@ const isSuperAdminUser = async (authUser) => {
 
 const canUseCheckIn = (user) => ["plus", "pro"].includes(user?.tier || "unpaid");
 const canUseAdvancedCheckIn = (user) => (user?.tier || "unpaid") === "pro";
+// Search, manual check-in and undo match Your events: the couple's own account can use them on
+// Plus and Pro; ushers signing in with the PIN (staff mode) stay a Pro feature.
+const canUseStaffTools = (user, authority) => (authority?.via === "couple" ? canUseCheckIn(user) : canUseAdvancedCheckIn(user));
 
 const requireActiveWorkspace = async (req, res, next) => {
   try {
@@ -525,6 +528,9 @@ router.get("/check-in/organizer/summary", protect, async (req, res) => {
     res.json({
       eventId: String(owner._id),
       title: [owner.partner1Name, owner.partner2Name].filter(Boolean).join(" & ") || "Your wedding",
+      // The couple can search and check guests in by hand on Plus and Pro; staffMode (Pro)
+      // adds seating and usher access.
+      search: true,
       staffMode: canUseAdvancedCheckIn(owner),
       totals: {
         eligible: confirmed.size,
@@ -550,11 +556,10 @@ router.post("/check-in/staff/search", async (req, res) => {
     }
 
     const eventOwner = await User.findById(eventId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in search mode is available on the Pro plan." });
-    }
-
     const hasCheckInAccess = await getStaffAuthority(req, eventId);
+    if (!canUseStaffTools(eventOwner, hasCheckInAccess)) {
+      return res.status(403).json({ message: hasCheckInAccess?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in search mode is available on the Pro plan." });
+    }
     if (!hasCheckInAccess) {
       return res.status(403).json({ message: "Enter the event check-in PIN before searching guests." });
     }
@@ -594,11 +599,10 @@ router.post("/check-in/staff/:id", async (req, res) => {
     }
 
     const eventOwner = await User.findById(invitation.userId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in mode is available on the Pro plan." });
-    }
-
     const authority = await getStaffAuthority(req, invitation.userId);
+    if (!canUseStaffTools(eventOwner, authority)) {
+      return res.status(403).json({ message: authority?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in mode is available on the Pro plan." });
+    }
     if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before checking in guests." });
     }
@@ -632,11 +636,10 @@ router.patch("/check-in/staff/:id/undo", async (req, res) => {
     }
 
     const eventOwner = await User.findById(invitation.userId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in undo is available on the Pro plan." });
-    }
-
     const authority = await getStaffAuthority(req, invitation.userId);
+    if (!canUseStaffTools(eventOwner, authority)) {
+      return res.status(403).json({ message: authority?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in undo is available on the Pro plan." });
+    }
     if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before undoing check-ins." });
     }
@@ -823,8 +826,8 @@ router.patch("/:id/check-in/reset", protect, async (req, res) => {
     }
 
     const user = await User.findById(req.user.id).select("tier");
-    if (!canUseAdvancedCheckIn(user)) {
-      return res.status(403).json({ message: "Check-in reset controls are available on the Pro plan." });
+    if (!canUseCheckIn(user)) {
+      return res.status(403).json({ message: "Check-in reset controls are available on Plus and Pro plans." });
     }
 
     if (!invitation.checkedIn) {

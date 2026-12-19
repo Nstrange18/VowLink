@@ -5,6 +5,7 @@ import { toast } from '../../utils/toast'
 import useQrScanner, { tokenFrom } from '../../utils/useQrScanner'
 import { useConfirm } from '../ui/alert-dialog'
 import Wordmark from '../Wordmark'
+import { initials } from '../../pages/events/EventUi'
 import '../../pages/events/eventSetup.css'
 import '../../pages/events/eventStudio.css'
 import './checkInMode.css'
@@ -12,11 +13,11 @@ import './checkInMode.css'
 // Organizer check-in mode, shared by original weddings and Your events. The organizer's
 // own signed-in account acts as an usher: no PIN, no second sign-in. Each dashboard passes
 // an adapter that talks to its existing check-in endpoints:
-//   load({ query, status }) -> { title, staffMode, totals, guests? }
+//   load({ query, status }) -> { title, search, staffMode, totals, guests? }
 //   scan(token) -> { message, duplicate, guest }      check(guest) / undo(guest) -> { message, guest }
 //   tokenPath: the pass link segment ('check-in' or 'event-check-in'); exitTo, exitLabel.
-// Plans: QR scanning and arrival totals on Plus and Pro; guest search, manual check-in,
-// undo and seating only when staffMode (Pro) is true.
+// Plans: QR scanning, arrival totals, guest search, manual check-in and undo on Plus and Pro
+// (search); seating and usher access only when staffMode (Pro) is true.
 const REFRESH_MS = 15000
 const timeOf = value => value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
 const byLabel = via => via === 'organizer' ? 'by you' : via === 'usher' ? 'by an usher' : ''
@@ -130,19 +131,21 @@ export default function CheckInMode({ adapter }) {
 
     <ScanResult result={result} showSeat={data?.staffMode} />
 
-    {data?.staffMode ? <section className="checkin-search" aria-label="Find a guest">
+    {data?.search ? <section className="checkin-search" aria-label="Find a guest">
       <form className="filter-row" role="search" onSubmit={event => { event.preventDefault(); load() }}>
         <input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a guest by name, phone or category" />
         <div className="segmented" role="group" aria-label="Show">{[['not_checked_in', 'Not in yet'], ['checked_in', 'Checked in'], ['all', 'Everyone']].map(([key, label]) => <button key={key} type="button" aria-pressed={status === key} onClick={() => setStatus(key)}>{label}</button>)}</div>
       </form>
       {data.guests?.length === 0 && <p className="event-muted">No guests match.</p>}
       {data.guests?.length > 0 && <ul className="event-guest-list">{data.guests.map(guest => <li className="event-panel guest-row" key={guest.id}>
-        <div className="guest-copy"><h3>{guest.guestName}</h3><p className="event-muted">{party(guest)}{guest.tableName ? ` · ${guest.tableName}${guest.seatNumber ? `, seat ${guest.seatNumber}` : ''}` : ''}</p>
+        <span className="avatar" aria-hidden="true">{initials(guest.guestName || '?')}</span>
+        <div className="guest-copy"><h3>{guest.guestName}</h3><p className="event-muted">{party(guest)}{data.staffMode && guest.tableName ? ` · ${guest.tableName}${guest.seatNumber ? `, seat ${guest.seatNumber}` : ''}` : ''}</p>
           {guest.checkedIn && <p className="event-muted">In at {timeOf(guest.checkedInAt)} {byLabel(guest.checkedInVia)}</p>}</div>
         <div className="event-guest-actions">{guest.checkedIn ? <button type="button" disabled={Boolean(busy)} onClick={() => undo(guest)}>Undo</button>
           : guest.response === 'Yes' && guest.confirmedGuests > 0 ? <button type="button" className="event-primary" disabled={Boolean(busy)} onClick={() => check(guest)}>{busy === guest.id ? 'Checking in…' : 'Check in'}</button>
           : <span className="chip is-quiet">{guest.response === 'No' ? 'Declined' : 'No RSVP'}</span>}</div>
       </li>)}</ul>}
-    </section> : data && <p className="event-muted checkin-plan-note">Guest search, manual check-in and seating are included in Pro. Scanning entry passes works on your plan.</p>}
+      {!data.staffMode && <p className="event-muted checkin-plan-note">Seating and usher access are included in Pro.</p>}
+    </section> : data && <p className="event-muted checkin-plan-note">Guest check-in is included in Plus and Pro.</p>}
   </main>
 }
