@@ -35,6 +35,18 @@ import WeddingDayParticles from "../components/invitation/WeddingDayParticles";
 import FrameBorder from "../components/invitation/FrameBorder";
 import OrnamentDivider from "../components/invitation/OrnamentDivider";
 import TemplateBackgroundGraphics from "../components/invitation/TemplateBackgroundGraphics";
+// Library designs (the shared VowLink designs) render with the same card, openings and
+// image download as Your events. Without one, the original card below is unchanged.
+import EventInvitationCard from "./events/EventInvitationCard";
+import InvitationOpening from "./events/InvitationOpening";
+import { openingOf } from "./events/invitationOpenings";
+import { weddingEventFromAccount, designSettings } from "./events/weddingAccountEvent";
+import "./events/eventSetup.css";
+import "./events/eventStudio.css";
+import "./events/weddingDesignLibrary.css";
+
+const LIBRARY_MESSAGE = "You are cordially invited to celebrate our wedding.";
+const prefersLessMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const getGuestThemeStorageKey = (slug) => `vowlink_guest_theme_${slug}`;
 
@@ -424,6 +436,12 @@ const InvitePage = ({ setThemePreference }) => {
     };
   }, [isOpen, invitation, customTextSize]);
 
+  // A library design with no opening (or a guest who prefers less motion) opens straight away.
+  useEffect(() => {
+    const choice = invitation?.userId?.inviteDesign;
+    if (choice?.template && (openingOf(choice) === "direct" || prefersLessMotion())) setIsOpen(true);
+  }, [invitation]);
+
   const handleOpenInvitation = () => {
     setIsOpen(true);
     window.scrollTo(0, 0); // Reset scroll to top to center card in viewport
@@ -609,6 +627,19 @@ const InvitePage = ({ setThemePreference }) => {
 
   const handleDownload = async () => {
     if (downloadingRef.current) return;
+    const libraryChoice = invitation?.userId?.inviteDesign;
+    if (libraryChoice?.template) {
+      // The same picture as Your events: the design with the wedding details, never the guest's name.
+      downloadingRef.current = true; setDownloading(true);
+      try {
+        const tools = await import("./events/invitationImage");
+        const options = { event: weddingEventFromAccount(invitation.userId), settings: designSettings(libraryChoice, LIBRARY_MESSAGE) };
+        try { await tools.downloadInvitation(options); toast.success("Invitation image saved."); }
+        catch (error) { toast.error(tools.imageError(error, options.settings)); }
+      } catch { toast.error("We couldn't prepare the invite image. Please try again."); }
+      finally { downloadingRef.current = false; setDownloading(false); }
+      return;
+    }
 
     const cardElement = cardRef.current;
     if (!cardElement) return;
@@ -1092,6 +1123,10 @@ const InvitePage = ({ setThemePreference }) => {
       : priHex;
   const pulseColor = isEnvelopeDark ? envelopeAccentColor : envelopeTextColor;
 
+  // The couple's chosen library design, if any (see WeddingDesignLibrary on the dashboard).
+  const libraryDesign = invitation.userId?.inviteDesign?.template ? designSettings(invitation.userId.inviteDesign, LIBRARY_MESSAGE) : null;
+  const libraryEvent = libraryDesign ? weddingEventFromAccount(invitation.userId) : null;
+
   const isTodayWeddingDay =
     weddingDate &&
     new Date(weddingDate).toDateString() === new Date().toDateString();
@@ -1343,7 +1378,12 @@ const InvitePage = ({ setThemePreference }) => {
       {/* Audio is managed programmatically via audioRef (see useEffect above) */}
 
       {/* Fullscreen Envelope Welcome Overlay */}
-      {!hiddenOverlay && (
+      {libraryDesign && !isOpen && openingOf(libraryDesign) !== "direct" && (
+        <div className="event-onboarding event-embedded">
+          <InvitationOpening event={libraryEvent} settings={libraryDesign} guest={{ guestName: invitation.guestName }} onDone={handleOpenInvitation} />
+        </div>
+      )}
+      {!hiddenOverlay && !libraryDesign && (
         <div
           className={`fixed inset-0 z-50 flex flex-col items-center justify-center transition-all duration-1000 ease-in-out select-none ${
             isOpen
@@ -1537,6 +1577,11 @@ const InvitePage = ({ setThemePreference }) => {
         {/* Section 1: Invitation Card centered vertically in viewport */}
         <section className="download-card-section flex flex-col items-center justify-center py-0 px-4 relative z-10 w-full min-h-screen">
           {/* ═══ THE CARD (this gets downloaded) ═══ */}
+          {libraryDesign ? (
+            <div className="event-onboarding event-embedded legacy-library-card">
+              <EventInvitationCard event={libraryEvent} settings={libraryDesign} guest={{ guestName: invitation.guestName, greeting: invitation.greeting, customMessage: invitation.customMessage }} />
+            </div>
+          ) : (
           <div
             className="w-full flex items-start justify-center relative"
             style={{
@@ -1952,6 +1997,7 @@ const InvitePage = ({ setThemePreference }) => {
               </div>
             </div>
           </div>
+          )}
           {/* ═══ END CARD ═══ */}
         </section>
 

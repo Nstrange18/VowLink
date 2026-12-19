@@ -187,6 +187,25 @@ const userSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    // A design from the shared VowLink library (the 40 designs). Absent means the original
+    // wedding card above (cardTheme, customCardBg and fine-tuning), so invitations made before
+    // December 2026 keep their look until the couple chooses a library design.
+    inviteDesign: {
+      type: new mongoose.Schema({
+        template: { type: String, required: true, maxlength: 60 },
+        accent: { type: String, match: /^#[0-9a-f]{6}$/i, required: true },
+        font: { type: String, enum: ["classic", "modern", "editorial", "script", "signature"], default: "signature" },
+        tone: { type: String, enum: ["light", "dark"], default: "light" },
+        opening: { type: String, enum: ["classic", "modern", "digital", "direct"], default: "classic" },
+        photo: { type: new mongoose.Schema({ url: { type: String, required: true, maxlength: 500 }, storageId: { type: String, required: true, maxlength: 500 }, updatedAt: { type: Date, required: true } }, { _id: false }), default: undefined },
+        updatedAt: { type: Date },
+      }, { _id: false }),
+      default: undefined,
+    },
+    // How plan limits are counted. Absent: the original rule (invitation links), kept for every
+    // plan bought before unified limits launched. "people": the unified rule, for accounts whose
+    // first plan was bought on or after the launch date (UNIFIED_PLAN_LIMITS_FROM).
+    planLimitModel: { type: String, enum: ["people"], default: undefined },
     shortlistedVenues: [
       {
         type: mongoose.Schema.Types.ObjectId,

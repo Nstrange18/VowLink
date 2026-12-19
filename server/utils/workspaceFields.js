@@ -11,13 +11,13 @@ const WEDDING_FIELDS = Object.freeze([
   "couplePhotoUrl", "customShareMessage", "checkInPinHash", "checkInPinUpdatedAt", "coupleOverlayOpacity",
   "musicUrl", "shortlistedVenues", "customTextAlign", "userHasCustomAlignment", "customHorizontalOffset",
   "smartLayoutEnabled", "registryEnabled", "registryBankName", "registryAccountName", "registryAccountNumber",
-  "registryNotes", "honeymoonFundTarget", "weddingEmailSent", "timeline", "aiGeneratedImages", "weddingSite",
+  "registryNotes", "honeymoonFundTarget", "weddingEmailSent", "timeline", "aiGeneratedImages", "weddingSite", "inviteDesign",
 ]);
 const ACCOUNT_IDENTITY_FIELDS = Object.freeze(["email", "password", "role", "resetPasswordToken", "resetPasswordExpires", "accountMode", "displayName", "phone",
   "adminRoles", "accountStatus", "notificationPrefs"]); // last three: platform administration (Milestone 5)
 const ACCOUNT_BILLING_FIELDS = Object.freeze([
   "tier", "honeymoonFundCurrent", "aiCreditsUsed", "aiImageCreditsUsed",
-  "whatsappCloudIncludedSends", "whatsappCloudExtraSends", "whatsappCloudSendsUsed", "whatsappEventSendsUsed",
+  "whatsappCloudIncludedSends", "whatsappCloudExtraSends", "whatsappCloudSendsUsed", "whatsappEventSendsUsed", "planLimitModel",
 ]);
 // weddingEmailClaimedAt is a send lock for the scheduler, not wedding content, so it is never copied into workspaces.
 const ACCOUNT_INTERNAL_FIELDS = Object.freeze(["defaultWorkspaceId", "workspaceMigration", "eventWriteRevision", "weddingEmailClaimedAt"]);

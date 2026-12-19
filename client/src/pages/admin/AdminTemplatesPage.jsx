@@ -5,6 +5,7 @@ import { SettingsProvider, useSettings } from "../../context/SettingsContext";
 import { PREMADE_TEMPLATES, getTemplateLayout } from "../../utils/templateLayouts";
 import AiBackgroundGenerator from "../../components/settings/AiBackgroundGenerator";
 import { Icon } from "@iconify/react";
+import WeddingDesignLibrary from "./WeddingDesignLibrary";
 
 const AdminTemplatesPageContent = () => {
   const location = useLocation();
@@ -295,6 +296,10 @@ const AdminTemplatesPageContent = () => {
           Plain Background (No Design)
         </button>
       </div>
+
+      {storedUser && <WeddingDesignLibrary account={storedUser} />}
+      <h3 className="font-serif text-2xl mb-1">Your original designs</h3>
+      <p className="text-white/40 text-xs sm:text-sm mb-6">The backgrounds and fine-tuning your invitation has always used. They stay exactly as they are, and guests see them whenever no library design is saved above.</p>
 
       <div className="space-y-12">
         {/* Tier 1: Classic Templates */}

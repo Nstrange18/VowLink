@@ -419,3 +419,22 @@ test("J: an original Classic wedding keeps its one invitation link and its compl
   const after = await User.findById(pro._id).lean();
   assert.deepEqual([credits.getWhatsAppWallet(after).complimentaryRemaining, credits.getEventWhatsAppUsage(after).remaining], [99, 0]);
 });
+
+test("K: an original wedding bought after unified limits launch counts people across many links; party sizes count; replies are not capped per link", async () => {
+  const legacyToken = (user) => jwt.sign({ id: user._id, email: user.email, role: "user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  const classic = await User.create({ email: "legacy-people-k@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free", planLimitModel: "people" });
+  const token = legacyToken(classic);
+  const create = (guestName, allowedGuests) => as(request(server).post("/invitations"), token).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests });
+  for (let i = 1; i <= 6; i += 1) assert.equal((await create(`Family ${i}`, 3)).status, 201, `link ${i}`);
+  const over = await create("Family 7", 3);
+  assert.equal(over.status, 403); assert.match(over.body.message, /Classic plan includes 20 guests .* invited 18; this would add 3/);
+  assert.equal((await create("Friend", 2)).status, 201, "exactly 20 people");
+  const link = await mongoose.model("Invitation").findOne({ userId: classic._id, guestName: "Friend" });
+  const grow = await as(request(server).put(`/invitations/${link._id}`), token).send({ allowedGuests: 3 });
+  assert.equal(grow.status, 403, "a larger party on an existing link is limited too");
+  // A grandfathered Classic keeps its single link.
+  const older = await User.create({ email: "legacy-links-k@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free" });
+  const olderCreate = (guestName) => as(request(server).post("/invitations"), legacyToken(older)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests: 8 });
+  assert.equal((await olderCreate("Everyone")).status, 201);
+  assert.equal((await olderCreate("Second")).status, 403);
+});

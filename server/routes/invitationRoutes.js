@@ -1,4 +1,5 @@
 const { publicWeddingSite } = require("../utils/weddingSite");
+const { checkNewInvitations, checkPartyChange } = require("../utils/legacyPlanLimits");
 const express = require("express");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -214,7 +215,7 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
-const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite";
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign";
 router.get("/slug/:slug", async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
@@ -251,6 +252,9 @@ router.get("/slug/:slug", async (req, res) => {
       const site = publicWeddingSite(publicInvitation.userId.weddingSite);
       delete publicInvitation.userId.weddingSite;
       if (site) publicInvitation.userId.weddingSite = site;
+      // Guests get the chosen design and picture address, never the storage key.
+      const design = require("../services/legacyInviteDesign").publicDesign(publicInvitation.userId.inviteDesign);
+      if (design?.template) publicInvitation.userId.inviteDesign = design; else delete publicInvitation.userId.inviteDesign;
       if (!publicInvitation.userId.registryEnabled) {
         for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber", "registryNotes", "honeymoonFundTarget", "honeymoonFundCurrent"]) delete publicInvitation.userId[field];
       }
@@ -575,28 +579,9 @@ router.post("/", protect, async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Limit check based on tier
-    if ((user.tier || "unpaid") === "unpaid") {
-      return res.status(403).json({
-        message: "Choose a plan to activate your wedding workspace before creating live invitations.",
-      });
-    }
-    const count = await Invitation.countDocuments({ userId: req.user.id });
-    if (user.tier === "free" && count >= 1) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 1 invitation link for the Classic plan. Please upgrade to Plus or Pro to create personalized guest links.",
-      });
-    }
-    if (user.tier === "plus" && count >= 100) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 100 invitations for the Plus plan. Please upgrade to Pro for more invitations.",
-      });
-    }
-    if (user.tier === "pro" && count >= 500) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 500 invitations for the Pro plan.",
-      });
-    }
+    // Limit check based on tier: links for plans bought before unified limits, people after (D3).
+    const limitMessage = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), [{ allowedGuests }]);
+    if (limitMessage) return res.status(403).json({ message: limitMessage });
 
     let slug = createSlug(guestName);
     const existing = await Invitation.findOne({ slug });
@@ -648,17 +633,9 @@ router.post("/bulk", protect, async (req, res) => {
       });
     }
 
-    const currentCount = await Invitation.countDocuments({ userId: req.user.id });
-    if (user.tier === "plus" && currentCount + guests.length > 100) {
-      return res.status(403).json({
-        message: `Creating ${guests.length} invitations will exceed your Plus plan limit of 100. Current total: ${currentCount}.`,
-      });
-    }
-    if (user.tier === "pro" && currentCount + guests.length > 500) {
-      return res.status(403).json({
-        message: `Creating ${guests.length} invitations will exceed your Pro plan limit of 500. Current total: ${currentCount}.`,
-      });
-    }
+    const bulkLimit = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(),
+      guests.filter((g) => g?.guestName?.trim()).map((g) => ({ allowedGuests: Number(g.allowedGuests) || 1 })));
+    if (bulkLimit) return res.status(403).json({ message: bulkLimit });
 
     const createdInvitations = [];
     const now = Date.now();
@@ -809,6 +786,12 @@ router.put("/:id", protect, requireActiveWorkspace, async (req, res) => {
 
     if (req.body.senderGroup !== undefined) {
       req.body.createdByPartner = req.body.senderGroup;
+    }
+    // People-counted plans (D3) also limit a larger party on an existing link.
+    if (req.body.allowedGuests !== undefined) {
+      const owner = await User.findById(req.user.id).select("tier planLimitModel plusOnePolicy").lean();
+      const partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), req.params.id, Number(req.body.allowedGuests) || 1);
+      if (partyMessage) return res.status(403).json({ message: partyMessage });
     }
 
     const updated = await Invitation.findByIdAndUpdate(

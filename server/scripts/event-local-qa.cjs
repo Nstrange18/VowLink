@@ -289,7 +289,9 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
       req.method === "GET" &&
       /^\/api\/invitations\/slug\/[^/]+(?:\/wishes)?$/.test(req.path);
     const publicRsvp = req.method === "POST" && req.path === "/api/rsvps";
-    return auth || dashboardRead || publicInvitation || publicRsvp
+    // The shared design library on the original wedding dashboard (December 2026).
+    const designLibrary = /^\/api\/auth\/invite-design(?:\/photo)?$/.test(req.path) && ["GET", "PUT", "DELETE"].includes(req.method);
+    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary
       ? next()
       : res.sendStatus(404);
   });

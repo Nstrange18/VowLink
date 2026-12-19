@@ -35,7 +35,7 @@ beforeEach(() => {
   // Plan changes are conditional on the plan the decision was made from.
   User.findOneAndUpdate.mockReset().mockImplementation(async (filter, update) => {
     const matches = typeof filter.tier === "string" ? filter.tier === user.tier : [null, undefined, "unpaid"].includes(user.tier);
-    if (!matches) return null; user.tier = update.$set.tier; return user;
+    if (!matches) return null; user.tier = update.$set.tier; if (update.$set.planLimitModel) user.planLimitModel = update.$set.planLimitModel; return user;
   });
   log = jest.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -196,6 +196,23 @@ test("real Paystack test numbers for Classic are accepted (152285 paid, 150000 r
   axios.get.mockResolvedValue({ data: { status: true, data: { ...transaction("free", 152285), requested_amount: 150000, fees: 2285 } } });
   expect((await request(server).post("/api/auth/upgrade/verify").send({ tier: "free", reference: "synthetic-reference" })).status).toBe(200);
   expect(user.tier).toBe("free");
+});
+test("a first plan bought after unified limits launch counts people; earlier plans and upgrades keep links (D3)", async () => {
+  const prior = process.env.UNIFIED_PLAN_LIMITS_FROM;
+  try {
+    delete process.env.UNIFIED_PLAN_LIMITS_FROM;
+    user.tier = "unpaid"; delete user.planLimitModel;
+    expect((await webhook({ ...transaction("free", 150000), paid_at: "2027-02-01T10:00:00Z" })).status).toBe(200);
+    expect(user.tier).toBe("free"); expect(user.planLimitModel).toBeUndefined();
+    ledger.clear();
+    process.env.UNIFIED_PLAN_LIMITS_FROM = "2027-01-01T00:00:00Z";
+    user.tier = "unpaid";
+    expect((await webhook({ ...transaction("free", 150000), paid_at: "2026-12-30T10:00:00Z" })).status).toBe(200);
+    expect(user.planLimitModel).toBeUndefined();
+    ledger.clear(); user.tier = "unpaid";
+    expect((await webhook({ ...transaction("free", 150000), paid_at: "2027-01-02T10:00:00Z" })).status).toBe(200);
+    expect(user.tier).toBe("free"); expect(user.planLimitModel).toBe("people");
+  } finally { if (prior === undefined) delete process.env.UNIFIED_PLAN_LIMITS_FROM; else process.env.UNIFIED_PLAN_LIMITS_FROM = prior; delete user.planLimitModel; }
 });
 test("business-paid fee (requested_amount equals amount) still activates", async () => {
   user.tier = "unpaid";

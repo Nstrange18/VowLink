@@ -6,6 +6,7 @@ const User = require("../models/User");
 const LegacyPlanPurchase = require("../models/LegacyPlanPurchase");
 const { PRICING_VERSION } = require("../utils/planPricing");
 const { splitCharge } = require("../utils/paystackAmount");
+const { modelForFirstPurchase } = require("../utils/legacyPlanLimits");
 
 const baseKobo = (transaction) => { const charge = splitCharge(transaction); return charge.status === "invalid" ? transaction.amount : charge.baseKobo; };
 const RANK = Object.freeze({ unpaid: 0, free: 1, plus: 2, pro: 3 });
@@ -43,7 +44,10 @@ async function applyLegacyPlanPayment({ user, transaction, tier, via }) {
   let updated = user, status = decision.status, reason = decision.reason || "";
   if (decision.grant) {
     // Conditional on the plan the decision was made from, so a concurrent change cannot be overwritten.
-    updated = await User.findOneAndUpdate({ _id: user._id, tier: user.tier ?? { $in: [null, "unpaid"] } }, { $set: { tier: decision.grant } }, { new: true });
+    // A first plan bought on or after the unified-limits launch counts people (D3). Plans
+    // bought before, and upgrades of them, keep the rule they were bought under.
+    const model = RANK[current] === 0 && !user.planLimitModel ? modelForFirstPurchase(record.paidAt) : undefined;
+    updated = await User.findOneAndUpdate({ _id: user._id, tier: user.tier ?? { $in: [null, "unpaid"] } }, { $set: { tier: decision.grant, ...(model ? { planLimitModel: model } : {}) } }, { new: true });
     if (!updated) { updated = await User.findById(user._id); status = "needs_review"; reason = "plan_changed_during_payment"; }
   }
   await LegacyPlanPurchase.updateOne({ _id: record._id }, { $set: { status, reviewReason: reason, tierAfter: updated?.tier || current } });

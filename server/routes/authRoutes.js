@@ -456,6 +456,20 @@ router.get("/check-in-pin", protect, async (req, res) => {
 });
 
 // ── CHECK-IN PIN: create/reset event access PIN ─────────────────────────────
+// Shared VowLink library designs for the original wedding dashboard.
+const inviteDesign = require("../services/legacyInviteDesign");
+const designRoute = (work) => async (req, res) => {
+  try { res.json(await work(req)); } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Invitation design error:", error.message);
+    res.status(500).json({ message: "The invitation design could not be saved. Please try again." });
+  }
+};
+router.get("/invite-design", protect, designRoute((req) => inviteDesign.getDesign(req.user.id)));
+router.put("/invite-design", protect, designRoute((req) => inviteDesign.saveDesign(req.user.id, req.body)));
+router.put("/invite-design/photo", protect, designRoute((req) => inviteDesign.setPhoto(req.user.id, req.body)));
+router.delete("/invite-design/photo", protect, designRoute((req) => inviteDesign.removePhoto(req.user.id)));
+
 router.put("/check-in-pin", protect, async (req, res) => {
   try {
     const { pin } = req.body;
