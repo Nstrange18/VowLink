@@ -43,3 +43,13 @@
 .wedding-library .stage-download small { display:block; font-size:12.5px; line-height:1.5; }
 .wedding-library .stage-download .segmented { justify-self:start; }
 .wedding-library .stage-download .btn { grid-column:1 / -1; width:100%; justify-content:center; }
+/* Lettering choices: the same compact cards as the openings, with a type sample. */
+.wedding-library .wl-font-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; }
+.wedding-library .wl-font { position:relative; display:grid; grid-template-columns:38px minmax(0, 1fr); gap:10px; align-items:center; margin:0; padding:10px 12px; border:1px solid var(--event-border); border-radius:14px; background:var(--event-input, rgba(255,255,255,.03)); cursor:pointer; transition:border-color .16s, background-color .16s; }
+.wedding-library .wl-font:hover { border-color:color-mix(in srgb, var(--event-gold, #D8B76A) 35%, var(--event-border)); }
+.wedding-library .wl-font:has(input:checked) { border-color:var(--event-gold, #D8B76A); background:color-mix(in srgb, var(--event-gold, #D8B76A) 9%, transparent); }
+.wedding-library .wl-font:has(input:focus-visible) { outline:2px solid var(--event-gold, #D8B76A); outline-offset:2px; }
+.wedding-library .wl-font input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.wedding-library .wl-font-sample { display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:color-mix(in srgb, var(--event-gold, #D8B76A) 12%, transparent); color:var(--event-gold, #D8B76A); font-size:19px; line-height:1; }
+.wedding-library .wl-colour.event-form { display:grid; gap:8px; }
+.wedding-library .wl-colour .field-hint { margin:0; }

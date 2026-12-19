@@ -2,7 +2,6 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "../../utils/toast";
 import { SettingsProvider, useSettings } from "../../context/SettingsContext";
-import { PREMADE_TEMPLATES, getTemplateLayout } from "../../utils/templateLayouts";
 import AiBackgroundGenerator from "../../components/settings/AiBackgroundGenerator";
 import { Icon } from "@iconify/react";
 import WeddingDesignLibrary from "./WeddingDesignLibrary";
@@ -42,32 +41,6 @@ const AdminTemplatesPageContent = () => {
 
   const hasUnsavedChanges = customCardBg !== savedCardBg || cardTheme !== savedCardTheme;
 
-  const handleSelectTemplate = (template) => {
-    // Every design is open on every plan (19 December 2026).
-    const isLocked = false;
-
-    // Update settings context states
-    setCustomCardBg(template.url);
-    setCardTheme("custom");
-    
-    // Automatically optimize smart alignment & text colors
-    const smartColor = getSmartTextColor("custom", template.url);
-    setCustomTextColor(smartColor);
-    setUserHasCustomTextColor(false);
-
-    const layout = getTemplateLayout("custom", template.url);
-    if (layout && layout.align) {
-      setCustomTextAlign(layout.align);
-      setUserHasCustomAlignment(false); // Reset custom alignment override to use layout config defaults
-    }
-
-    const message = isLocked
-      ? `Previewing "${template.name}". Upgrade before saving it to your live invitation.`
-      : `Selected "${template.name}". Click Save below to apply to invitation!`;
-
-    toast.info(message, { toastId: "template-selected" });
-  };
-
   const handleResetToPlain = () => {
     setCustomCardBg("");
     setCardTheme("plain");
@@ -103,116 +76,6 @@ const AdminTemplatesPageContent = () => {
     setUserHasCustomAlignment(storedUser.userHasCustomAlignment || false);
 
     toast.info("Changes discarded.");
-  };
-
-  // Group templates by tier
-  const freeTemplates = PREMADE_TEMPLATES.filter((t) => t.tier === "free" && !t.onlyInGallery);
-  const plusTemplates = PREMADE_TEMPLATES.filter((t) => t.tier === "plus");
-  const proTemplates = PREMADE_TEMPLATES.filter((t) => t.tier === "pro");
-
-  const renderTemplateCard = (t) => {
-    const isCurrentlySaved = savedCardTheme === "custom" && savedCardBg === t.url;
-    const isSelectedPendingSave = cardTheme === "custom" && customCardBg === t.url && !isCurrentlySaved;
-    const isSelected = isCurrentlySaved || isSelectedPendingSave;
-    const isLocked = false;
-
-    // Tier specific card styling
-    let cardStyle = "border-white/10 bg-slate-950/20";
-
-    if (t.tier === "free") {
-      cardStyle = isSelected
-        ? "border-[#D8B76A] ring-2 ring-[#D8B76A] bg-[#D8B76A]/5"
-        : "border-slate-800 hover:border-slate-700 bg-slate-900/40";
-    } else if (t.tier === "plus") {
-      cardStyle = isSelected
-        ? "border-[#7FA6D9] ring-2 ring-[#7FA6D9] bg-[#7FA6D9]/5"
-        : "border-blue-900/30 hover:border-blue-900/60 bg-blue-950/10 shadow-[0_4px_12px_rgba(30,58,138,0.15)]";
-    } else if (t.tier === "pro") {
-      cardStyle = isSelected
-        ? "border-[#D8B76A] ring-2 ring-[#D8B76A] bg-[#D8B76A]/5 shadow-[0_0_20px_rgba(216,183,106,0.15)]"
-        : "border-amber-950/20 hover:border-amber-950/50 bg-amber-950/5 shadow-[0_8px_20px_rgba(216,183,106,0.05)]";
-    }
-
-    return (
-      <div
-        key={t.name}
-        className={`template-gallery-card group relative rounded-2xl border p-3 flex flex-col transition-all duration-300 ${cardStyle} ${
-          isLocked ? "opacity-85" : "hover:-translate-y-1"
-        }`}
-      >
-        {/* Template Image */}
-        <div className="template-gallery-image relative aspect-608/580 w-full rounded-xl overflow-hidden bg-slate-900 shadow-inner">
-          <img
-            src={t.preview}
-            alt={t.name}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-          <div className={`absolute inset-0 transition ${
-            isLocked ? "bg-slate-950/70 backdrop-blur-[1px]" : "bg-linear-to-t from-slate-950 via-transparent to-transparent opacity-60"
-          }`} />
-
-          {isLocked && !isSelectedPendingSave && !isCurrentlySaved && (
-            <span className="absolute top-3 right-3 z-10 rounded-md bg-[#070A13]/90 px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-[#D8B76A] shadow-sm">
-              Locked
-            </span>
-          )}
-
-          {/* Active selection badge */}
-          {isCurrentlySaved && (
-            <div className="absolute top-3 right-3 bg-[#D8B76A] text-[#070A13] text-[9px] font-bold px-2 py-0.5 rounded-md shadow-md shadow-[#D8B76A]/20">
-              Active Design
-            </div>
-          )}
-          {isSelectedPendingSave && (
-            <div className="absolute top-3 right-3 z-10 bg-amber-500/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-md shadow-md animate-pulse">
-              Selected
-            </div>
-          )}
-        </div>
-
-        {/* Info & Select button */}
-        <div className="mt-3 flex-1 flex flex-col justify-between">
-          <div className="mb-3 text-left">
-            <h4 className="text-xs font-bold font-serif text-white tracking-wide">{t.name}</h4>
-            <p className="text-[9px] text-white/40 mt-0.5 uppercase tracking-widest">Pre-made template</p>
-          </div>
-
-          {isCurrentlySaved ? (
-            <div className="w-full py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest text-[#D8B76A] border border-[#D8B76A]/30 bg-[#D8B76A]/10 flex items-center justify-center gap-2 select-none">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D8B76A] animate-ping" />
-              <span className="inline-flex items-center gap-1">
-                In Use <Icon icon="lucide:check" className="h-3.5 w-3.5" />
-              </span>
-            </div>
-          ) : isSelectedPendingSave ? (
-            <button
-              type="button"
-              onClick={() => handleSelectTemplate(t)}
-              className="w-full py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-[#D8B76A] text-[#070A13] cursor-pointer shadow-md"
-            >
-              Selected (Unsaved) ⏳
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleSelectTemplate(t)}
-              className={`w-full py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all duration-300 cursor-pointer ${
-                isLocked
-                  ? "bg-amber-400/10 border border-amber-400/20 text-[#D8B76A] hover:bg-amber-400/25"
-                  : "bg-white/5 border border-white/10 hover:bg-white/10 text-white"
-              }`}
-            >
-              {isLocked ? (
-                <span className="inline-flex items-center justify-center gap-1.5">
-                  Preview Design <Icon icon="lucide:eye" className="h-3.5 w-3.5" />
-                </span>
-              ) : "Use Template"}
-            </button>
-          )}
-        </div>
-      </div>
-    );
   };
 
   const WEDDING_COLORS = [
@@ -258,70 +121,38 @@ const AdminTemplatesPageContent = () => {
           >
             <Icon icon="lucide:arrow-left" className="w-3 h-3 text-[#D8B76A]" /> Back to Settings
           </Link>
-          <h2 className="font-serif text-3xl sm:text-4xl">Themes & Templates Gallery</h2>
+          <h2 className="font-serif text-3xl sm:text-4xl">Invitation designs</h2>
           <p className="text-white/40 text-xs sm:text-sm mt-1 leading-relaxed">
-            Browse all our gorgeous pre-made invitation layouts. Select a design matching your wedding aesthetics.
+            Choose any of the 88 designs, original or new. Every one is open on every plan.
           </p>
         </div>
 
-        {/* Plain background choice option */}
-        <button
-          type="button"
-          onClick={handleResetToPlain}
-          className={`px-5 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider border transition cursor-pointer shrink-0 ${
-            cardTheme === "plain"
-              ? "bg-[#D8B76A] text-[#070A13] border-[#D8B76A] font-bold"
-              : "bg-white/5 text-white/70 border-white/10 hover:bg-white/10"
-          }`}
-        >
-          Plain Background (No Design)
-        </button>
       </div>
 
       {storedUser && <WeddingDesignLibrary account={storedUser} />}
-      <h3 className="font-serif text-2xl mb-1">Your original designs</h3>
-      <p className="text-white/40 text-xs sm:text-sm mb-6">The backgrounds and fine-tuning your invitation has always used. They stay exactly as they are, and guests see them whenever no library design is saved above.</p>
+      {/* The original card: every original background is now in the one picker above. This keeps
+          the couple's own card, with its fine-tuning, reachable and explains how it relates. */}
+      <section className="original-card-panel mb-10 rounded-2xl border border-white/10 bg-[#0D1220] p-5 sm:p-6" aria-labelledby="original-card-title">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-2xl">
+            <h3 id="original-card-title" className="font-serif text-2xl">Your original card</h3>
+            <p className="mt-1 text-sm leading-relaxed text-white/55">
+              Every original background is now in the picker above, with the same preview, openings and image download as the new designs. Your original card is kept as it was, with the text sizes, positions and colours you fine-tuned in Settings. Guests see it whenever no design is saved above.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link to="/admin/settings" className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white/80 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A]">
+              <Icon icon="lucide:sliders-horizontal" className="h-4 w-4" />Fine-tune in Settings
+            </Link>
+            <button type="button" onClick={handleResetToPlain} aria-pressed={cardTheme === "plain"}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold transition ${cardTheme === "plain" ? "border-[#D8B76A] bg-[#D8B76A] text-[#070A13]" : "border-white/10 bg-white/5 text-white/80 hover:border-[#D8B76A]/50 hover:text-[#D8B76A]"}`}>
+              <Icon icon="lucide:square" className="h-4 w-4" />Plain card, no background
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="space-y-12">
-        {/* Tier 1: Classic Templates */}
-        <div className="space-y-4">
-          <div className="border-b border-white/5 pb-2">
-            <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A] flex items-center gap-2">
-              <Icon icon="lucide:flower" className="w-4 h-4 text-emerald-400 shrink-0" /> Classic Collection
-              <span className="text-[9px] lowercase font-normal tracking-wide text-white/40">
-                (Floral and Minimalist)
-              </span>
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {freeTemplates.map(renderTemplateCard)}
-          </div>
-        </div>
-
-        {/* Tier 2: Plus Templates */}
-        <div className="space-y-4">
-          <div className="border-b border-white/5 pb-2">
-            <h3 className="text-sm font-semibold uppercase tracking-widest text-[#7FA6D9] flex items-center gap-2">
-              <Icon icon="lucide:star" className="w-4 h-4 text-blue-400 shrink-0" /> Gallery Collection
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {plusTemplates.map(renderTemplateCard)}
-          </div>
-        </div>
-
-        {/* Tier 3: Pro Templates */}
-        <div className="space-y-4">
-          <div className="border-b border-white/5 pb-2">
-            <h3 className="text-sm font-semibold uppercase tracking-widest text-[#F2D894] flex items-center gap-2">
-              <Icon icon="lucide:gem" className="w-4 h-4 text-amber-400 shrink-0" /> Luxury Collection
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {proTemplates.map(renderTemplateCard)}
-          </div>
-        </div>
-
         {/* AI Invitation Background Generator */}
         <div className="space-y-4" id="ai-backgrounds">
           <div className="border-b border-white/5 pb-2">

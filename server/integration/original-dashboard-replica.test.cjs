@@ -151,3 +151,17 @@ test("editing a guest link changes only the allowed fields, and only on the coup
   const unpaidLink = await Invitation.create({ userId: unpaid._id, guestName: "Unpaid guest", slug: "unpaid-guest-link", greeting: "Dear", customMessage: "Join us" });
   assert.equal((await as(request(server).put(`/invitations/${unpaidLink._id}`), unpaid).send({ guestName: "Changed" })).status, 403);
 });
+
+test("the one Templates picker saves an original design or a library design, and returns to the original card", async () => {
+  const couple1 = await couple("picker@example.test", { tier: "free", cardTheme: "custom", customCardBg: "/Free Plan Vowlink/sample.webp", customTextSizeTitle: 1.3 });
+  const put = (design) => as(request(server).put("/auth/invite-design"), couple1).send({ design });
+  const original = await put({ template: "original-stardust", accent: "#a8566a", font: "signature", tone: "dark", opening: "modern" });
+  assert.equal(original.status, 200, JSON.stringify(original.body));
+  assert.equal(original.body.design.template, "original-stardust"); assert.equal(original.body.design.opening, "modern");
+  assert.equal((await put({ template: "aurora", accent: "#1f3a5f", font: "classic", tone: "light", opening: "direct" })).status, 200);
+  assert.equal((await put({ template: "not-a-design", accent: "#1f3a5f" })).status, 400);
+  // Returning to the original card keeps its background and fine-tuning.
+  assert.equal((await put(null)).status, 200);
+  const saved = await User.findById(couple1._id).lean();
+  assert.equal(saved.inviteDesign, undefined); assert.equal(saved.customCardBg, "/Free Plan Vowlink/sample.webp"); assert.equal(saved.customTextSizeTitle, 1.3);
+});

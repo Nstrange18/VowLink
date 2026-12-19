@@ -4,7 +4,7 @@
 // sets a design on an account that has not asked for one.
 const User = require("../models/User");
 const { mediaStorage, parseImageUpload } = require("./mediaStorage");
-const { LIBRARY_TEMPLATES, INVITATION_OPENINGS } = require("../utils/eventInvitationContracts");
+const { INVITATION_TEMPLATES, INVITATION_OPENINGS } = require("../utils/eventInvitationContracts");
 
 const ORIGINAL = "__original__";
 const FONTS = ["classic", "modern", "editorial", "script", "signature"];
@@ -39,7 +39,7 @@ async function saveDesign(accountId, input) {
   } else {
     if (!design || typeof design !== "object" || Array.isArray(design) || Object.keys(design).some((key) => !["template", "accent", "font", "tone", "opening"].includes(key))) throw fail(400, "Check the invitation design.");
     const { template, accent, font = "signature", tone = "light", opening = "classic" } = design;
-    if (!LIBRARY_TEMPLATES.includes(template) || typeof accent !== "string" || !/^#[0-9a-f]{6}$/i.test(accent) ||
+    if (!INVITATION_TEMPLATES.includes(template) || typeof accent !== "string" || !/^#[0-9a-f]{6}$/i.test(accent) ||
         !FONTS.includes(font) || !["light", "dark"].includes(tone) || !INVITATION_OPENINGS.includes(opening)) throw fail(400, "Check the invitation design.");
     if (template === "artwork" && !user.inviteDesign?.photo) throw fail(400, "Upload your artwork before choosing it.");
     user.inviteDesign = { template, accent, font, tone, opening, ...(user.inviteDesign?.photo ? { photo: user.inviteDesign.photo.toObject() } : {}), updatedAt: new Date() };

@@ -73,7 +73,9 @@ describe("library designs on the original wedding dashboard", () => {
     const saved = await design.saveDesign("u1", { design: { template: "aurora", accent: "#1f3a5f", font: "signature", tone: "dark", opening: "digital" } });
     expect(user.save).toHaveBeenCalled();
     expect(saved.design).toMatchObject({ template: "aurora", opening: "digital" });
-    await expect(design.saveDesign("u1", { design: { template: "original-stardust", accent: "#1f3a5f" } })).rejects.toMatchObject({ status: 400 });
+    // Original designs are in the one picker too (19 December 2026); unknown ids are still refused.
+    await expect(design.saveDesign("u1", { design: { template: "original-stardust", accent: "#1f3a5f" } })).resolves.toMatchObject({ design: { template: "original-stardust" } });
+    await expect(design.saveDesign("u1", { design: { template: "not-a-design", accent: "#1f3a5f" } })).rejects.toMatchObject({ status: 400 });
     await expect(design.saveDesign("u1", { design: { template: "aurora", accent: "red" } })).rejects.toMatchObject({ status: 400 });
     await expect(design.saveDesign("u1", { design: { template: "artwork", accent: "#1f3a5f" } })).rejects.toMatchObject({ status: 400, message: /Upload your artwork/ });
     await expect(design.saveDesign("u1", { design: { template: "aurora", accent: "#1f3a5f" }, tier: "pro" })).rejects.toMatchObject({ status: 400 });
