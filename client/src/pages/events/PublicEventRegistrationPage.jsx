@@ -11,6 +11,7 @@ import InvitationScene from './InvitationScene'
 import './eventStudio.css'
 import './eventSetup.css'
 import useErrorToast from '../../utils/useErrorToast'
+import MadeWithVowLink from '../../components/invitation/MadeWithVowLink'
 
 // Open registration for a public event. Registrants get their own personal
 // invitation link (RSVP, details and entry pass); nothing about other guests
@@ -76,5 +77,6 @@ function Registration({ slug }) {
       </div>
     </section>
     {data && <div className="invite-sections"><EventPublicSections data={{ ...data, guest: { guestName: '' }, response: null, entry: null }} /></div>}
+    {data?.settings?.footer === 'shown' && <MadeWithVowLink />}
   </main>
 }

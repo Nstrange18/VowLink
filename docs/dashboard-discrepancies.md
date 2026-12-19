@@ -1,120 +1,127 @@
 # Parity review: original wedding dashboard and Your events
 
-19 December 2026. This replaces the morning's list of 15 differences. Only two things were
-changed in this round: the gallery (now one shared Gallery & Memories feature) and the guest
-link security issue. Everything else below is a report for your decision.
+Updated 19 December 2026, after the final entitlement and compatibility round. This replaces
+the earlier list. Nothing below was built automatically; each item is for your decision.
 
-Each area is marked as one of:
+## Closed today
 
-- **Same**: both dashboards behave alike.
-- **Missing**: one side does not have it at all.
-- **Hidden or restricted**: it exists but is behind a plan or not easy to find.
-- **Different**: both have it, built differently.
+These are no longer differences:
 
-The last column says whether it should become one shared feature or stay specific to one side.
+- **Invitation designs:** all 88 designs are open on every plan on both dashboards. The
+  original Templates page now has a single picker with the shared preview, openings, colour,
+  lettering and image download.
+- **Gallery & Memories:** one shared feature on both dashboards, with the same allowances on
+  both: Classic 3, Plus 10, Pro 25. All three layouts and every control are open on every paid
+  plan. Photos are optimized on the server (see "Gallery image optimization" below).
+- **Ornament colours, maps and directions:** open on every plan on both dashboards. Event
+  directions now open the same map picker as the original page (Google Maps, Apple Maps or
+  Waze).
+- **Branding:** the subtle "Made with VowLink" footer shows by default on new invitations,
+  and any paid plan can hide it on both dashboards. Published invitations keep their current
+  look until the organizer chooses an option.
+- **Guest link edits and gallery deletes** are allow-listed and owner-checked (fixed earlier
+  today).
 
-| Area | Original wedding dashboard | Your events | Status | Recommendation |
-| --- | --- | --- | --- | --- |
-| Gallery and slideshow | Slideshow of Memories, Plus 5 and Pro 15 photos | Gallery existed but was locked until a plan was bought, and was a plain stage with arrows | **Fixed in this round** | Unified (see below) |
-| Invitation designs | 88 designs | 88 designs | **Fixed in this round**: open on every plan on both | Unified; next, one picker on the original Templates page (approved 19 December) |
-| Background music | Soundtrack or own file, starts on the guest's tap, Plus and Pro | None | Missing on events | Unify, with the same "starts on the guest's tap" rule and the same plans |
-| Wishes | Guests leave wishes on the page, shown in a wall | Wishes with moderation (approve or hide) | Different | Unify on the events version: moderation is better for every event |
-| Gifts and registry | Bank details plus a honeymoon fund paid through Paystack | Bank details only (gift payments switched off) | Restricted on events | Keep separate for now. Online gift payments move real money and need their own review |
-| Schedule | Wedding timeline (order of the day) | Schedule with times, next-day items and locations | Different | Unify on the events version, with wedding defaults |
-| Guest management | One link per guest, bulk create on Plus and Pro, sender group (bride, groom, both) | Guest list with CSV import and checks, open registration links | Different | Unify the list and import; keep sender group as a wedding-only field |
-| RSVP and party sizes | Allowed guests per link, RSVP form | Same RSVP form, people counted toward the plan's people limit | Different limits | Closes when you choose a launch date for people-based limits (`UNIFIED_PLAN_LIMITS_FROM`, still unset) |
-| QR check-in and ushers | Plus check-in, Pro staff (usher) check-in with PIN | Plus check-in, Pro staff check-in with PIN | Same | Already aligned; could share one screen later |
-| Seating | Pro seating chart | Pro seating tables | Same plan, separate code | Unify the screen later; low risk |
-| Notifications and reminders | Pro bulk WhatsApp reminders (Cloud API, 100 complimentary sends) | In-app notifications; One-Send WhatsApp with purchased credits; manual WhatsApp share with a 24-hour reminder cooldown | Different | Keep separate as decided on 18 December (D1) |
-| Invitation customization | Colours, lettering, own artwork, couple portrait page background | Colours, lettering, own artwork, line colour for originals, cover photo | Mostly same | Couple portrait page background stays a wedding guest-page feature |
-| Animations | Envelope opening on original designs; library designs use the four openings | Four openings | Same for library designs | Keep the approved openings; the one-picker work brings them to originals too |
-| Image downloads | Invitation image download | Invitation image download | Same | Already aligned |
-| Entitlements | Plan per account (Classic, Plus, Pro) | Plan per event | Different by design | Keep: an event plan never transfers, and existing wedding plans are preserved |
-| Countdown, map picker, wedding-day banner | On the original guest page | Date, venue and schedule only | Missing on events | Unify the countdown and map picker; the banner is wedding-only |
-| Guest light and dark switch | Guests can switch | Follows the design | Missing on events | Unify |
-| Postpone, cancel, archive, clean-up | None | Full lifecycle with guest notices | Missing on originals | Event-specific for now |
-| Time zones, online and hybrid events | None | Yes | Missing on originals | Event-specific |
-| AI wording and AI backgrounds | Credits | None | Missing on events | Decide later |
+## Remaining differences
 
-## What changed in this round
+### 1. Genuine missing functionality
 
-### 1. Designs open on every plan
+| Area | Original wedding dashboard | Your events | Suggestion |
+| --- | --- | --- | --- |
+| Background music | Soundtrack or own file, starts on the guest's tap (Plus, Pro) | None | Share it, with the same tap-to-start rule and plans |
+| Countdown on the guest page | Live countdown | Days-to-go countdown in the "at a glance" card | Mostly closed; align the look if you want them identical |
+| Guest light and dark switch | Guests can switch | Follows the design's tone | Share it |
+| Wishes moderation | Wall without moderation | Approve or hide each wish | Bring moderation to original weddings |
+| Schedule | Wedding timeline | Schedule with times, next-day items and locations | Move original weddings to the events schedule with wedding defaults |
+| Guest list import | Bulk create on Plus and Pro | CSV import with checks, open registration links | Share the import; keep sender group as a wedding-only field |
+| Postpone, cancel, archive and clean-up | None | Full lifecycle with guest notices | Add to original weddings if couples ask |
+| AI wording and AI backgrounds | Credits (AI generation is switched off for launch) | None | Decide after launch |
 
-All 88 designs, colour and lettering changes, and custom invitation artwork are open on every
-plan on both dashboards, including free preparation before a plan is bought. The original
-Free/Plus/Pro design locks are gone on the server (`PUT /auth/me`, event invitation
-publishing) and in the screens (Settings, Templates, Billing, the event builder and gallery).
-Plans now differ by capacity, features and automation. Prices are unchanged: Classic ₦1,500
-for 20 people, Plus ₦2,000 for 100, Pro ₦5,000 for 500. The people-limit launch date is still
-unset.
+### 2. Intentional event-specific differences
 
-Kept as plan features because they are guest-page features rather than design: page
-background templates and the couple portrait background, music, the gallery, check-in,
-seating and WhatsApp tools.
-
-Three things on the original guest page still differ for Classic accounts and were left alone
-so that published invitations do not change: decorative ornaments and the envelope accent use
-default colours, the "Powered by VowLink" mark shows, and the map picker is hidden. These need
-your decision.
-
-### 2. Gallery & Memories (one feature for both dashboards)
-
-**Why it was missing on events.** The event gallery existed, but the menu showed it locked
-until the event had Plus or Pro, and it was a plain picture stage. The original Slideshow of
-Memories was much richer.
-
-**What it does now, on both dashboards:**
-
-- Upload, replace (keeps the photo's place and caption), remove and reorder.
-- Optional captions, up to 140 characters.
-- Your own heading and an optional line under it. Defaults by event type: Our Memories
-  (wedding), Through the Years (birthday), Event Highlights (conference), Gallery (custom).
-  Original weddings keep "Love Story · Our Gallery" until the couple writes their own, so
-  existing galleries look the same.
-- Show or hide the section without losing photos.
-- A live guest preview in the editor.
-- Three layouts: the original slideshow (same crossfade, 4-second autoplay, counter, arrows,
-  progress bars and thumbnails), grid and masonry. Autoplay pauses on hover, on focus, in a
-  background tab, and is off for guests who prefer less motion. There is no audio.
-
-The invitation cover photo stays separate and does not count toward the gallery. Limits are
-unchanged: Classic 0, Plus 5, Pro 15. Existing wedding galleries keep their photos, order and
-look; the new settings are only stored when a couple changes them.
-
-### 3. Guest link security
-
-`PUT /api/invitations/:id` now saves only an explicit allow-list: guest name, greeting,
-personal message, phone number, category, sender group and allowed guests, each checked for
-type and length. The owner, link address, check-in token and history, RSVP state, WhatsApp
-records and revisions can no longer be changed from the browser. Another couple's link
-returns "not found".
-
-While testing this I found a second, more serious problem in the same area and fixed it:
-`DELETE /api/auth/gallery-photo` deleted any stored photo whose address it was given, from
-any signed-in account. It now deletes only photos in the caller's own gallery.
-
-Both have regression tests in `server/integration/original-dashboard-replica.test.cjs`.
-
-## Gallery limits of 3, 10 and 25: what it would mean (not changed)
-
-| | Today (0 / 5 / 15) | Option (3 / 10 / 25) |
+| Area | Difference | Why it stays |
 | --- | --- | --- |
-| Most photos per invitation | 15 | 25 |
-| Storage per full Pro gallery | about 4 to 9 MB on originals (cropped to WebP, 250 to 600 KB each); up to 75 MB on events | about 7 to 15 MB on originals; up to 125 MB on events |
-| Classic | No gallery | Gains a 3-photo gallery |
+| Plans | Per account on original weddings, per event on events | An event plan never transfers, and existing wedding plans are preserved |
+| Couple portrait page background | Original weddings only | A wedding guest-page feature |
+| Wedding-day banner and sender group (bride, groom, both) | Original weddings only | Wedding-only concepts |
+| Time zones, online and hybrid events | Events only | Original weddings are in-person, single-time-zone |
+| Opening suggestions by event type | Events suggest an opening per type | Original weddings default to the envelope they always had |
+| Gallery default headings | "Love Story / Our Gallery" on original weddings; per-type headings on events | Existing galleries keep their look |
 
-- **Storage and delivery.** Photos are stored on Cloudinary. Original weddings crop and convert
-  photos to WebP in the browser before upload. Event uploads are stored as sent, up to 5 MB
-  each. Before raising limits, events should resize and convert to WebP the same way, which
-  cuts storage and guest data use by roughly four to ten times. Delivery cost grows with each
-  guest who opens the gallery, so the larger Pro gallery matters most on big guest lists.
-- **Guest experience.** 25 photos is still comfortable in the slideshow (thumbnails scroll),
-  grid and masonry. Photos already load lazily.
-- **Code changes needed.** Raise `GALLERY_MAX_PHOTOS` (15 to 25) in
-  `server/utils/workspaceFeatures.js`, the plan limits in `server/utils/eventPlans.js`,
-  `normalizeGalleryLimit` in `server/routes/authRoutes.js`, the original Settings screen
-  copy, Billing copy and the plan tests. Giving Classic a gallery also means unlocking the
-  original gallery editor for Classic.
-- **Pricing.** At current prices, Classic gaining 3 photos is a small storage cost per event.
-  The bigger risk is Pro galleries at 25 photos stored at full size on events, which the WebP
-  conversion above addresses.
+### 3. Commercial entitlement differences
+
+| Area | Original wedding dashboard | Your events | Note |
+| --- | --- | --- | --- |
+| People limits | Classic 20, Plus 100, Pro 500 people, counted per link today | Counted as people (party sizes) | Closes on the launch date for people-based limits (`UNIFIED_PLAN_LIMITS_FROM`, still unset) |
+| WhatsApp | Pro bulk reminders with 100 complimentary sends | One-Send with purchased credits; manual share with a 24-hour cooldown | Kept separate as decided on 18 December |
+| Gifts | Bank details plus a honeymoon fund paid through Paystack | Bank details only; gift payments off | Online gift payments need their own review |
+| Music and page backgrounds | Plus and Pro (Pro for some backgrounds) | Not on events | Decide the plan if music comes to events |
+| Unpaid preparation | Gallery read-only; footer cannot be hidden | Gallery locked until a plan; footer cannot be hidden | Same rule, different screens |
+
+### 4. Security or reliability issues
+
+| Issue | Risk | Suggestion |
+| --- | --- | --- |
+| `POST /api/auth/upload` (couple photo, music, custom backgrounds) accepts any file type up to the 50 MB request limit and stores it on Cloudinary, with no content check | A signed-in account can store arbitrary files | Give each purpose its own checked route, as the gallery now has |
+| `PUT /api/auth/me` accepts any address for `musicUrl`, `couplePhotoUrl` and `customCardBg` | A couple can point their own page at outside content; it does not affect other couples | Accept only VowLink-issued or built-in addresses |
+| Invitation cover photos and the original "Your own artwork" upload are checked but stored as sent (up to 5 MB, metadata kept) | Larger pages; a phone photo's location may stay in the file | Reuse the gallery optimizer for these uploads |
+| Photo optimization runs on the API server (about 2 to 5 seconds per full-size phone photo on this 4-core laptop under load) | Many uploads at once could slow other requests | Watch it after launch; move to a small worker queue if needed |
+| `sharp` is a native module | The server's deploy must install the right platform build | Run `npm ci` on the target platform, as usual |
+| Gallery photos stored before today are not re-optimized | None for guests (they already work); some older event photos are large | Leave them, as asked; optional one-off clean-up later with the organizer's consent |
+| Event upload rate limit raised from 40 to 100 per 15 minutes per IP | Needed for 25-photo galleries plus replacements | Fine for launch |
+
+### 5. Minor visual differences
+
+| Area | Difference |
+| --- | --- |
+| Guest page chrome | Original weddings use their own page and card layout; events use the shared event page |
+| Map picker styling | The same picker, drawn in the original dark style on both |
+| Settings layout | Original Settings uses numbered panels and tabs; the event builder uses numbered sections |
+| Footer placement | Under the original invitation's last section; under the event page's sections |
+| Old "Powered by VowLink" card mark | Still on Classic original invitations that have not chosen an option, so they look the same as before |
+
+## Gallery image optimization
+
+Every new gallery photo on both dashboards goes through `server/services/imageOptimizer.js`
+before storage:
+
+- The real file content is decoded. Anything that is not a JPEG, PNG or WebP, does not match
+  its declared type, is under 200 pixels on its shortest side, is more than 8:1, or is over
+  50 megapixels is refused. Uploads can be up to 12 MB.
+- The photo is turned upright from its EXIF orientation and shrunk only if its long edge is
+  over 2560 pixels. It is saved as WebP (quality 82 for photos, 90 with full alpha for images
+  with transparency). All metadata is dropped: EXIF, GPS location, XMP and comments.
+- A WebP under 900 KB, with no metadata and within 2560 pixels, is stored as it came, so it
+  is not recompressed.
+- Original-dashboard gallery photos now go through `POST /api/auth/gallery-photo`, which
+  records each upload as the couple's own. A photo can only join a gallery from that list, so
+  nobody can add, and then delete, a file that belongs to someone else.
+
+Measured on representative photographs: Windows' own wallpaper photographs, re-encoded the way
+phones and the dashboard produce them. Quality is measured at display size against the
+original. PSNR above 40 dB and SSIM above 0.97 are visually indistinguishable.
+
+| Test image | Before | After | Smaller by | Stored size | Metadata after | PSNR | SSIM |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Phone photo 1, JPEG 4032×3024 with GPS | 1,475 KB | 259 KB | 82% | 2560×1920 | none | 43.3 dB | 0.980 |
+| Phone photo 2, stored sideways (EXIF orientation 6) | 1,303 KB | 278 KB | 79% | 1920×2560, upright | none | 41.9 dB | 0.976 |
+| Phone photo 3, JPEG 4032×3024 with GPS | 1,273 KB | 144 KB | 89% | 2560×1920 | none | 46.0 dB | 0.992 |
+| Dashboard crop, JPEG 2400×2400 | 364 KB | 94 KB | 74% | 2400×2400 | none | 45.8 dB | 0.991 |
+| PNG photo 3000×2000 | 3,816 KB | 76 KB | 98% | 2560×1707 | none | 45.8 dB | 0.985 |
+| PNG with transparency 1600×1600 | 2,200 KB | 231 KB | 90% | 1600×1600, alpha kept | none | 52.1 dB | 0.998 |
+| Already optimized WebP 1600×1200 | 107 KB | 107 KB | kept as it came | 1600×1200 | none | n/a | n/a |
+
+A full 25-photo Pro gallery is now roughly 4 to 7 MB, instead of up to 125 MB at the old
+event upload size.
+
+## Published invitations
+
+Nothing changes for a published invitation until its organizer chooses:
+
+- Original weddings store guest page options only when the couple picks one in Settings. Until
+  then, Classic keeps default ornament colours, venue text without the map picker and its old
+  card mark, and Plus and Pro keep their colours, maps and no footer.
+- Events published before the footer existed keep no footer until the organizer switches it
+  on.
+- Existing gallery photos, order, captions and layouts are untouched, and no gallery is
+  shortened.
