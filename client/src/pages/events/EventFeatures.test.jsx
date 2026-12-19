@@ -163,7 +163,7 @@ test('check-in panel shows entry QR only for confirmed guests and checks a guest
   await user.click(within(first).getByRole('button', { name: 'Entry QR' }))
   expect(await screen.findByAltText('Entry QR code for Guest One')).toBeTruthy()
   await user.click(within(first).getByRole('button', { name: 'Check in' }))
-  await screen.findByText('Guest One: Guest checked in successfully.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Guest One: Guest checked in successfully.'))
   expect(api.post).toHaveBeenCalledWith('/events/W1/check-in/g1')
 })
 

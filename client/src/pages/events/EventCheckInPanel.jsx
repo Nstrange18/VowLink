@@ -7,6 +7,7 @@ import { FeatureLocked } from './EventContentEditors'
 import { entryUrl, useQrImage } from './eventQr'
 import { initials, Sheet } from './EventUi'
 import useErrorToast from '../../utils/useErrorToast'
+import { toast } from '../../utils/toast'
 import { confirmDialog } from '../../components/ui/alert-dialog'
 import '../../components/checkin/checkInMode.css'
 
@@ -27,7 +28,6 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const [status, setStatus] = useState('all')
   const [error, setError] = useState('')
   useErrorToast(error, { title: 'Check-in problem' })
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [pin, setPin] = useState('')
   const [qrGuest, setQrGuest] = useState(null)
@@ -49,10 +49,10 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   }, [available, load, onCountsChange])
   if (!available) return <FeatureLocked title="QR check-in" plans="Plus and Pro" reason={features?.checkIn?.reason}>Give every confirmed guest an entry pass and let ushers scan them in.</FeatureLocked>
   async function change(guest, action) {
-    setBusy(guest.id); setError(''); setNotice('')
+    setBusy(guest.id); setError('')
     try {
       const response = await api.post(`/events/${id}/check-in/${guest.id}${action === 'undo' ? '/undo' : ''}`)
-      if (isCurrent()) { setNotice(`${guest.guestName}: ${response.data.message}`); await load(); onCountsChange?.() }
+      if (isCurrent()) { toast.success(`${guest.guestName}: ${response.data.message}`); await load(); onCountsChange?.() }
     } catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Check-in failed. Please retry.') }
     finally { if (isCurrent()) setBusy('') }
   }
@@ -61,10 +61,10 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
     if (data?.pinEnabled && !await confirmDialog(value
       ? { title: 'Change the usher PIN?', description: 'Ushers who are signed in now will be signed out and need the new PIN to keep checking guests in.', confirmLabel: 'Change PIN', icon: 'lucide:key-round' }
       : { title: 'Turn off usher PIN access?', description: 'Ushers who are signed in now will be signed out, and nobody can use the usher page until you set a new PIN.', confirmLabel: 'Turn off PIN', tone: 'danger', icon: 'lucide:lock-open' })) return
-    setBusy('pin'); setError(''); setNotice('')
+    setBusy('pin'); setError('')
     try {
       const response = await api.put(`/events/${id}/check-in/pin`, { pin: value })
-      if (isCurrent()) { setData(current => ({ ...current, ...response.data })); setPin(''); setNotice(value ? 'Usher PIN saved. Previous usher sessions have been signed out.' : 'Usher PIN access turned off.') }
+      if (isCurrent()) { setData(current => ({ ...current, ...response.data })); setPin(''); toast.success(value ? 'Usher PIN saved' : 'Usher PIN access turned off', { description: value ? 'Ushers who were signed in need the new PIN.' : 'Ushers can sign in again once you set a new PIN.' }) }
     } catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Could not save the PIN.') }
     finally { if (isCurrent()) setBusy('') }
   }
@@ -74,7 +74,6 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const expected = data?.totals?.eligible ?? eligible.length
   const staffLink = `${window.location.origin}/event-check-in/staff?event=${encodeURIComponent(id)}`
   return <>
-    {notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel checkin-launch-panel">
       <div><h2>Check guests in yourself</h2><p className="event-muted">Open check-in mode on your phone to scan entry passes with your own account. No PIN needed.{data?.staffMode ? ' Guest search and seating are included.' : ''}</p></div>
       <Link to={`/events/${id}/check-in-mode`} className="event-primary checkin-launch"><Icon icon="lucide:scan-qr-code" aria-hidden="true" />Open check-in mode</Link>
