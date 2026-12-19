@@ -127,3 +127,11 @@
 /* Confetti: a party, not a sprinkle. */
 .party-top { position:absolute; left:0; top:0; width:100%; height:auto; } .party-side { position:absolute; left:0; bottom:0; width:18%; height:auto; } .party-side.is-right { left:auto; right:0; bottom:9%; }
 .event-onboarding .event-invitation-card.event-template-confetti:not(.art-classic):is(.imagery-confetti, .imagery-motif) { padding:calc(16% + 34px) 15% 64px; }
+
+/* Fit on one screen (19 Dec 2026): a lettered card that is still too tall for a laptop screen
+   at its smallest readable size gets this side-by-side layout from useFitToScreen (is-fit-wide):
+   names and title on the left, greeting, details and reply on the right. Phones never get it. */
+.invite-hero .invite-stack:has(> .invite-unfold.is-fit-wide) { width: min(100%, 1040px); }
+.invite-unfold.is-fit-wide .event-invitation-card:not(.is-designed) .event-invitation-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: center; }
+.invite-unfold.is-fit-wide .event-invitation-card:not(.is-designed) .card-body > hr { display: none; }
+.invite-unfold.is-fit-wide .event-invitation-card:not(.is-designed).layout-split .card-head { margin: 0; border-radius: 18px; border-bottom: 0; }

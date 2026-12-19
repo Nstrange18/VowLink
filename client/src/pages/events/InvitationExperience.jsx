@@ -22,7 +22,7 @@ const peopleLabel = count => `${count} ${count === 1 ? 'person' : 'people'}`
 // full preview renders this same component, so the two cannot drift apart.
 export default function InvitationExperience({ data, token, onRsvp, preview = false, playOpening }) {
   // The whole card shows on one screen; room is kept for the VowLink mark above it.
-  const { ref: fitRef, style: fitStyle } = useFitToScreen({ reserve: 120 })
+  const { ref: fitRef, style: fitStyle, wide: fitWide } = useFitToScreen({ reserve: 120 })
   const { event, settings, guest, lifecycle, response, closed } = data
   const [opening, setOpening] = useState(() => (preview ? Boolean(playOpening) : shouldPlayOpening({ settings, token, lifecycle, response, days: daysUntil(event.shared.eventDate) })))
   const [fromEnvelope] = useState(opening && openingOf(settings) !== 'digital')
@@ -56,7 +56,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
       <section className="invite-hero" aria-label="Your invitation">
         <div className="invite-hero-art"><InvitationScene event={event} template={settings.template} /></div>
         <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
-        <div className="invite-stack"><div className="invite-unfold" ref={fitRef} style={fitStyle}><EventInvitationCard event={event} settings={settings} guest={guest} lifecycle={lifecycle}>
+        <div className="invite-stack"><div className={`invite-unfold${fitWide ? ' is-fit-wide' : ''}`} ref={fitRef} style={fitStyle}><EventInvitationCard event={event} settings={settings} guest={guest} lifecycle={lifecycle}>
           <div className="invite-rsvp">
             <p className="event-muted">This invitation is for up to {peopleLabel(guest.allowedGuests)}, including you.</p>
             {lifecycle?.notice && <p role="status" className={`event-lifecycle-notice is-${lifecycle.state}`}><Icon icon={lifecycle.state === 'cancelled' ? 'lucide:calendar-x' : lifecycle.state === 'postponed' ? 'lucide:calendar-clock' : 'lucide:calendar-check'} aria-hidden="true" /><span>{lifecycle.notice}{lifecycle.previousDate && lifecycle.state !== 'cancelled' ? ` It was first planned for ${new Date(`${lifecycle.previousDate}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'long' })}.` : ''}</span></p>}

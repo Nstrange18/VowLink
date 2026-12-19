@@ -19,6 +19,8 @@ export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.
   const zoomRef = useRef(1)
   const widthRef = useRef(0)
   const screen = useRef(null)
+  const wideRef = useRef({ on: false, width: 0 })
+  const [wide, setWide] = useState(false)
   const ref = useCallback(element => setNode(element), [])
 
   useLayoutEffect(() => {
@@ -38,7 +40,15 @@ export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.
       // Phones keep the card full width and only shrink it a little (phoneMin), because a
       // narrow screen makes small writing hard to read. The guest scrolls for the rest.
       const phone = view.width < 640
-      const next = Math.max(phone ? phoneMin : min, Math.min(1, (view.height - reserve) / natural))
+      const needed = (view.height - reserve) / natural
+      // A card still too tall at `min` on a wide, short screen (a laptop) switches to its
+      // side-by-side layout (the `wide` flag) instead of shrinking further. The switch holds
+      // until the screen width changes, so the card does not flip back and forth.
+      if (wideRef.current.on && wideRef.current.width !== view.width) { wideRef.current = { on: false, width: 0 }; setWide(false) }
+      if (!wideRef.current.on && !phone && view.width >= 960 && view.width / view.height >= 1.25 && needed < min) {
+        wideRef.current = { on: true, width: view.width }; setWide(true); return
+      }
+      const next = Math.max(phone ? phoneMin : min, Math.min(1, needed))
       if (Math.abs(next - zoomRef.current) < 0.01 && width === widthRef.current) return
       zoomRef.current = next
       widthRef.current = width
@@ -56,5 +66,5 @@ export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.
   // Explicit pixel widths are multiplied by zoom, so the card ends up `zoom` times narrower and centred.
   // On phones the width is left free, so the card stays as wide as the screen.
   const style = fit.zoom >= 1 ? undefined : fit.phone ? { zoom: fit.zoom } : { zoom: fit.zoom, width: fit.width, marginInline: 'auto' }
-  return { ref, style, zoom: fit.zoom }
+  return { ref, style, zoom: fit.zoom, wide }
 }
