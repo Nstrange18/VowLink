@@ -11,9 +11,6 @@ const AdminTemplatesPageContent = () => {
   const location = useLocation();
   const {
     storedUser,
-    isUnpaid,
-    isFree,
-    isPlus,
     cardTheme,
     setCardTheme,
     customCardBg,
@@ -46,10 +43,8 @@ const AdminTemplatesPageContent = () => {
   const hasUnsavedChanges = customCardBg !== savedCardBg || cardTheme !== savedCardTheme;
 
   const handleSelectTemplate = (template) => {
-    const isLocked =
-      (isUnpaid && template.tier === "free") ||
-      (isFree && template.tier !== "free") ||
-      (isPlus && template.tier === "pro");
+    // Every design is open on every plan (19 December 2026).
+    const isLocked = false;
 
     // Update settings context states
     setCustomCardBg(template.url);
@@ -119,30 +114,23 @@ const AdminTemplatesPageContent = () => {
     const isCurrentlySaved = savedCardTheme === "custom" && savedCardBg === t.url;
     const isSelectedPendingSave = cardTheme === "custom" && customCardBg === t.url && !isCurrentlySaved;
     const isSelected = isCurrentlySaved || isSelectedPendingSave;
-    const isLocked =
-      (isUnpaid && t.tier === "free") ||
-      (isFree && t.tier !== "free") ||
-      (isPlus && t.tier === "pro");
+    const isLocked = false;
 
     // Tier specific card styling
     let cardStyle = "border-white/10 bg-slate-950/20";
-    let badgeStyle = "bg-white/10 text-white/70 border border-white/20";
 
     if (t.tier === "free") {
       cardStyle = isSelected
         ? "border-[#D8B76A] ring-2 ring-[#D8B76A] bg-[#D8B76A]/5"
         : "border-slate-800 hover:border-slate-700 bg-slate-900/40";
-      badgeStyle = "bg-slate-500/10 text-slate-400 border border-slate-500/30";
     } else if (t.tier === "plus") {
       cardStyle = isSelected
         ? "border-[#7FA6D9] ring-2 ring-[#7FA6D9] bg-[#7FA6D9]/5"
         : "border-blue-900/30 hover:border-blue-900/60 bg-blue-950/10 shadow-[0_4px_12px_rgba(30,58,138,0.15)]";
-      badgeStyle = "bg-[#7FA6D9]/10 text-[#7FA6D9] border border-[#7FA6D9]/30";
     } else if (t.tier === "pro") {
       cardStyle = isSelected
         ? "border-[#D8B76A] ring-2 ring-[#D8B76A] bg-[#D8B76A]/5 shadow-[0_0_20px_rgba(216,183,106,0.15)]"
         : "border-amber-950/20 hover:border-amber-950/50 bg-amber-950/5 shadow-[0_8px_20px_rgba(216,183,106,0.05)]";
-      badgeStyle = "bg-linear-to-r from-amber-400 to-yellow-500 text-[#070A13] font-bold shadow-[0_0_12px_rgba(250,204,21,0.25)]";
     }
 
     return (
@@ -163,13 +151,6 @@ const AdminTemplatesPageContent = () => {
           <div className={`absolute inset-0 transition ${
             isLocked ? "bg-slate-950/70 backdrop-blur-[1px]" : "bg-linear-to-t from-slate-950 via-transparent to-transparent opacity-60"
           }`} />
-
-          {/* Plan badge */}
-          <div className="absolute top-3 left-3">
-            <span className={`text-[8px] uppercase tracking-widest px-2.5 py-1 rounded-full text-center ${badgeStyle}`}>
-              {t.tier === "free" ? "classic" : t.tier}
-            </span>
-          </div>
 
           {isLocked && !isSelectedPendingSave && !isCurrentlySaved && (
             <span className="absolute top-3 right-3 z-10 rounded-md bg-[#070A13]/90 px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-[#D8B76A] shadow-sm">
@@ -306,7 +287,7 @@ const AdminTemplatesPageContent = () => {
         <div className="space-y-4">
           <div className="border-b border-white/5 pb-2">
             <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A] flex items-center gap-2">
-              <Icon icon="lucide:flower" className="w-4 h-4 text-emerald-400 shrink-0" /> Classic Templates
+              <Icon icon="lucide:flower" className="w-4 h-4 text-emerald-400 shrink-0" /> Classic Collection
               <span className="text-[9px] lowercase font-normal tracking-wide text-white/40">
                 (Floral and Minimalist)
               </span>
@@ -321,12 +302,7 @@ const AdminTemplatesPageContent = () => {
         <div className="space-y-4">
           <div className="border-b border-white/5 pb-2">
             <h3 className="text-sm font-semibold uppercase tracking-widest text-[#7FA6D9] flex items-center gap-2">
-              <Icon icon="lucide:star" className="w-4 h-4 text-blue-400 shrink-0" /> Plus Tier Templates
-              {isFree && (
-                <span className="text-[9px] uppercase font-bold tracking-wider text-blue-400 bg-blue-400/10 px-2 py-0.5 rounded border border-blue-400/20">
-                  Upgrade to Unlock
-                </span>
-              )}
+              <Icon icon="lucide:star" className="w-4 h-4 text-blue-400 shrink-0" /> Gallery Collection
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -338,12 +314,7 @@ const AdminTemplatesPageContent = () => {
         <div className="space-y-4">
           <div className="border-b border-white/5 pb-2">
             <h3 className="text-sm font-semibold uppercase tracking-widest text-[#F2D894] flex items-center gap-2">
-              <Icon icon="lucide:gem" className="w-4 h-4 text-amber-400 shrink-0" /> Pro Tier Luxury Templates
-              {(isFree || isPlus) && (
-                <span className="text-[9px] uppercase font-bold tracking-wider text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20">
-                  Upgrade to Unlock
-                </span>
-              )}
+              <Icon icon="lucide:gem" className="w-4 h-4 text-amber-400 shrink-0" /> Luxury Collection
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

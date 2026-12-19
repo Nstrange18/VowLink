@@ -13,3 +13,33 @@
 /* A library design on the original wedding guest page. */
 .legacy-library-card { width:100%; max-width:560px; margin:24px auto 0; }
 .legacy-library-card .event-invitation-card { border-radius:16px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.55); }
+/* Card tone, opening and save controls: compact and in line with the event builder. */
+.wedding-library .wl-tone .segmented { justify-self:start; width:auto; }
+.wedding-library .wl-group-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.wedding-library .wl-link-button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:6px 12px; border:1px solid var(--event-border); border-radius:999px; background:transparent; color:var(--event-gold, #D8B76A); font-size:13px; font-weight:500; cursor:pointer; transition:background-color .16s, border-color .16s; }
+.wedding-library .wl-link-button:hover { border-color:color-mix(in srgb, var(--event-gold, #D8B76A) 50%, transparent); background:color-mix(in srgb, var(--event-gold, #D8B76A) 10%, transparent); }
+.wedding-library .wl-link-button svg { width:14px; height:14px; }
+.wedding-library .wl-opening-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+@media (max-width:560px) { .wedding-library .wl-opening-grid { grid-template-columns:1fr; } }
+.wedding-library .wl-opening { position:relative; display:grid; grid-template-columns:38px minmax(0, 1fr); gap:12px; align-items:start; margin:0; padding:12px 38px 12px 12px; border:1px solid var(--event-border); border-radius:14px; background:var(--event-input, rgba(255,255,255,.03)); cursor:pointer; transition:border-color .16s, background-color .16s; }
+.wedding-library .wl-opening:hover { border-color:color-mix(in srgb, var(--event-gold, #D8B76A) 35%, var(--event-border)); }
+.wedding-library .wl-opening:has(input:checked) { border-color:var(--event-gold, #D8B76A); background:color-mix(in srgb, var(--event-gold, #D8B76A) 9%, transparent); }
+.wedding-library .wl-opening:has(input:focus-visible) { outline:2px solid var(--event-gold, #D8B76A); outline-offset:2px; }
+.wedding-library .wl-opening input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.wedding-library .wl-opening-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:color-mix(in srgb, var(--event-gold, #D8B76A) 12%, transparent); color:var(--event-gold, #D8B76A); }
+.wedding-library .wl-opening-icon svg { width:18px; height:18px; }
+.wedding-library .wl-opening-text { display:grid; gap:2px; min-width:0; }
+.wedding-library .wl-opening-text strong { color:var(--event-text); font-size:14px; font-weight:600; line-height:1.3; }
+.wedding-library .wl-opening-text small { color:var(--event-muted, rgba(255,255,255,.6)); font-size:12.5px; line-height:1.45; }
+.wedding-library .wl-opening-check { position:absolute; top:12px; right:12px; display:grid; place-items:center; width:20px; height:20px; border-radius:999px; background:var(--event-gold, #D8B76A); color:#14110a; opacity:0; transform:scale(.7); transition:opacity .16s, transform .16s; }
+.wedding-library .wl-opening-check svg { width:12px; height:12px; }
+.wedding-library .wl-opening:has(input:checked) .wl-opening-check { opacity:1; transform:none; }
+.wedding-library .wedding-library-actions { padding-top:16px; border-top:1px solid var(--event-border); }
+.wedding-library .wedding-library-actions .btn.is-primary { min-width:220px; }
+@media (max-width:560px) { .wedding-library .wedding-library-actions .btn { flex:1 1 100%; } }
+/* Invitation image panel under the preview: title, then the two choices side by side, then the button. */
+.wedding-library .stage-download { display:grid; grid-template-columns:auto auto; justify-content:start; gap:12px; padding:16px; border:1px solid var(--event-border); border-radius:16px; }
+.wedding-library .stage-download > div:first-child { grid-column:1 / -1; display:grid; gap:4px; }
+.wedding-library .stage-download small { display:block; font-size:12.5px; line-height:1.5; }
+.wedding-library .stage-download .segmented { justify-self:start; }
+.wedding-library .stage-download .btn { grid-column:1 / -1; width:100%; justify-content:center; }

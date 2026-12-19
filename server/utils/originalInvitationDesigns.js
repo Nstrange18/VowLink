@@ -1,5 +1,6 @@
 // The original wedding dashboard's designs, offered to every event from December 2026.
-// Each keeps the plan it needs on the original dashboard (free = Classic). The client
+// Each records the collection it came from (free = Classic). Since 19 December 2026 every
+// design is open on every plan, so this is a label only and gates nothing. The client
 // builds the same list from utils/templateLayouts.js; InvitationLibrary.test.jsx checks
 // that the two match.
 const ORIGINAL_DESIGN_TIERS = Object.freeze(Object.fromEntries([
@@ -53,8 +54,6 @@ const ORIGINAL_DESIGN_TIERS = Object.freeze(Object.fromEntries([
   ["original-pro-gallery-golden-sparkle-frame", "pro"],
 ]));
 const ORIGINAL_DESIGNS = Object.freeze(Object.keys(ORIGINAL_DESIGN_TIERS));
-const RANK = Object.freeze({ free: 1, plus: 2, pro: 3 });
 // The plan an original design needs, or null for every other design.
 const originalTier = (template) => ORIGINAL_DESIGN_TIERS[template] || null;
-const tierCovers = (held, needed) => !needed || (RANK[held] || 0) >= RANK[needed];
-module.exports = { ORIGINAL_DESIGNS, ORIGINAL_DESIGN_TIERS, originalTier, tierCovers };
+module.exports = { ORIGINAL_DESIGNS, ORIGINAL_DESIGN_TIERS, originalTier };

@@ -14,7 +14,6 @@ import MusicSelector from "../../components/settings/MusicSelector";
 import ImageEditorModal from "../../components/ImageEditorModal";
 import { Icon } from "@iconify/react";
 import api from "../../utils/api";
-import { PREMADE_TEMPLATES } from "../../utils/templateLayouts";
 import PageMiniTour from "../../components/PageMiniTour";
 
 const SETTINGS_TOUR_STEPS = [
@@ -300,9 +299,7 @@ const AdminSettingsPageContent = () => {
   const navigate = useNavigate();
   const {
     storedUser,
-    isUnpaid,
     isFree,
-    isPlus,
 
     customBgInputRef,
     couplePhotoInputRef,
@@ -311,8 +308,6 @@ const AdminSettingsPageContent = () => {
     setWeddingColors,
     cardTheme,
     customCardBg,
-    savedCardBg,
-    savedCardTheme,
     customTextColor,
     setCustomTextColor,
     setUserHasCustomTextColor,
@@ -390,24 +385,9 @@ const AdminSettingsPageContent = () => {
     weddingDate,
     weddingTime,
   } = useSettings();
-  const previewTemplateTier = PREMADE_TEMPLATES.find(
-    (template) => template.url === customCardBg,
-  )?.tier;
-  const hasPendingTemplatePreview =
-    cardTheme === "custom" &&
-    Boolean(customCardBg) &&
-    (savedCardTheme !== "custom" || savedCardBg !== customCardBg);
-  const hasLockedTemplatePreview =
-    hasPendingTemplatePreview &&
-    ((isUnpaid && previewTemplateTier === "free") ||
-      (isFree && previewTemplateTier !== "free") ||
-      (isPlus && previewTemplateTier === "pro"));
-  const lockedTemplatePlanLabel =
-    !previewTemplateTier || previewTemplateTier === "pro"
-      ? "Upgrade to Pro"
-      : previewTemplateTier === "plus"
-        ? "Upgrade to Plus"
-        : "Activate Classic";
+  // Every design is open on every plan (19 December 2026), so no preview is locked.
+  const hasLockedTemplatePreview = false;
+  const lockedTemplatePlanLabel = "";
   const changedSettingsLabel = changedSettingsSections.length
     ? changedSettingsSections.join(", ")
     : "settings";

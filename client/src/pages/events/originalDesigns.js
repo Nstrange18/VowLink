@@ -1,7 +1,8 @@
 // The original wedding dashboard's designs, in the same registry as the 40-design library,
 // so any event can use them. They are drawn by OriginalFront from the original artwork and
 // text colours (utils/templateLayouts.js), so they look as they do on the original dashboard.
-// Each keeps the plan it needs there; the server holds the same list in
+// Each records the collection it came from (a label only: every design is open on every
+// plan since 19 December 2026); the server holds the same list in
 // server/utils/originalInvitationDesigns.js.
 import { PREMADE_TEMPLATES, getTemplateLayout } from '../../utils/templateLayouts'
 

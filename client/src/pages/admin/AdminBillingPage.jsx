@@ -45,7 +45,7 @@ const PLANS = [
       { text: "1 generic invitation link", enabled: true },
       { text: "Up to 20 RSVP responses", enabled: true },
       { text: "Basic invitation dashboard", enabled: true },
-      { text: "Classic Floral and Modern Minimalist templates", enabled: true },
+      { text: "All 88 invitation designs, colours, lettering and custom artwork", enabled: true },
       { text: "Basic event details section", enabled: true },
       { text: "VowLink watermark visible", enabled: true },
       { text: "Guest entry QR and check-in tools", enabled: false },
@@ -60,7 +60,7 @@ const PLANS = [
     name: "Plus Plan",
     priceInNgn: 2000,
     period: "one-time",
-    description: "Unlock richer guest tools, premium templates, and stronger sharing controls.",
+    description: "Unlock richer guest tools, personalized links and stronger sharing controls.",
     color: "border-[#7FA6D9]/30 bg-[#7FA6D9]/5 hover:border-[#7FA6D9]/60",
     badge: "Most Popular",
     features: [
@@ -71,7 +71,7 @@ const PLANS = [
       { text: "Remove VowLink watermark", enabled: true },
       { text: "Individual guest entry QR codes", enabled: true },
       { text: "Event PIN check-in from each QR", enabled: true },
-      { text: "Premium templates and page backgrounds", enabled: true },
+      { text: "All 88 invitation designs and page backgrounds", enabled: true },
       { text: "Couple photo overlay and background music", enabled: true },
       { text: "Photo gallery up to 5 images", enabled: true },
       { text: "Full venue contacts, pricing and maps", enabled: true },
@@ -79,7 +79,6 @@ const PLANS = [
       { text: "Printable QR sheet and check-in reset", enabled: false },
       { text: "RSVP CSV export", enabled: false },
       { text: "Bulk WhatsApp invite sender", enabled: false },
-      { text: "Custom design upload", enabled: false },
     ],
   },
   {
@@ -102,8 +101,7 @@ const PLANS = [
       { text: `${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp invite sends`, enabled: true },
       { text: "Manual WhatsApp opening remains unlimited", enabled: true },
       { text: "WhatsApp sent-status tracking", enabled: true },
-      { text: "All Pro templates and animated themes", enabled: true },
-      { text: "Custom invitation design upload", enabled: true },
+      { text: "All 88 invitation designs, including animated themes", enabled: true },
       { text: "Photo gallery up to 15 images", enabled: true },
       { text: "AI tools coming soon", enabled: false },
       { text: "Venue shortlist and direct inquiries", enabled: true },
@@ -142,7 +140,7 @@ const PLAN_LABELS = {
 const ACTIVATION_COPY = {
   free: {
     title: "Classic activated",
-    body: "You can now create your invitation, collect up to 20 RSVPs, and use the Classic templates.",
+    body: "You can now create your invitation, collect up to 20 RSVPs, and use every invitation design.",
   },
   plus: {
     title: "Plus activated",
@@ -150,7 +148,7 @@ const ACTIVATION_COPY = {
   },
   pro: {
     title: "Pro activated",
-    body: "You can now use staff mode, printable QR sheets, RSVP export, seating, bulk WhatsApp, and custom designs. AI tools are coming soon.",
+    body: "You can now use staff mode, printable QR sheets, RSVP export, seating, and bulk WhatsApp. AI tools are coming soon.",
   },
 };
 
@@ -419,7 +417,7 @@ const AdminBillingPage = () => {
           <p className="text-xs uppercase tracking-[0.3em] text-[#D8B76A] mb-1">Pricing Plans</p>
           <h2 className="font-serif text-3xl sm:text-4xl text-white">Billing & Subscription</h2>
           <p className="text-white/40 text-sm mt-2 max-w-2xl">
-            Upgrade your wedding workspace to unlock beautiful designs, customizable themes, bulk guest creation, and suggested venue details.
+            Every invitation design is open on every plan. Upgrade for more guests, bulk guest creation, check-in tools and suggested venue details.
           </p>
           <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50">
             <Icon icon="lucide:badge-check" className="h-3.5 w-3.5 text-[#D8B76A]" />
@@ -548,9 +546,9 @@ const AdminBillingPage = () => {
       <div className="mb-6 grid gap-3 md:grid-cols-4">
         {[
           ["Trial", "Account preview. Compare plans and activate billing."],
-          ["Classic", "NGN 1,500. 1 invite, 20 RSVPs, 6 Classic templates, no check-in."],
+          ["Classic", "NGN 1,500. 1 invite, 20 RSVPs, every design, no check-in."],
           ["Plus", "NGN 2,000. 100 guests, personalized links, QR codes, event PIN check-in."],
-          ["Pro", `NGN 5,000. Staff mode, seating, exports, custom design, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
+          ["Pro", `NGN 5,000. Staff mode, seating, exports, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
         ].map(([label, copy]) => (
           <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#D8B76A]">{label}</p>

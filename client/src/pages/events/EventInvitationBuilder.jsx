@@ -18,12 +18,9 @@ import { REFRESHED_TEMPLATES } from './ClassicArtwork'
 import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
-import { TIER_NAMES } from './originalDesigns'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 
-const RANK = { free: 1, plus: 2, pro: 3 }
-const tierCovers = (held, needed) => !needed || (RANK[held] || 0) >= RANK[needed]
 // Curated accents per personality; any custom colour is still allowed.
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
 const OCCASION_SWATCHES = [['Midnight navy', '#1f3a5f'], ['Teal', '#1f7a72'], ['Champagne gold', '#96702e'], ['Plum', '#5b3a6e'], ['Forest', '#2f5d45'], ['Ink', '#26303f']]
@@ -134,7 +131,6 @@ export default function EventInvitationBuilder({ initial }) {
   // Designs with their own composition bring their palette, lettering and photo frame.
   const front = templateOf(values.template).front
   const ownArtwork = values.template === 'artwork'
-  const designTier = templateOf(values.template).tier
   const tones = front ? TONES.filter(([key]) => front.tones.includes(key)) : TONES
   const registrationLink = savedValues.registration?.slug ? `${window.location.origin}/event-register/${savedValues.registration.slug}` : ''
   const registrationLive = savedValues.registration?.enabled && savedValues.published && initial.publicationEnabled
@@ -148,7 +144,6 @@ export default function EventInvitationBuilder({ initial }) {
           <section className="builder-section surface event-form" aria-labelledby="b-template"><h3 id="b-template"><span>1</span>Template</h3>
             <p className="field-hint">Suggested for {event.shared.title || typeLabel(event)}. Changing the design keeps your details, guests, replies and photo.</p>
             <InvitationGallery event={event} values={values} onChoose={chooseTemplate} onMood={mood => change({ mood })} onArtwork={uploadArtwork} artworkBusy={photoBusy} />
-            {designTier && !tierCovers(initial.plan?.tier, designTier) && <p className="field-hint design-tier-note"><Icon icon="lucide:sparkles" aria-hidden="true" /> {templateOf(values.template).name} is an original {TIER_NAMES[designTier]} design. You can preview and save it now; guests see it once this event has the {TIER_NAMES[designTier]} plan. <Link to={`/events/${event.id}/plan`}>Compare plans</Link></p>}
             {REFRESHED_TEMPLATES.includes(values.template) && savedValues.artwork === 'classic' && <label className="publish-row is-switch"><span><strong>Use the refreshed artwork</strong><small>This invitation was published with the original {templateOf(values.template).name} artwork, and guests keep seeing it until you switch this on and save.</small></span>
               <input type="checkbox" role="switch" checked={values.artwork !== 'classic'} onChange={e => change({ artwork: e.target.checked ? 'refreshed' : 'classic' })} /></label>}
           </section>

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import EventInvitationCard from './EventInvitationCard'
 import { CATEGORIES, INVITATION_TEMPLATES, MOODS, recommendTemplates } from './invitationTemplates'
-import { TIER_NAMES } from './originalDesigns'
 
 // Universal designs suit any occasion, so they sit beside Recommended. Every design stays
 // open to every event; categories only help people browse.
@@ -17,7 +16,7 @@ function Option({ name, template, reason, event, values, onChoose, onConfirm }) 
   return <label className="template-option">
     <input type="radio" name={name} value={template.id} checked={chosen} onChange={() => onChoose(template)} onClick={() => chosen && onConfirm?.()} aria-label={`${template.name} template`} />
     <span className="template-thumb" aria-hidden="true"><span className={`thumb-sheet${template.front ? '' : ' is-wide'}`}><EventInvitationCard poster event={event} settings={chosen ? values : { ...values, ...template.preset, template: template.id, artwork: 'refreshed' }} /></span></span>
-    <strong>{template.name}{template.tier && template.tier !== 'free' && <em className="template-tier">{TIER_NAMES[template.tier]}</em>}</strong><small>{template.note}</small>{reason && <em className="template-badge">{reason}</em>}
+    <strong>{template.name}</strong><small>{template.note}</small>{reason && <em className="template-badge">{reason}</em>}
   </label>
 }
 

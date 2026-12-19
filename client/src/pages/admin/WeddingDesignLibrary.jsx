@@ -94,12 +94,13 @@ export default function WeddingDesignLibrary({ account }) {
     <div className="wedding-library-body">
       <div className="wedding-library-controls">
         <InvitationGallery event={event} values={settings} onChoose={choose} onMood={() => {}} onArtwork={uploadArtwork} artworkBusy={busy} library={LIBRARY} pinLabel={saved ? "In use" : "Previewing"} />
-        {tones.length > 1 && <div className="design-group"><p className="design-label">Card tone</p><div className="segmented" role="group" aria-label="Card tone">{tones.map((tone) => <button key={tone} type="button" aria-pressed={values.tone === tone} onClick={() => setValues((was) => ({ ...was, tone }))}>{tone === "dark" ? "Midnight" : "Light paper"}</button>)}</div></div>}
-        <div className="design-group"><p className="design-label" id="wl-opening">Opening</p>
-          <div className="opening-picker" role="radiogroup" aria-labelledby="wl-opening">{OPENINGS.map((item) => <label key={item.id} className="opening-option">
+        {tones.length > 1 && <div className="design-group wl-tone"><p className="design-label">Card tone</p><div className="segmented" role="group" aria-label="Card tone">{tones.map((tone) => <button key={tone} type="button" aria-pressed={values.tone === tone} onClick={() => setValues((was) => ({ ...was, tone }))}>{tone === "dark" ? "Midnight" : "Light paper"}</button>)}</div></div>}
+        <div className="design-group wl-openings"><div className="wl-group-head"><p className="design-label" id="wl-opening">Opening</p>
+            {values.opening !== "direct" && <button type="button" className="wl-link-button" onClick={() => setPreview({ play: true })}><Icon icon="lucide:play" aria-hidden="true" />Preview opening</button>}</div>
+          <div className="wl-opening-grid" role="radiogroup" aria-labelledby="wl-opening">{OPENINGS.map((item) => <label key={item.id} className="wl-opening">
             <input type="radio" name="wl-opening" value={item.id} checked={values.opening === item.id} onChange={() => setValues((was) => ({ ...was, opening: item.id }))} aria-label={item.name} />
-            <span className="opening-option-icon" aria-hidden="true"><Icon icon={item.icon} /></span><span><strong>{item.name}</strong><small>{item.note}</small></span></label>)}</div>
-          {values.opening !== "direct" && <button type="button" className="btn opening-play" onClick={() => setPreview({ play: true })}><Icon icon="lucide:play" aria-hidden="true" />Preview opening</button>}
+            <span className="wl-opening-icon" aria-hidden="true"><Icon icon={item.icon} /></span><span className="wl-opening-text"><strong>{item.name}</strong><small>{item.note}</small></span>
+            <span className="wl-opening-check" aria-hidden="true"><Icon icon="lucide:check" /></span></label>)}</div>
         </div>
         <div className="wedding-library-actions">
           <button type="button" className="btn is-primary" disabled={busy || (!dirty && saved)} onClick={save}>{saved && !dirty ? "Saved" : "Use this design for my guests"}</button>

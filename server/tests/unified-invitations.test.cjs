@@ -8,7 +8,7 @@ jest.mock("../services/mediaStorage", () => {
 const User = require("../models/User");
 const { storage } = require("../services/mediaStorage");
 const limits = require("../utils/legacyPlanLimits");
-const { originalTier, tierCovers, ORIGINAL_DESIGNS } = require("../utils/originalInvitationDesigns");
+const { originalTier, ORIGINAL_DESIGNS } = require("../utils/originalInvitationDesigns");
 const { INVITATION_TEMPLATES, LIBRARY_TEMPLATES } = require("../utils/eventInvitationContracts");
 const design = require("../services/legacyInviteDesign");
 
@@ -20,8 +20,6 @@ describe("original designs in the shared registry", () => {
     expect(originalTier("original-classic-floral")).toBe("free");
     expect(originalTier("original-burgundy-velvet-filigree")).toBe("pro");
     expect(originalTier("aurora")).toBeNull();
-    expect(tierCovers("plus", "pro")).toBe(false); expect(tierCovers("pro", "plus")).toBe(true);
-    expect(tierCovers(undefined, null)).toBe(true); expect(tierCovers(undefined, "free")).toBe(false);
   });
 });
 

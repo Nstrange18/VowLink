@@ -13,8 +13,8 @@ library and their guests get the same experience.
 |---|---|---|
 | Where designs are stored | On the account (`cardTheme`, `customCardBg`, 25 fine-tuning fields) | Per event (`invitationSettings`) |
 | Built-in looks | 5 card themes: Floral, Minimalist, Navy, Stardust (animated), Whimsical Forest (animated), plus Plain | 40 composed designs in six categories |
-| Backgrounds | 44 painted backgrounds, tier-locked (Classic 8, Plus 16, Pro 20), in `utils/templateLayouts.js` | None as backgrounds; some designs use the same paintings as artwork |
-| Own artwork | Pro only: upload a card background, words drawn on top | Every plan: "Your own artwork", shown whole with the details as text |
+| Backgrounds | 44 painted backgrounds (Classic 8, Plus 16, Pro 20 collections; open on every plan since 19 December), in `utils/templateLayouts.js` | None as backgrounds; some designs use the same paintings as artwork |
+| Own artwork | Every plan since 19 December (was Pro only): upload a card background, words drawn on top | Every plan: "Your own artwork", shown whole with the details as text |
 | AI backgrounds | Yes (AI image credits) | No |
 | Fine-tuning | Font (4), text colours per section, sizes per section, weight, alignment, vertical and horizontal offsets | Accent colour, lettering (signature plus 4), tone, photo placement; each design keeps its own composition |
 | Opening | One full-screen envelope that slides up, coloured to the theme | Classic Envelope, Modern Envelope, Digital Reveal, Direct Open; played once per visit, skippable, off for reduced motion |
@@ -44,9 +44,10 @@ Original to universal:
   names and line. Organizers can change the lettering and the colour of the dividing lines (the
   first swatch is the design's own colour, so nothing changes unless they pick another). On the
   original dashboard, couples keep the full fine-tuning they had before.
-- **Plans.** Each original keeps the plan it needs on the original dashboard. Anyone can preview
-  and save one, and guests see it once the event's plan covers it (Classic, Plus or Pro). The
-  server enforces this when publishing.
+- **Plans.** Since 19 December 2026 every design, original or new, is open on every plan on both
+  dashboards, including free preparation, together with colours, lettering and custom artwork.
+  The Classic, Plus and Pro labels on originals only name the collection they came from. Plans
+  differ by capacity, features and automation (see `docs/dashboard-discrepancies.md`).
 - **Floral and Minimalist in the 40** are the refreshed versions. Their earlier artwork stays only
   on invitations published before the refresh, which is why the original themes were added
   again as "Original Floral" and "Original Minimalist".

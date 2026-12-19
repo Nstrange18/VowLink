@@ -540,7 +540,7 @@ test("any event category, including online and custom events, pays, publishes an
   assert.equal((await Workspace.findById(reunion._id)).host.customCategory, "Class reunion");
 });
 
-test("original wedding designs are open to every event, and guests see one once the event's plan covers it", async () => {
+test("every design, original or new, is open to every event on every plan", async () => {
   const { user, token } = await owner("original-designs@example.test");
   const event = await readyEvent(user, "birthday");
   const save = async (template, published) => {
@@ -550,13 +550,12 @@ test("original wedding designs are open to every event, and guests see one once 
   // Anyone can choose and save one while preparing.
   const draft = await save("original-burgundy-velvet-filigree", false);
   assert.equal(draft.status, 200, JSON.stringify(draft.body)); assert.equal(draft.body.settings.template, "original-burgundy-velvet-filigree");
-  // A Plus plan publishes a Plus original but not a Pro one.
-  const started = await checkout(token, event, "plus"); outcomes.set(started.body.reference, {});
+  // The lowest plan publishes what was once a Pro-only original, and a library design.
+  const started = await checkout(token, event, "free"); outcomes.set(started.body.reference, {});
   assert.equal((await verify(token, event, started.body.reference)).status, 200);
-  const blocked = await save("original-burgundy-velvet-filigree", true);
-  assert.equal(blocked.status, 402); assert.equal(blocked.body.code, "DESIGN_PLAN_REQUIRED"); assert.match(blocked.body.message, /Pro plan/);
-  assert.equal((await Workspace.findById(event._id)).invitationSettings.published, false, "nothing was published");
-  const plus = await save("original-royal-navy-gold-frame", true);
-  assert.equal(plus.status, 200, JSON.stringify(plus.body));
+  const pro = await save("original-burgundy-velvet-filigree", true);
+  assert.equal(pro.status, 200, JSON.stringify(pro.body)); assert.equal((await Workspace.findById(event._id)).invitationSettings.published, true);
+  assert.equal((await save("original-stardust", true)).status, 200);
+  assert.equal((await save("aurora", true)).status, 200);
   assert.equal((await save("not-a-design", true)).status, 400);
 });
