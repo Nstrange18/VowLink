@@ -1,4 +1,5 @@
 import SettingsTabGuide from "../../components/settings/SettingsTabGuide";
+import { confirmDialog } from "../../components/ui/alert-dialog";
 import WeddingStatusPanel from "../../components/admin/WeddingStatusPanel";
 import WeddingFAQEditor from "../../components/settings/WeddingFAQEditor";
 import React from "react";
@@ -488,6 +489,14 @@ const AdminSettingsPageContent = () => {
       return;
     }
 
+    // Changing the PIN signs every usher out, so ask first.
+    if (checkInPinStatus.enabled && !(await confirmDialog({
+      title: "Change the check-in PIN?",
+      description: "Ushers who are signed in now will be signed out and need the new PIN to keep checking guests in.",
+      confirmLabel: "Change PIN",
+      icon: "lucide:key-round",
+    }))) return;
+
     setSavingCheckInPin(true);
     try {
       const res = await api.put("/auth/check-in-pin", { pin: normalizedPin });
@@ -512,6 +521,14 @@ const AdminSettingsPageContent = () => {
       navigate("/admin/billing");
       return;
     }
+
+    if (!(await confirmDialog({
+      title: "Turn off the check-in PIN?",
+      description: "Ushers who are signed in now will be signed out, and nobody can use usher check-in until you set a new PIN.",
+      confirmLabel: "Turn off PIN",
+      tone: "danger",
+      icon: "lucide:lock-open",
+    }))) return;
 
     setDisablingCheckInPin(true);
     try {

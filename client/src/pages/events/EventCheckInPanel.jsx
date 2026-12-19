@@ -7,6 +7,7 @@ import { FeatureLocked } from './EventContentEditors'
 import { entryUrl, useQrImage } from './eventQr'
 import { initials, Sheet } from './EventUi'
 import useErrorToast from '../../utils/useErrorToast'
+import { confirmDialog } from '../../components/ui/alert-dialog'
 import '../../components/checkin/checkInMode.css'
 
 const REFRESH_MS = 15000
@@ -56,6 +57,10 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
     finally { if (isCurrent()) setBusy('') }
   }
   async function savePin(value) {
+    // Changing or turning off the PIN signs every usher out, so ask first.
+    if (data?.pinEnabled && !await confirmDialog(value
+      ? { title: 'Change the usher PIN?', description: 'Ushers who are signed in now will be signed out and need the new PIN to keep checking guests in.', confirmLabel: 'Change PIN', icon: 'lucide:key-round' }
+      : { title: 'Turn off usher PIN access?', description: 'Ushers who are signed in now will be signed out, and nobody can use the usher page until you set a new PIN.', confirmLabel: 'Turn off PIN', tone: 'danger', icon: 'lucide:lock-open' })) return
     setBusy('pin'); setError(''); setNotice('')
     try {
       const response = await api.put(`/events/${id}/check-in/pin`, { pin: value })

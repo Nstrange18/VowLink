@@ -1,6 +1,6 @@
 # Parity review: original wedding dashboard and Your events
 
-Updated 19 December 2026 (evening), after the check-in, media security and parity round.
+Updated 19 December 2026 (evening), after the check-in, media security and parity round, plus the follow-up that closed Plus check-in search, the usher scanner and the one-screen card fit.
 Nothing below was built automatically; each open item is for your decision.
 
 ## Closed in the evening round
@@ -72,7 +72,7 @@ Nothing below was built automatically; each open item is for your decision.
 | WhatsApp | Pro bulk reminders with 100 complimentary sends | One-Send with purchased credits; manual share with a 24-hour cooldown | Kept separate as decided on 18 December |
 | Gifts | Bank details plus a honeymoon fund paid through Paystack | Bank details only; gift payments off | Online gift payments need their own review |
 | Music | Plus and Pro | Plus and Pro | Same plans now |
-| Check-in search on Plus | Scan and reset only | Plus owners can already search and check in from the list | Existing difference, left unchanged; decide whether to align |
+| Check-in search on Plus | Search, manual check-in and undo in check-in mode | Same | Closed 19 Dec evening; seating and usher access stay Pro on both |
 | Unpaid preparation | Gallery read-only; footer cannot be hidden | Gallery locked until a plan; footer cannot be hidden | Same rule, different screens |
 
 ### 4. Security or reliability issues
@@ -88,7 +88,7 @@ Nothing below was built automatically; each open item is for your decision.
 | Optimization runs on the API server (2 to 5 seconds per phone photo) | Open: watch after launch; move to a worker queue if needed |
 | `sharp` is native | Checked: declared in server dependencies; a clean `npm ci` from the lockfile installs the Linux x64 build Render needs |
 | Older photos not re-optimized | Intentional, as asked |
-| Event usher staff page has no in-page scanner | Open: ushers use the phone camera as before; the new scanner could be added |
+| Event usher staff page had no in-page scanner | Fixed: ushers scan from their check-in page with the same scanner |
 
 ### 5. Minor visual differences
 
