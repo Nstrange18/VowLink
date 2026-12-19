@@ -13,16 +13,16 @@ const ADDRESS_BAR = 140
 
 const viewport = () => ({ width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight })
 
-export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.6 } = {}) {
+export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.6, phoneMin = 0.85 } = {}) {
   const [node, setNode] = useState(null)
-  const [fit, setFit] = useState({ zoom: 1, width: 0 })
+  const [fit, setFit] = useState({ zoom: 1, width: 0, phone: false })
   const zoomRef = useRef(1)
   const widthRef = useRef(0)
   const screen = useRef(null)
   const ref = useCallback(element => setNode(element), [])
 
   useLayoutEffect(() => {
-    if (!enabled || !node || typeof window === 'undefined') { zoomRef.current = 1; setFit({ zoom: 1, width: 0 }); return undefined }
+    if (!enabled || !node || typeof window === 'undefined') { zoomRef.current = 1; setFit({ zoom: 1, width: 0, phone: false }); return undefined }
     const measure = () => {
       const current = viewport()
       const last = screen.current
@@ -35,11 +35,14 @@ export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.
       const width = Math.round(node.parentElement?.getBoundingClientRect().width || 0)
       const natural = node.getBoundingClientRect().height / zoomRef.current
       if (!natural || !width) return
-      const next = Math.max(min, Math.min(1, (view.height - reserve) / natural))
+      // Phones keep the card full width and only shrink it a little (phoneMin), because a
+      // narrow screen makes small writing hard to read. The guest scrolls for the rest.
+      const phone = view.width < 640
+      const next = Math.max(phone ? phoneMin : min, Math.min(1, (view.height - reserve) / natural))
       if (Math.abs(next - zoomRef.current) < 0.01 && width === widthRef.current) return
       zoomRef.current = next
       widthRef.current = width
-      setFit({ zoom: next, width })
+      setFit({ zoom: next, width, phone })
     }
     measure()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
@@ -48,8 +51,10 @@ export default function useFitToScreen({ enabled = true, reserve = 120, min = 0.
     window.addEventListener('resize', measure)
     document.fonts?.ready?.then(measure).catch(() => {})
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
-  }, [enabled, node, reserve, min])
+  }, [enabled, node, reserve, min, phoneMin])
 
   // Explicit pixel widths are multiplied by zoom, so the card ends up `zoom` times narrower and centred.
-  return { ref, style: fit.zoom < 1 ? { zoom: fit.zoom, width: fit.width, marginInline: 'auto' } : undefined, zoom: fit.zoom }
+  // On phones the width is left free, so the card stays as wide as the screen.
+  const style = fit.zoom >= 1 ? undefined : fit.phone ? { zoom: fit.zoom } : { zoom: fit.zoom, width: fit.width, marginInline: 'auto' }
+  return { ref, style, zoom: fit.zoom }
 }

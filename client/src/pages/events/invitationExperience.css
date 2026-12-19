@@ -219,7 +219,7 @@ html.vowlink-light .event-onboarding .invite-experience { --persona:color-mix(in
 /* Sits beside the light/dark switch in the top corner; never a full-width bar. */
 .guest-music { position:fixed; top:12px; right:104px; z-index:59; display:flex; gap:6px; }
 @media (min-width:640px) { .guest-music { top:16px; right:118px; } }
-@media (max-width:420px) { .guest-music { right:64px; } }
+@media (max-width:420px) { .guest-music { right:auto; left:12px; } } /* clear of the centred VowLink mark on narrow phones */
 .guest-music.is-preview { position:absolute; top:12px; right:12px; }
 .guest-music button { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:44px; min-width:44px; padding:0 12px; border-radius:999px; border:1px solid rgba(216,183,106,.3); background:rgba(13,18,32,.9); color:#fff; font-size:12px; font-weight:600; box-shadow:0 8px 24px rgba(0,0,0,.25); backdrop-filter:blur(8px); cursor:pointer; transition:border-color .2s ease; }
 .guest-music button:hover, .guest-music button:focus-visible { border-color:rgba(216,183,106,.7); }
