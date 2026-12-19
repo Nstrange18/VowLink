@@ -99,7 +99,7 @@ async function listWishes(accountId, id) {
 }
 async function moderateWish(accountId, id, wishId, input) {
   only(input, ["status"]);
-  if (!["approved", "hidden", "pending"].includes(input.status)) throw fail(400, "Choose approve or hide.");
+  if (!["approved", "hidden", "pending", "removed"].includes(input.status)) throw fail(400, "Choose approve, hide or remove.");
   const event = await ready(accountId, id);
   requireFeature(event, "wishes");
   if (!mongoose.isValidObjectId(wishId)) throw fail(404, "Wish not found.");
@@ -114,7 +114,7 @@ async function publicWishes(event) {
   if (!event.wishes?.enabled) return null;
   const approvalRequired = event.wishes.requireApproval !== false;
   const records = await wishRecords(event._id);
-  return records.filter(({ item }) => approvalRequired ? item.wishStatus === "approved" : item.wishStatus !== "hidden")
+  return records.filter(({ item }) => approvalRequired ? item.wishStatus === "approved" : !["hidden", "removed"].includes(item.wishStatus))
     .slice(0, WISH_WALL_LIMIT).map(({ item, guestName }) => ({ guestName, message: item.message, createdAt: item.updatedAt }));
 }
 // Guest-facing content. Only explicit, allowlisted fields; no IDs or storage keys.

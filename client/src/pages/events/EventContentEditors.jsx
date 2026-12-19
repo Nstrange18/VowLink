@@ -316,6 +316,7 @@ export function WishesManager({ id }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   useErrorToast(error, { title: 'Wishes not updated' })
+  const [confirm, confirmElement] = useConfirm()
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
@@ -332,27 +333,35 @@ export function WishesManager({ id }) {
     finally { if (isCurrent()) setBusy(false) }
   }
   async function moderate(wish, status) {
+    if (status === 'removed' && !(await confirm({ title: `Remove ${wish.guestName}'s wish?`, description: 'It comes off the wish wall and out of this list. Their RSVP and message are kept, and you can restore it from Removed.', confirmLabel: 'Remove wish', tone: 'danger', icon: 'lucide:message-square-x' }))) return
     setBusy(true); setError(''); setNotice('')
-    try { await api.patch(`/events/${id}/wishes/${wish.id}`, { status }); if (isCurrent()) { setNotice(status === 'approved' ? `Wish from ${wish.guestName} is now visible.` : `Wish from ${wish.guestName} is hidden.`); setReload(value => value + 1) } }
+    try { await api.patch(`/events/${id}/wishes/${wish.id}`, { status }); if (isCurrent()) { setNotice({ approved: `Wish from ${wish.guestName} is now visible.`, hidden: `Wish from ${wish.guestName} is hidden.`, removed: `Wish from ${wish.guestName} is removed. Restore it from Removed.`, pending: `Wish from ${wish.guestName} is restored.` }[status]); setReload(value => value + 1) } }
     catch (err) { if (isCurrent()) { setError(err.response?.data?.message || 'Could not update the wish.'); setReload(value => value + 1) } }
     finally { if (isCurrent()) setBusy(false) }
   }
-  const visible = wish => settings.requireApproval ? wish.status === 'approved' : wish.status !== 'hidden'
+  const visible = wish => settings.requireApproval ? wish.status === 'approved' : !['hidden', 'removed'].includes(wish.status)
+  const active = wishes?.filter(wish => wish.status !== 'removed'), removed = wishes?.filter(wish => wish.status === 'removed') || []
   return <>
+    {confirmElement}
     {notice && <p role="status" className="event-notice">{notice}</p>}
     <section className="event-panel event-form">
       <div className="event-form-heading"><h2>Wish wall</h2><p>Guests leave a message when they RSVP. Wishes are shown under the guest name you entered, never a name typed by the guest.</p></div>
       <fieldset className="event-form-fields is-switches" disabled={busy}>
-        <label className="event-check"><input type="checkbox" checked={settings.enabled} onChange={e => saveSettings({ enabled: e.target.checked })} />Show the wish wall on invitations</label>
-        <label className="event-check"><input type="checkbox" checked={settings.requireApproval} onChange={e => saveSettings({ requireApproval: e.target.checked })} />Only show wishes I approve</label>
+        <label className="event-check"><input type="checkbox" role="switch" checked={settings.enabled} onChange={e => saveSettings({ enabled: e.target.checked })} />Show the wish wall on invitations</label>
+        <label className="event-check"><input type="checkbox" role="switch" checked={settings.requireApproval} onChange={e => saveSettings({ requireApproval: e.target.checked })} />Only show wishes I approve</label>
       </fieldset>
     </section>
-    <div className="event-section-heading"><h2>Messages {wishes && <span>({wishes.length})</span>}</h2><button type="button" onClick={() => setReload(value => value + 1)}><Icon icon="lucide:refresh-cw" aria-hidden="true" />Refresh</button></div>
+    <div className="event-section-heading"><h2>Messages {active && <span>({active.length})</span>}</h2><button type="button" onClick={() => setReload(value => value + 1)}><Icon icon="lucide:refresh-cw" aria-hidden="true" />Refresh</button></div>
     {!wishes && !error && <p role="status">Loading wishes…</p>}
-    {wishes?.length === 0 && <section className="event-panel empty-state"><Icon icon="lucide:heart-handshake" aria-hidden="true" /><p className="event-muted">No messages yet. They appear here when guests include one with their RSVP.</p></section>}
-    {wishes?.length > 0 && <ul className="event-guest-list">{wishes.map(wish => <li className="event-panel guest-row" key={wish.id}><span className="avatar" aria-hidden="true">{initials(wish.guestName)}</span>
+    {active?.length === 0 && <section className="event-panel empty-state"><Icon icon="lucide:heart-handshake" aria-hidden="true" /><p className="event-muted">No messages yet. They appear here when guests include one with their RSVP.</p></section>}
+    {active?.length > 0 && <ul className="event-guest-list">{active.map(wish => <li className="event-panel guest-row" key={wish.id}><span className="avatar" aria-hidden="true">{initials(wish.guestName)}</span>
       <div className="guest-copy"><h3>{wish.guestName}</h3><p className="event-wish-message">“{wish.message}”</p><p className="event-muted">{wish.attending === 'Yes' ? 'Attending' : 'Not attending'}</p></div>
       <span className={`chip ${visible(wish) ? 'is-success' : wish.status === 'hidden' ? 'is-quiet' : 'is-accent'}`}><span className="chip-dot" aria-hidden="true" />{visible(wish) ? 'On the wall' : wish.status === 'hidden' ? 'Hidden' : 'Needs approval'}</span>
-      <div className="event-guest-actions">{wish.status !== 'approved' && <button type="button" disabled={busy} onClick={() => moderate(wish, 'approved')}>Approve</button>}{wish.status !== 'hidden' && <button type="button" disabled={busy} onClick={() => moderate(wish, 'hidden')}>Hide</button>}</div></li>)}</ul>}
+      <div className="event-guest-actions">{wish.status !== 'approved' && <button type="button" disabled={busy} onClick={() => moderate(wish, 'approved')}>Approve</button>}{wish.status !== 'hidden' && <button type="button" disabled={busy} onClick={() => moderate(wish, 'hidden')}>Hide</button>}<button type="button" disabled={busy} onClick={() => moderate(wish, 'removed')}>Remove</button></div></li>)}</ul>}
+    {removed.length > 0 && <details className="event-panel event-wishes-removed"><summary>Removed ({removed.length})</summary>
+      <ul className="event-guest-list">{removed.map(wish => <li className="guest-row" key={wish.id}><span className="avatar" aria-hidden="true">{initials(wish.guestName)}</span>
+        <div className="guest-copy"><h3>{wish.guestName}</h3><p className="event-wish-message">“{wish.message}”</p></div>
+        <div className="event-guest-actions"><button type="button" disabled={busy} onClick={() => moderate(wish, 'pending')}>Restore</button></div></li>)}</ul>
+    </details>}
   </>
 }

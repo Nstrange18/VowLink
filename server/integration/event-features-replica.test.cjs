@@ -154,6 +154,14 @@ test("wishes are moderated, shown under the organizer's guest name, reset on edi
   await as(request(server).patch(`/events/${event._id}/wishes/${two.id}`), token).send({ status: "hidden" });
   publicView = (await request(server).get(`/public-events/invitations/${first.token}`)).body;
   assert.deepEqual(publicView.content.wishes.map((wish) => wish.guestName), ["Guest One"]);
+  // Removing takes a wish off the wall without deleting the reply; restoring brings it back.
+  const oneAgain = (await as(request(server).get(`/events/${event._id}/wishes`), token)).body.wishes.find((wish) => wish.guestName === "Guest One");
+  assert.equal((await as(request(server).patch(`/events/${event._id}/wishes/${oneAgain.id}`), token).send({ status: "removed" })).status, 200);
+  assert.deepEqual((await request(server).get(`/public-events/invitations/${first.token}`)).body.content.wishes, []);
+  assert.equal((await RSVP.findById(oneAgain.id)).message, "Edited after approval");
+  assert.equal((await as(request(server).patch(`/events/${event._id}/wishes/${oneAgain.id}`), token).send({ status: "deleted" })).status, 400);
+  assert.equal((await as(request(server).patch(`/events/${event._id}/wishes/${oneAgain.id}`), token).send({ status: "pending" })).status, 200);
+  assert.deepEqual((await request(server).get(`/public-events/invitations/${first.token}`)).body.content.wishes.map((wish) => wish.guestName), ["Guest One"]);
   // Revoking a guest removes their wish everywhere.
   const guestDoc = await WorkspaceInvitation.findById(first.id);
   await invitations.editGuest(String(user._id), String(event._id), first.id, { revision: guestDoc.__v }, true);

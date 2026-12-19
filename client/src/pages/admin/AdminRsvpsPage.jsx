@@ -4,6 +4,7 @@ import api from '../../utils/api'
 import Skeleton from '../../components/common/Skeleton'
 import { Icon } from '@iconify/react'
 import PageMiniTour from '../../components/PageMiniTour'
+import WeddingWishesPanel from '../../components/admin/WeddingWishesPanel'
 
 const RSVPS_TOUR_STEPS = [
   {
@@ -370,6 +371,7 @@ const AdminRsvpsPage = () => {
           )}
         </>
       )}
+      {!loading && <WeddingWishesPanel />}
     </div>
   )
 }

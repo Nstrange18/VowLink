@@ -47,6 +47,7 @@ before(async () => {
   app.use(express.json({ limit: "2mb" }));
   app.use("/auth", require("../routes/authRoutes"));
   app.use("/invitations", require("../routes/invitationRoutes"));
+  app.use("/rsvps", require("../routes/rsvpRoutes"));
   server = http.createServer(app);
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
 }, { timeout: 60000 });
@@ -375,4 +376,57 @@ test("Settings media: real files only, optimized, owned, safely replaced, and on
   assert.ok(!removed.some((item) => item.id.includes("old")));
   const owner = await User.findById(plus._id).select("+mediaUploads");
   assert.deepEqual(owner.mediaUploads.map((item) => item.url), [second.body.url]);
+});
+
+test("wedding wishes: the couple approves, hides, removes and restores; earlier wishes stay shown; nobody else can moderate", async () => {
+  const RSVP = require("../models/RSVP");
+  const owner = await couple("wishes-owner@example.test", { tier: "plus" });
+  const stranger = await couple("wishes-stranger@example.test", { tier: "pro" });
+  const invite = async (name) => Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: name, slug: `wish-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 2 });
+  const [early, later, quiet] = [await invite("Early Guest"), await invite("Later Guest"), await invite("Quiet Guest")];
+  // A wish left before moderation existed: no status at all.
+  await RSVP.create({ invitationId: early._id, currentKey: String(early._id), guestName: "Early Guest", phone: "08000000001", attending: "Yes", numberOfGuests: 1, message: "So happy for you!" });
+  const reply = (invitation, message) => request(server).post("/rsvps").send({ invitationId: String(invitation._id), guestName: invitation.guestName, phone: "08000000002", attending: "Yes", numberOfGuests: 1, message });
+  assert.equal((await reply(later, "Congratulations!")).status, 201);
+  assert.equal((await reply(quiet, "")).status, 201);
+  const wall = async () => (await request(server).get(`/invitations/slug/${early.slug}/wishes`)).body.map((wish) => wish.message).sort();
+  // Approval off (the default): everything shows, as before.
+  assert.deepEqual(await wall(), ["Congratulations!", "So happy for you!"]);
+  const list = async (user = owner) => as(request(server).get("/invitations/wishes"), user);
+  let response = await list();
+  assert.equal(response.status, 200); assert.equal(response.body.requireApproval, false);
+  assert.equal(response.body.wishes.length, 2, "replies without a message are not wishes");
+  const id = (name) => response.body.wishes.find((wish) => wish.guestName === name).id;
+  const moderate = (wishId, status, user = owner) => as(request(server).patch(`/invitations/wishes/${wishId}`), user).send({ status });
+  // Only the couple: another couple and a bad status are refused.
+  assert.equal((await list(stranger)).body.wishes.length, 0);
+  assert.equal((await moderate(id("Later Guest"), "hidden", stranger)).status, 404);
+  assert.equal((await moderate(id("Later Guest"), "deleted")).status, 400);
+  assert.equal((await request(server).patch(`/invitations/wishes/${id("Later Guest")}`).send({ status: "hidden" })).status, 401);
+  // Hide, then remove; the RSVP and its message are kept.
+  assert.equal((await moderate(id("Later Guest"), "hidden")).status, 200);
+  assert.deepEqual(await wall(), ["So happy for you!"]);
+  assert.equal((await moderate(id("Early Guest"), "removed")).status, 200);
+  assert.deepEqual(await wall(), []);
+  assert.equal((await RSVP.findById(id("Early Guest"))).message, "So happy for you!");
+  // Restore brings it back.
+  assert.equal((await moderate(id("Early Guest"), "pending")).status, 200);
+  assert.deepEqual(await wall(), ["So happy for you!"]);
+  // Approval on: a restored or new wish waits; approved ones show; earlier unreviewed wishes keep showing.
+  assert.equal((await as(request(server).put("/invitations/wishes/settings"), owner).send({ requireApproval: true })).status, 200);
+  assert.equal((await as(request(server).put("/invitations/wishes/settings"), owner).send({ requireApproval: "yes" })).status, 400);
+  assert.deepEqual(await wall(), []);
+  assert.equal((await moderate(id("Early Guest"), "approved")).status, 200);
+  assert.equal((await reply(quiet, "Can't wait!")).status, 201);
+  assert.deepEqual(await wall(), ["So happy for you!"], "a new wish waits for approval");
+  response = await list();
+  assert.equal(response.body.wishes.find((wish) => wish.guestName === "Quiet Guest").status, "pending");
+  assert.equal((await moderate(id("Quiet Guest"), "approved")).status, 200);
+  assert.deepEqual(await wall(), ["Can't wait!", "So happy for you!"]);
+  // A guest editing an approved wish sends it back for review; an unchanged reply keeps it.
+  assert.equal((await reply(quiet, "Can't wait to dance!")).status, 201);
+  assert.deepEqual(await wall(), ["So happy for you!"]);
+  assert.equal((await moderate(id("Quiet Guest"), "approved")).status, 200);
+  assert.equal((await reply(quiet, "Can't wait to dance!")).status, 201);
+  assert.deepEqual(await wall(), ["Can't wait to dance!", "So happy for you!"]);
 });

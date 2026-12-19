@@ -299,6 +299,57 @@ router.get("/slug/:slug", async (req, res) => {
   }
 });
 
+// ── Wedding wishes moderation (December 2026) ─────────────────────────────
+// The couple reviews the messages guests leave with their RSVP: approve, hide, remove (or
+// restore). Only the couple's own session; every wish is checked to belong to one of their
+// invitations. Removing never deletes the RSVP or its message. Wishes left before this
+// existed have no status and stay shown unless the couple hides or removes them.
+const WISH_STATUSES = ["approved", "hidden", "pending", "removed"];
+const wishShown = (rsvp, approval) => !["hidden", "removed"].includes(rsvp.wishStatus) && (!approval || rsvp.wishStatus !== "pending");
+async function coupleWishes(userId) {
+  const invitations = await Invitation.find({ userId }).select("_id guestName").lean();
+  const names = new Map(invitations.map((item) => [String(item._id), item.guestName]));
+  const records = await RSVP.find({ invitationId: { $in: [...names.keys()] }, workspaceId: { $exists: false } })
+    .select("invitationId currentKey updatedAt guestName message attending createdAt wishStatus").sort(currentSort);
+  return { names, wishes: currentRsvps(records).filter((rsvp) => rsvp.message) };
+}
+const ownerSession = (req) => !req.user?.type; // a check-in PIN token is not the couple
+router.get("/wishes", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to review wishes." });
+    const couple = await User.findById(req.user.id).select("wishSettings role");
+    if (!couple) return res.status(404).json({ message: "User not found" });
+    const approval = Boolean(couple.wishSettings?.requireApproval);
+    const { names, wishes } = await coupleWishes(couple._id);
+    res.json({ requireApproval: approval, wishes: wishes.map((rsvp) => ({ id: String(rsvp._id), guestName: rsvp.guestName, invitedAs: names.get(String(rsvp.invitationId)) || "",
+      message: rsvp.message, attending: rsvp.attending, status: rsvp.wishStatus || (approval ? "approved" : "shown"), shown: rsvp.attending === "Yes" && wishShown(rsvp, approval), updatedAt: rsvp.updatedAt })) });
+  } catch (error) { res.status(500).json({ message: "Could not load wishes." }); }
+});
+router.put("/wishes/settings", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to change wish settings." });
+    const body = req.body || {};
+    if (Object.keys(body).some((key) => key !== "requireApproval") || typeof body.requireApproval !== "boolean") return res.status(400).json({ message: "Check the wish settings." });
+    await User.updateOne({ _id: req.user.id }, { $set: { "wishSettings.requireApproval": body.requireApproval } });
+    res.json({ requireApproval: body.requireApproval });
+  } catch (error) { res.status(500).json({ message: "Could not save wish settings." }); }
+});
+router.patch("/wishes/:rsvpId", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to review wishes." });
+    const body = req.body || {};
+    if (Object.keys(body).some((key) => key !== "status") || !WISH_STATUSES.includes(body.status)) return res.status(400).json({ message: "Choose approve, hide, remove or restore." });
+    if (!/^[a-f0-9]{24}$/.test(req.params.rsvpId)) return res.status(404).json({ message: "Wish not found." });
+    const { wishes } = await coupleWishes(req.user.id);
+    const wish = wishes.find((rsvp) => String(rsvp._id) === req.params.rsvpId);
+    if (!wish) return res.status(404).json({ message: "Wish not found." });
+    // Conditional on the same message: a guest edit in between needs a fresh review.
+    const updated = await RSVP.findOneAndUpdate({ _id: wish._id, invitationId: wish.invitationId, message: wish.message }, { $set: { wishStatus: body.status } }, { returnDocument: "after" });
+    if (!updated) return res.status(409).json({ message: "This wish changed. Reload and review it again." });
+    res.json({ id: String(updated._id), status: updated.wishStatus });
+  } catch (error) { res.status(500).json({ message: "Could not update the wish." }); }
+});
+
 // GET /api/invitations/slug/:slug/wishes — public endpoint to fetch wedding guest wishes
 router.get("/slug/:slug/wishes", async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
@@ -316,9 +367,13 @@ router.get("/slug/:slug/wishes", async (req, res) => {
     const RSVP = require("../models/RSVP");
     const wishes = await RSVP.find({
       invitationId: { $in: invitationIds },
-    }).select("invitationId currentKey updatedAt guestName message attending createdAt").sort(currentSort);
+    }).select("invitationId currentKey updatedAt guestName message attending createdAt wishStatus").sort(currentSort);
 
-    res.status(200).json(currentRsvps(wishes).filter((rsvp) => rsvp.attending === "Yes" && rsvp.message)
+    // Moderation (December 2026): hidden and removed wishes never show; with approval on,
+    // a wish waiting for review does not show either. Wishes from before keep showing.
+    const couple = await User.findById(invitation.userId).select("wishSettings").lean();
+    const approval = Boolean(couple?.wishSettings?.requireApproval);
+    res.status(200).json(currentRsvps(wishes).filter((rsvp) => rsvp.attending === "Yes" && rsvp.message && wishShown(rsvp, approval))
       .map((rsvp) => ({ guestName: rsvp.guestName, message: rsvp.message, createdAt: rsvp.createdAt })));
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch wishes" });

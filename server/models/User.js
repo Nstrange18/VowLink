@@ -96,6 +96,10 @@ const userSchema = new mongoose.Schema(
     // Couple photo, card background and music files this couple uploaded (Settings). A media
     // address can be saved only if it is one of these, a built-in asset or the value it already
     // had; the storage id comes from here, never from a request.
+    // Wedding wishes moderation (December 2026). Off by default, so wishes show as before.
+    wishSettings: {
+      requireApproval: { type: Boolean, default: false },
+    },
     mediaUploads: {
       type: [new mongoose.Schema({ url: { type: String, required: true, maxlength: 1000 }, storageId: { type: String, required: true, maxlength: 500 },
         kind: { type: String, enum: ["image", "audio"], required: true }, purpose: { type: String, enum: ["couplePhoto", "cardBackground", "music"], required: true }, createdAt: Date }, { _id: false })],
