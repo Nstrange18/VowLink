@@ -74,7 +74,7 @@ test("every design, lettering and text colour is open on every plan, including f
   // Features other than design keep their plans: Classic still cannot add music, and a gallery
   // photo can only come from this couple's own optimized uploads.
   const classic = await couple("designs-classic-features@example.test", { tier: "free" });
-  assert.equal((await as(request(server).put("/auth/me"), classic).send({ musicUrl: "https://media.example/song.mp3" })).status, 403);
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ musicUrl: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" })).status, 403);
   assert.equal((await as(request(server).put("/auth/me"), classic).send({ galleryPhotos: ["https://media.example/a.webp"] })).status, 400);
 });
 
@@ -296,4 +296,83 @@ test("check-in mode: the couple checks guests in with their own account, ushers 
 
   const totals = (await as(request(server).get("/invitations/check-in/organizer/summary"), pro)).body.totals;
   assert.deepEqual({ ...totals }, { eligible: 2, checkedIn: 2, expectedPeople: 3, arrivedPeople: 3, byCouple: 1, byUsher: 1 });
+});
+
+test("Settings media: real files only, optimized, owned, safely replaced, and only safe addresses saved", async () => {
+  const sharp = require("sharp");
+  const stored = [], removed = [];
+  require("../services/mediaStorage").setMediaStorage({
+    async upload(dataUri, { folder, kind = "image" }) {
+      assert.ok(dataUri.startsWith("data:"), "storage only ever receives checked file contents");
+      const id = `${folder}/${crypto.randomUUID()}`; stored.push({ id, dataUri, kind }); return { url: `https://media.example/${id}`, storageId: id };
+    },
+    async destroy(id, { kind = "image" } = {}) { removed.push({ id, kind }); },
+  });
+  const plus = await couple("media-plus@example.test", { tier: "plus", musicUrl: "https://legacy.example/old-song.mp3", couplePhotoUrl: "https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/old.jpg" });
+  const classic = await couple("media-classic@example.test", { tier: "free" });
+  const intruder = await couple("media-intruder@example.test", { tier: "pro" });
+  const photo = await sharp({ create: { width: 3200, height: 2400, channels: 3, background: { r: 200, g: 160, b: 120 } } }).jpeg({ quality: 95 })
+    .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "6/1 27/1 0/1", GPSLongitudeRef: "E", GPSLongitude: "3/1 23/1 0/1" } }).toBuffer();
+  const photoUri = `data:image/jpeg;base64,${photo.toString("base64")}`;
+  const media = (user, body) => as(request(server).post("/auth/media"), user).send(body);
+
+  // Couple photo: optimized with the photo profile, no location data.
+  const portrait = await media(plus, { purpose: "couplePhoto", file: photoUri });
+  assert.equal(portrait.status, 200, JSON.stringify(portrait.body));
+  assert.equal(portrait.body.width, 2560); assert.ok(portrait.body.after < portrait.body.before);
+  const portraitMeta = await sharp(Buffer.from(stored.at(-1).dataUri.split(",")[1], "base64")).metadata();
+  assert.equal(portraitMeta.format, "webp"); assert.equal(portraitMeta.exif, undefined);
+  // Card background: the artwork profile keeps full colour detail for lettering.
+  const art = await sharp({ create: { width: 1216, height: 1160, channels: 3, background: "#fbf6ea" } })
+    .composite([{ input: Buffer.from('<svg width="1216" height="1160"><text x="80" y="580" font-size="64" fill="#7a1f2b">Ada &amp; Tobi</text></svg>') }]).png().toBuffer();
+  const background = await media(classic, { purpose: "cardBackground", file: `data:image/png;base64,${art.toString("base64")}` });
+  assert.equal(background.status, 200, JSON.stringify(background.body));
+  // Old pages posting to /upload still work, with the same checks.
+  assert.equal((await as(request(server).post("/auth/upload"), classic).send({ file: `data:image/png;base64,${art.toString("base64")}` })).status, 200);
+
+  // Plans: couple photo and music stay Plus and Pro.
+  assert.equal((await media(classic, { purpose: "couplePhoto", file: photoUri })).status, 403);
+  // Music: real audio only.
+  const mp3 = Buffer.concat([Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"), Buffer.alloc(2048, 0x11)]);
+  const song = await media(plus, { purpose: "music", file: `data:audio/mpeg;base64,${mp3.toString("base64")}` });
+  assert.equal(song.status, 200, JSON.stringify(song.body)); assert.equal(stored.at(-1).kind, "audio");
+  for (const bad of [
+    { purpose: "music", file: `data:audio/mpeg;base64,${Buffer.from("<script>alert(1)</script>").toString("base64")}` },
+    { purpose: "couplePhoto", file: `data:image/jpeg;base64,${Buffer.from("not really a jpeg at all").toString("base64")}` },
+    { purpose: "couplePhoto", file: `data:image/png;base64,${photo.toString("base64")}` },
+    { purpose: "cardBackground", file: "https://evil.example/image.png" },
+    { purpose: "cardBackground", file: "data:image/svg+xml;base64,PHN2Zy8+" },
+    { purpose: "nope", file: photoUri },
+    { purpose: "couplePhoto", file: photoUri, folder: "../../other" },
+  ]) assert.equal((await media(plus, bad)).status, 400, JSON.stringify(bad).slice(0, 80));
+  // A tiny or malformed image is refused by decoding.
+  const tiny = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#000" } }).png().toBuffer();
+  assert.equal((await media(plus, { purpose: "couplePhoto", file: `data:image/png;base64,${tiny.toString("base64")}` })).status, 400);
+
+  // Saving addresses: own uploads, listed soundtracks, Spotify and built-in files only.
+  const save = (user, body) => as(request(server).put("/auth/me"), user).send(body);
+  assert.equal((await save(plus, { couplePhotoUrl: portrait.body.url, musicUrl: song.body.url })).status, 200);
+  assert.equal((await save(intruder, { couplePhotoUrl: portrait.body.url })).status, 400, "another couple's upload");
+  for (const musicUrl of ["javascript:alert(1)", "https://evil.example/track.mp3", "http://open.spotify.com/track/abc", "//evil.example/a.mp3", "data:audio/mpeg;base64,SUQz"])
+    assert.equal((await save(intruder, { musicUrl })).status, 400, musicUrl);
+  assert.equal((await save(intruder, { musicUrl: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" })).status, 200);
+  assert.equal((await save(intruder, { musicUrl: "https://en.freepd.cn/api/music/526f6d616e63652f4c6f76656c79205069616e6f20536f6e672e6d7033" })).status, 200);
+  for (const pageBgTemplate of ["/../secret.webp", "https://evil.example/bg.webp", "//evil.example/bg.webp", "/templates/x.html"])
+    assert.equal((await save(intruder, { pageBgTemplate })).status, 400, pageBgTemplate);
+  assert.equal((await save(intruder, { pageBgTemplate: "/templates/Cream Floral Elegance.webp" })).status, 200);
+  assert.equal((await save(intruder, { cardTheme: "custom", customCardBg: background.body.url })).status, 400, "another couple's artwork");
+
+  // Existing values keep working: a legacy couple's old address can be re-saved unchanged.
+  const legacy = await couple("media-legacy@example.test", { tier: "pro", musicUrl: "https://legacy.example/old-song.mp3" });
+  assert.equal((await save(legacy, { musicUrl: "https://legacy.example/old-song.mp3", partner1Name: "Ada" })).status, 200);
+
+  // Replacing the couple photo deletes the previous upload; legacy files are never deleted.
+  const second = await media(plus, { purpose: "couplePhoto", file: photoUri });
+  assert.equal((await save(plus, { couplePhotoUrl: second.body.url })).status, 200);
+  assert.ok(removed.some((item) => `https://media.example/${item.id}` === portrait.body.url));
+  assert.equal((await save(plus, { musicUrl: "" })).status, 200);
+  assert.ok(removed.some((item) => item.kind === "audio"));
+  assert.ok(!removed.some((item) => item.id.includes("old")));
+  const owner = await User.findById(plus._id).select("+mediaUploads");
+  assert.deepEqual(owner.mediaUploads.map((item) => item.url), [second.body.url]);
 });

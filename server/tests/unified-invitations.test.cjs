@@ -3,7 +3,7 @@
 jest.mock("../models/User", () => ({ findById: jest.fn(), findOneAndUpdate: jest.fn() }));
 jest.mock("../services/mediaStorage", () => {
   const storage = { upload: jest.fn(), destroy: jest.fn().mockResolvedValue() };
-  return { mediaStorage: () => storage, parseImageUpload: (value) => ({ dataUri: value }), storage };
+  return { mediaStorage: () => storage, parseImageUpload: (value) => ({ dataUri: value }), prepareImage: async (value) => ({ dataUri: value }), storage };
 });
 const User = require("../models/User");
 const { storage } = require("../services/mediaStorage");

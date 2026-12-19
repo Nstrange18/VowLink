@@ -119,10 +119,10 @@ async function main() {
   app.use("/qa-media", express.static(mediaDir, { fallthrough: false }));
   require("../services/mediaStorage").setMediaStorage({
     async upload(dataUri) {
-      const [, type, data] = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(
+      const [, type, data] = /^data:(?:image|audio)\/(jpeg|png|webp|mpeg|mp4|ogg|wav);base64,(.+)$/.exec(
         dataUri,
       );
-      const name = `${crypto.randomUUID()}.${type === "jpeg" ? "jpg" : type}`;
+      const name = `${crypto.randomUUID()}.${{ jpeg: "jpg", mpeg: "mp3", mp4: "m4a" }[type] || type}`;
       fs.writeFileSync(path.join(mediaDir, name), Buffer.from(data, "base64"));
       return {
         url: `http://127.0.0.1:${ports.api}/qa-media/${name}`,
@@ -295,8 +295,11 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     const originalSettings =
       (req.path === "/api/auth/me" && req.method === "PUT") ||
       (req.path === "/api/auth/gallery-photo" && ["DELETE", "POST"].includes(req.method)) ||
+      (["/api/auth/media", "/api/auth/upload"].includes(req.path) && req.method === "POST") ||
       (/^\/api\/invitations\/[a-f0-9]{24}$/.test(req.path) && ["PUT", "DELETE"].includes(req.method));
-    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings
+    // Original wedding check-in: guest passes, usher staff mode and the couple's check-in mode.
+    const originalCheckIn = /^\/api\/invitations\/check-in\//.test(req.path) && ["GET", "POST", "PATCH"].includes(req.method);
+    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings || originalCheckIn
       ? next()
       : res.sendStatus(404);
   });

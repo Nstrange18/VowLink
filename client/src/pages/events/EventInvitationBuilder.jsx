@@ -32,7 +32,7 @@ const IMAGERY = [['motif', 'Template art', 'lucide:sparkles'], ['botanical', 'Bo
 const TONES = [['light', 'Light paper', 'lucide:sun'], ['dark', 'Midnight', 'lucide:moon']]
 const SAMPLE_GUEST = { guestName: 'Guest', allowedGuests: 1 }
 const PLACEMENTS = [['banner', 'Top photo', 'lucide:panel-top'], ['portrait', 'Framed portrait', 'lucide:circle-user-round']]
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'], PHOTO_LIMIT = 5 * 1024 * 1024
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'], PHOTO_LIMIT = 12 * 1024 * 1024
 
 function Choices({ name, label, options, value, onChange, render, visual = false }) {
   return <div className={`design-choices${visual ? ' is-visual' : ''}`} role="radiogroup" aria-label={label}>{options.map(([key, title, ...rest]) => <label key={key} className="design-choice">
@@ -95,7 +95,7 @@ export default function EventInvitationBuilder({ initial }) {
   async function uploadPhoto(file) {
     if (photoInput.current) photoInput.current.value = ''
     if (!file) return
-    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_LIMIT) { toast.error('Photo not added', { description: 'Use a JPEG, PNG or WebP image up to 5 MB.' }); return }
+    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_LIMIT) { toast.error('Photo not added', { description: 'Use a JPEG, PNG or WebP image up to 12 MB.' }); return }
     const replacing = Boolean(savedValues.photo)
     setPhotoBusy(true)
     try {
@@ -163,7 +163,7 @@ export default function EventInvitationBuilder({ initial }) {
                 <div className="photo-field-actions">
                   <label className={`btn event-upload${photoBusy ? ' is-disabled' : ''}`}><Icon icon="lucide:image-up" aria-hidden="true" />{photoBusy ? 'Working…' : savedValues.photo ? `Replace ${ownArtwork ? 'artwork' : 'photo'}` : `Upload ${ownArtwork ? 'artwork' : 'photo'}`}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={e => uploadPhoto(e.target.files?.[0])} /></label>
                   {savedValues.photo && <button type="button" className="text-button is-danger" disabled={photoBusy} onClick={removePhoto}>Remove</button>}
-                  <small className="field-meta">JPEG, PNG or WebP, up to 5 MB. Saved straight away.{front && ` ${front.photo}.`}</small>
+                  <small className="field-meta">JPEG, PNG or WebP, up to 12 MB. Optimized and saved straight away.{front && ` ${front.photo}.`}</small>
                 </div>
               </div>
               {savedValues.photo && !front && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}

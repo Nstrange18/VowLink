@@ -16,6 +16,14 @@ const MAX_ASPECT = 8;
 const PHOTO_QUALITY = 82;
 // A WebP under this size, with no metadata and within MAX_EDGE, is kept as it is.
 const KEEP_WEBP_BYTES = 900 * 1024;
+// Profiles. "photo": gallery, couple portraits and cover photos. "artwork": invitation
+// artwork and card backgrounds, which can carry fine lettering and thin lines, so they use a
+// higher quality, full-resolution colour (no chroma subsampling, which blurs coloured text)
+// and are never stored larger than they arrived when they were already clean.
+const PROFILES = {
+  photo: { quality: PHOTO_QUALITY, smartSubsample: true, keepWebpBytes: KEEP_WEBP_BYTES },
+  artwork: { quality: 92, smartSubsample: false, keepWebpBytes: 1600 * 1024, neverLarger: true },
+};
 
 const FORMATS = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const fail = (message) => Object.assign(new Error(message), { status: 400 });
@@ -31,7 +39,9 @@ async function inspect(bytes) {
 
 // bytes: the uploaded file. declaredType: the MIME type the client sent, checked against the
 // decoded format. Returns the bytes to store plus before/after measurements.
-async function optimizeGalleryPhoto(bytes, declaredType) {
+async function optimizeGalleryPhoto(bytes, declaredType) { return optimizeImage(bytes, declaredType, "photo"); }
+async function optimizeImage(bytes, declaredType, profileName = "photo") {
+  const profile = PROFILES[profileName] || PROFILES.photo;
   const meta = await inspect(bytes);
   const type = FORMATS[meta.format];
   if (!type) throw fail("Upload a JPEG, PNG or WebP photo.");
@@ -44,7 +54,8 @@ async function optimizeGalleryPhoto(bytes, declaredType) {
 
   const hasMetadata = Boolean(meta.exif || meta.xmp || meta.iptc || (meta.orientation && meta.orientation !== 1) || meta.comments?.length);
   const fits = Math.max(width, height) <= MAX_EDGE;
-  if (type === "image/webp" && !hasMetadata && fits && bytes.length <= KEEP_WEBP_BYTES && (meta.pages || 1) === 1) {
+  if ((meta.pages || 1) > 1) throw fail("Animated images are not supported. Upload a still image.");
+  if (type === "image/webp" && !hasMetadata && fits && bytes.length <= profile.keepWebpBytes) {
     return { buffer: bytes, mimeType: type, width, height, before: bytes.length, after: bytes.length, optimized: false };
   }
   // Graphics with transparency keep crisp edges and a clean alpha channel.
@@ -53,10 +64,14 @@ async function optimizeGalleryPhoto(bytes, declaredType) {
     .rotate()
     .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true })
     .toColourspace("srgb")
-    .webp(transparent ? { quality: 90, alphaQuality: 100, effort: 3 } : { quality: PHOTO_QUALITY, effort: 3, smartSubsample: true })
+    .webp(transparent ? { quality: Math.max(90, profile.quality), alphaQuality: 100, effort: 3 } : { quality: profile.quality, effort: 3, smartSubsample: profile.smartSubsample })
     .toBuffer({ resolveWithObject: true });
+  // Artwork that was already compact and clean stays as it came rather than growing.
+  if (profile.neverLarger && !hasMetadata && fits && data.length >= bytes.length) {
+    return { buffer: bytes, mimeType: type, width, height, before: bytes.length, after: bytes.length, optimized: false };
+  }
   return { buffer: data, mimeType: "image/webp", width: info.width, height: info.height, before: bytes.length, after: data.length, optimized: true };
 }
 
 const toDataUri = ({ buffer, mimeType }) => `data:${mimeType};base64,${buffer.toString("base64")}`;
-module.exports = { optimizeGalleryPhoto, toDataUri, MAX_EDGE, MAX_INPUT_PIXELS, MIN_EDGE, PHOTO_QUALITY };
+module.exports = { optimizeGalleryPhoto, optimizeImage, PROFILES, toDataUri, MAX_EDGE, MAX_INPUT_PIXELS, MIN_EDGE, PHOTO_QUALITY };

@@ -29,7 +29,8 @@ const request = require("supertest");
 const { startLocalReplica } = require("../scripts/local-replica.cjs");
 let replica, server, User, Workspace, WorkspaceInvitation, Invitation, RSVP, invitations;
 const stored = [], destroyed = [];
-const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crypto.randomBytes(64)]).toString("base64")}`;
+// A real image: uploads are decoded and optimized (imageOptimizer.js). Built in before().
+let PNG = "";
 // Synthetic activation: the same records a verified payment creates.
 async function grant(event, tier) {
   const EventPurchase = require("../models/EventPurchase"), EventEntitlement = require("../models/EventEntitlement");
@@ -59,6 +60,7 @@ const rsvp = (guest, attending = "Yes", numberOfGuests = 2, message = "") =>
 const revisionOf = async (event) => (await Workspace.findById(event._id)).__v;
 
 before(async () => {
+  PNG = `data:image/png;base64,${(await require("sharp")({ create: { width: 480, height: 360, channels: 3, background: { r: 150, g: 110, b: 70 } } }).png().toBuffer()).toString("base64")}`;
   replica = await startLocalReplica({ database: "vowlink_event_guests_integration" });
   await mongoose.connect(replica.uri, { serverSelectionTimeoutMS: 10000 });
   User = require("../models/User"); Workspace = require("../models/EventWorkspace"); WorkspaceInvitation = require("../models/WorkspaceInvitation");

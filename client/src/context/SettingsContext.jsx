@@ -643,38 +643,12 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
-  const convertDataUrlToWebp = (dataUrl, quality = 0.88) =>
-    new Promise((resolve) => {
-      if (!dataUrl || !dataUrl.startsWith("data:image/")) {
-        resolve(dataUrl);
-        return;
-      }
-
-      const image = new Image();
-      image.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth || image.width;
-        canvas.height = image.naturalHeight || image.height;
-        const context = canvas.getContext("2d");
-        if (!context) {
-          resolve(dataUrl);
-          return;
-        }
-        context.drawImage(image, 0, 0);
-        try {
-          resolve(canvas.toDataURL("image/webp", quality));
-        } catch {
-          resolve(dataUrl);
-        }
-      };
-      image.onerror = () => resolve(dataUrl);
-      image.src = dataUrl;
-    });
-
-  const uploadToCloudinary = async (base64Str) => {
-    const toastId = toast.loading("Uploading file to Cloudinary...");
+  // Couple photo, card background and music go to the server, which checks the real file,
+  // optimizes images (removing location data) and records the upload as this couple's.
+  const uploadToCloudinary = async (base64Str, purpose) => {
+    const toastId = toast.loading("Uploading...");
     try {
-      const res = await api.post("/auth/upload", { file: base64Str });
+      const res = await api.post("/auth/media", { file: base64Str, purpose });
       toast.update(toastId, {
         render: "Upload complete! ",
         type: "success",
@@ -830,8 +804,7 @@ export const SettingsProvider = ({ children }) => {
         title: "Crop Background Card",
         defaultAspect: 608 / 580, // Card ratio
         callback: async (croppedDataUrl) => {
-          const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-          const url = await uploadToCloudinary(webpDataUrl);
+          const url = await uploadToCloudinary(croppedDataUrl, "cardBackground");
           setCustomCardBg(url);
           setCustomTextColor("#FFFFFF");
         }
@@ -853,8 +826,7 @@ export const SettingsProvider = ({ children }) => {
         title: "Crop Couple Portrait",
         defaultAspect: 9 / 16, // Ideal vertical aspect ratio
         callback: async (croppedDataUrl) => {
-          const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-          const url = await uploadToCloudinary(webpDataUrl);
+          const url = await uploadToCloudinary(croppedDataUrl, "couplePhoto");
           setCouplePhotoUrl(url);
           setPageBgTemplate("");
           toast.success("Couple photo uploaded! It will appear as the page background.");
@@ -872,15 +844,19 @@ export const SettingsProvider = ({ children }) => {
     }
     const file = e.target.files[0];
     if (!file) return;
-    const maxSize = 30 * 1024 * 1024;
+    const maxSize = 15 * 1024 * 1024;
     if (file.size > maxSize) {
-      toast.error("Audio file is too large. Please use a file under 30MB.");
+      toast.error("Audio file is too large. Please use a file under 15 MB.");
+      return;
+    }
+    if (!/\.(mp3|m4a|aac|ogg|oga|opus|wav)$/i.test(file.name)) {
+      toast.error("Use an MP3, M4A, OGG or WAV audio file.");
       return;
     }
     const reader = new FileReader();
     reader.onloadend = async () => {
       try {
-        const url = await uploadToCloudinary(reader.result);
+        const url = await uploadToCloudinary(reader.result, "music");
         localStorage.setItem(`vowlink_local_audio_url_${storedUser._id}`, url);
         localStorage.setItem(`vowlink_local_audio_name_${storedUser._id}`, file.name);
         setLocalAudioUrl(url);

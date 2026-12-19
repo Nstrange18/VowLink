@@ -3,7 +3,7 @@
 // Choosing is the couple's own consent to change what their guests see; nothing here ever
 // sets a design on an account that has not asked for one.
 const User = require("../models/User");
-const { mediaStorage, parseImageUpload } = require("./mediaStorage");
+const { mediaStorage, prepareImage } = require("./mediaStorage");
 const { INVITATION_TEMPLATES, INVITATION_OPENINGS } = require("../utils/eventInvitationContracts");
 
 const ORIGINAL = "__original__";
@@ -50,8 +50,9 @@ async function saveDesign(accountId, input) {
 
 async function setPhoto(accountId, input) {
   if (!input || typeof input !== "object" || Object.keys(input).some((key) => key !== "image")) throw fail(400, "Check the image.");
-  const image = parseImageUpload(input.image);
   const user = await account(accountId);
+  // Checked by decoding, then optimized with the artwork profile (it may carry fine lettering).
+  const image = await prepareImage(input.image, "artwork");
   const previous = user.inviteDesign?.photo?.storageId;
   const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/couples/${user._id}/invitation` });
   const photo = { url: stored.url, storageId: stored.storageId, updatedAt: new Date() };

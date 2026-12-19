@@ -93,6 +93,15 @@ const userSchema = new mongoose.Schema(
       default: undefined,
       select: false,
     },
+    // Couple photo, card background and music files this couple uploaded (Settings). A media
+    // address can be saved only if it is one of these, a built-in asset or the value it already
+    // had; the storage id comes from here, never from a request.
+    mediaUploads: {
+      type: [new mongoose.Schema({ url: { type: String, required: true, maxlength: 1000 }, storageId: { type: String, required: true, maxlength: 500 },
+        kind: { type: String, enum: ["image", "audio"], required: true }, purpose: { type: String, enum: ["couplePhoto", "cardBackground", "music"], required: true }, createdAt: Date }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
     // Guest page options (December 2026). Absent means the page exactly as it was: Classic keeps
     // default ornament colours, venue text without the map picker and the "Powered by VowLink"
     // card mark; Plus and Pro keep their colours and maps with no footer. New couples start with

@@ -1,5 +1,5 @@
 const EventWorkspace = require("../models/EventWorkspace");
-const { mediaStorage, parseImageUpload } = require("./mediaStorage");
+const { mediaStorage, prepareImage } = require("./mediaStorage");
 const { workspacePublic } = require("./eventSetup");
 const { invitationsEnabled } = require("../utils/eventInvitationContracts");
 const { ready, settings, planSummary, fail, only } = require("./workspaceInvitations");
@@ -20,8 +20,9 @@ const cleanup = (storageId) => mediaStorage().destroy(storageId).catch((error) =
 
 async function setInvitationPhoto(accountId, id, input) {
   only(input, ["image"]);
-  const image = parseImageUpload(input.image);
   const event = await ready(accountId, id);
+  // Checked by decoding, then optimized with the artwork profile (it may carry fine lettering).
+  const image = await prepareImage(input.image, "artwork");
   const previous = event.invitationSettings?.photo?.storageId;
   const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/events/${id}/invitation` });
   const update = event.invitationSettings

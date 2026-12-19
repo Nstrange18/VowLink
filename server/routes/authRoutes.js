@@ -1,5 +1,6 @@
 ﻿const express = require("express");
-const { mediaStorage, prepareGalleryPhoto } = require("../services/mediaStorage");
+const { mediaStorage, prepareGalleryPhoto, prepareImage, prepareAudio } = require("../services/mediaStorage");
+const { mediaUrlProblem } = require("../utils/mediaPolicy");
 const { parseWeddingSitePatch } = require("../utils/weddingSite");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -639,7 +640,7 @@ router.put("/me", protect, async (req, res) => {
       timeline,
     } = req.body;
 
-    const user = await User.findById(req.user.id, "+galleryUploads");
+    const user = await User.findById(req.user.id, "+galleryUploads +mediaUploads");
     if (!user) return res.status(404).json({ message: "User not found" });
     if (Object.hasOwn(req.body, "weddingSite")) {
       let patch;
@@ -658,6 +659,16 @@ router.put("/me", protect, async (req, res) => {
     }
     const normalizedCustomCardBg = customCardBg !== undefined ? normalizePublicImageUrl(customCardBg) : undefined;
     const normalizedPageBgTemplate = pageBgTemplate !== undefined ? normalizePublicImageUrl(pageBgTemplate) : undefined;
+    // Media addresses: only this couple's VowLink uploads, built-in assets, listed soundtracks,
+    // Spotify links or the value already saved (utils/mediaPolicy.js).
+    const mediaBefore = { musicUrl: user.musicUrl || "", couplePhotoUrl: user.couplePhotoUrl || "", customCardBg: user.customCardBg || "", pageBgTemplate: user.pageBgTemplate || "" };
+    for (const [field, value] of [["musicUrl", musicUrl], ["couplePhotoUrl", couplePhotoUrl], ["customCardBg", normalizedCustomCardBg], ["pageBgTemplate", normalizedPageBgTemplate]]) {
+      if (value === undefined) continue;
+      // AI backgrounds the couple generated earlier are theirs too.
+      const generated = (user.aiGeneratedImages || []).filter((item) => item?.imageUrl).map((item) => ({ url: item.imageUrl, kind: "image" }));
+      const problem = mediaUrlProblem(field, value, { current: mediaBefore[field], uploads: [...(user.mediaUploads || []), ...(field === "musicUrl" || field === "couplePhotoUrl" ? [] : generated)] });
+      if (problem) return res.status(400).json({ message: problem });
+    }
 
     // Update timeline if provided
     if (timeline !== undefined && Array.isArray(timeline)) {
@@ -839,7 +850,12 @@ router.put("/me", protect, async (req, res) => {
       user.customShareMessage = customShareMessage;
     }
 
+    // A replaced or removed upload of this couple's is deleted from storage once nothing uses it.
+    const inUse = new Set([user.musicUrl, user.couplePhotoUrl, user.customCardBg, user.pageBgTemplate].filter(Boolean));
+    const released = (user.mediaUploads || []).filter((item) => Object.values(mediaBefore).includes(item.url) && !inUse.has(item.url));
+    if (released.length) user.mediaUploads = user.mediaUploads.filter((item) => !released.includes(item));
     await user.save();
+    for (const item of released) await mediaStorage().destroy(item.storageId, { kind: item.kind }).catch((error) => console.warn("Media cleanup warning:", error.message));
 
     res.status(200).json({
       message: "Profile updated",
@@ -1433,7 +1449,6 @@ router.delete("/gallery-photo", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/auth/upload (Pro/Plus/Free: Cloudinary upload helper) ─────────
 // Gallery photos: checked by decoding, optimized to WebP without metadata, and recorded as
 // this couple's upload so it can join their gallery (imageOptimizer.js).
 router.post("/gallery-photo", protect, async (req, res) => {
@@ -1455,23 +1470,35 @@ router.post("/gallery-photo", protect, async (req, res) => {
   }
 });
 
-router.post("/upload", protect, async (req, res) => {
+// Couple photo, card background and music uploads (Settings). The real file contents are
+// checked; images are optimized (photo or artwork profile) without metadata; audio must be
+// MP3, M4A, OGG or WAV. Only data URIs are accepted, so nothing is ever fetched from a web
+// address. Each upload is recorded as this couple's, which is what lets it be saved and,
+// later, safely deleted. "/upload" is kept for pages opened before this change.
+const MEDIA_PURPOSES = { couplePhoto: { kind: "image", profile: "photo", paid: true }, cardBackground: { kind: "image", profile: "artwork", paid: false }, music: { kind: "audio", paid: true } };
+async function handleMediaUpload(req, res) {
   try {
-    const { file } = req.body;
-    if (!file) {
-      return res.status(400).json({ message: "No file provided for upload." });
-    }
-
-    const result = await cloudinary.uploader.upload(file, {
-      resource_type: "auto",
-      folder: "vowlink/couples",
-    });
-
-    res.status(200).json({ url: result.secure_url });
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (Object.keys(body).some((key) => !["file", "purpose"].includes(key))) return res.status(400).json({ message: "Unexpected request fields." });
+    const file = body.file;
+    if (typeof file !== "string" || !file.startsWith("data:")) return res.status(400).json({ message: "Choose a file from your device to upload." });
+    const purposeName = body.purpose || (file.startsWith("data:audio/") ? "music" : "cardBackground");
+    const purpose = MEDIA_PURPOSES[purposeName];
+    if (!purpose) return res.status(400).json({ message: "Unknown upload type." });
+    const user = await User.findById(req.user.id).select("tier");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (purpose.paid && !["plus", "pro"].includes(user.tier)) return res.status(403).json({ message: purposeName === "music" ? "Background music requires Plus or Pro." : "The couple photo requires Plus or Pro." });
+    const prepared = purpose.kind === "audio" ? prepareAudio(file) : await prepareImage(file, purpose.profile);
+    const stored = await mediaStorage().upload(prepared.dataUri, { folder: `vowlink/couples/${user._id}/${purposeName === "music" ? "music" : "images"}`, kind: purpose.kind });
+    await User.updateOne({ _id: user._id }, { $push: { mediaUploads: { $each: [{ url: stored.url, storageId: stored.storageId, kind: purpose.kind, purpose: purposeName, createdAt: new Date() }], $slice: -40 } } });
+    return res.status(200).json({ url: stored.url, ...(purpose.kind === "image" ? { width: prepared.width, height: prepared.height, before: prepared.before, after: prepared.after, optimized: prepared.optimized } : { size: prepared.size }) });
   } catch (error) {
-    console.error("Cloudinary upload error:", error);
-    res.status(500).json({ message: "Upload to Cloudinary failed", error: error.message });
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Media upload error:", error.message);
+    return res.status(500).json({ message: "The file could not be uploaded. Please try again." });
   }
-});
+}
+router.post("/media", protect, handleMediaUpload);
+router.post("/upload", protect, handleMediaUpload);
 
 module.exports = router;

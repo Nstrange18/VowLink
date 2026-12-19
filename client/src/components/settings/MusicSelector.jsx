@@ -283,7 +283,7 @@ const MusicSelector = () => {
             <input
               ref={localAudioInputRef}
               type="file"
-              accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"
+              accept=".mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
               disabled={isFree}
               onChange={handleLocalAudioUpload}
               className="w-full text-xs text-white/50 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-[10px] file:font-semibold file:bg-[#D8B76A]/15 file:text-[#D8B76A] hover:file:bg-[#D8B76A]/25 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -297,7 +297,7 @@ const MusicSelector = () => {
             <div className="bg-emerald-950/20 border border-emerald-500/20 rounded-lg p-2">
               <p className="flex items-start gap-1.5 text-[8px] text-emerald-200/70 leading-relaxed">
                 <Icon icon="lucide:cloud" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span><strong>Cloudinary Cloud Hosting:</strong> Your uploaded song is securely saved in the cloud. Unlike Spotify widgets, uploaded soundtracks **will automatically play** for guests as soon as they open the welcome envelope!</span>
+                <span><strong>Your own song:</strong> MP3, M4A, OGG or WAV up to 15 MB, checked and stored by VowLink. It starts when a guest opens the invitation or taps play, never before.</span>
               </p>
             </div>
           </div>
@@ -319,20 +319,20 @@ const MusicSelector = () => {
             <input
               type="text"
               disabled={isFree}
-              placeholder="e.g. Spotify playlist link or direct MP3 URL"
+              placeholder="Paste a Spotify track, album or playlist link"
               className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder-white/30 outline-none focus:border-[#D8B76A]/60 disabled:opacity-40"
               value={localAudioUrl ? "" : musicUrl}
               onChange={(e) => setMusicUrl(e.target.value)}
               readOnly={!!localAudioUrl}
             />
             <p className="text-[8px] text-white/30 mt-1">
-              Supports Spotify URLs or direct audio file URLs ending in .mp3, .m4a.
-              Only link music you have permission to use.
+              Spotify links only. To use your own song, upload the file above.
+              Only use music you have permission to use.
             </p>
             {musicUrl && musicUrl.includes("res.cloudinary.com") && (
               <div className="mt-2 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400 bg-emerald-950/30 border border-emerald-500/20 px-2 py-1 rounded-lg w-fit">
                 <Icon icon="lucide:cloud" className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Securely hosted on Cloudinary (Enables guest autoplay!)</span>
+                <span>Uploaded to VowLink. Plays when a guest taps play.</span>
               </div>
             )}
             {musicUrl && getSpotifyEmbedUrl(musicUrl) && (

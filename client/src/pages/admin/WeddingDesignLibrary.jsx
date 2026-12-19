@@ -34,7 +34,7 @@ function originalOf(account) {
 }
 const SAMPLE_GUEST = { guestName: "Guest", greeting: "Dear Amaka,", allowedGuests: 1 };
 const MESSAGE = "You are cordially invited to celebrate our wedding.";
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"], PHOTO_LIMIT = 5 * 1024 * 1024;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"], PHOTO_LIMIT = 12 * 1024 * 1024;
 const pick = ({ template, accent, font, tone, opening }) => ({ template, accent, font, tone, opening });
 
 export default function WeddingDesignLibrary({ account }) {
@@ -92,7 +92,7 @@ export default function WeddingDesignLibrary({ account }) {
   }
   async function uploadArtwork(file) {
     if (!file) return;
-    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_LIMIT) { toast.error("Artwork not added", { description: "Use a JPEG, PNG or WebP image up to 5 MB." }); return; }
+    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_LIMIT) { toast.error("Artwork not added", { description: "Use a JPEG, PNG or WebP image up to 12 MB." }); return; }
     if (photo && !(await confirm({ title: "Replace your current picture?", description: "The library keeps one picture. The new artwork takes its place straight away.", confirmLabel: "Replace picture", icon: "lucide:image-up" }))) return;
     setBusy(true);
     try {
