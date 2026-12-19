@@ -165,3 +165,20 @@ test("the one Templates picker saves an original design or a library design, and
   const saved = await User.findById(couple1._id).lean();
   assert.equal(saved.inviteDesign, undefined); assert.equal(saved.customCardBg, "/Free Plan Vowlink/sample.webp"); assert.equal(saved.customTextSizeTitle, 1.3);
 });
+
+test("guest page options: colours and maps on every plan, the footer hidden only on a paid plan, published pages unchanged until chosen", async () => {
+  const classic = await couple("guest-page-classic@example.test", { tier: "free" });
+  const unpaid = await couple("guest-page-unpaid@example.test", { tier: "unpaid" });
+  await Invitation.create({ userId: classic._id, guestName: "Classic guest", slug: "classic-guest-page", greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
+  // A published Classic page carries no options: the guest page keeps its old look.
+  assert.equal((await request(server).get("/invitations/slug/classic-guest-page")).body.userId.guestPage, undefined);
+  const save = (user, guestPage) => as(request(server).put("/auth/me"), user).send({ guestPage });
+  assert.equal((await save(classic, { colours: true, directions: true, footer: "hidden" })).status, 200);
+  assert.deepEqual((await request(server).get("/invitations/slug/classic-guest-page")).body.userId.guestPage, { colours: true, directions: true, footer: "hidden" });
+  assert.equal((await save(unpaid, { colours: true, directions: true })).status, 200);
+  const refused = await save(unpaid, { footer: "hidden" });
+  assert.equal(refused.status, 402); assert.match(refused.body.message, /plan/);
+  assert.equal((await save(unpaid, { footer: "shown" })).status, 200);
+  for (const bad of [{ colours: "yes" }, { footer: "gone" }, { other: true }, ["colours"]]) assert.equal((await save(classic, bad)).status, 400, JSON.stringify(bad));
+  assert.deepEqual((await User.findById(unpaid._id).lean()).guestPage, { colours: true, directions: true, footer: "shown" });
+});

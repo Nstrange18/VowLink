@@ -6,6 +6,7 @@ import { toast } from "../utils/toast";
 import api from "../utils/api";
 import { settingsSchema } from "../utils/schemas";
 import { WEDDING_COLORS, isHexColor } from "../components/ColorPicker";
+import { guestPageOf } from "../utils/guestPage";
 import { normalizePublicImageUrl } from "../utils/publicAssets";
 
 const SettingsContext = createContext(null);
@@ -133,6 +134,9 @@ export const SettingsProvider = ({ children }) => {
   const gallerySettingsOf = (user) => ({ visible: user?.gallerySettings?.hidden !== true, heading: user?.gallerySettings?.heading || "", subheading: user?.gallerySettings?.subheading || "", layout: user?.gallerySettings?.layout || "slideshow" });
   const [gallerySettings, setGallerySettings] = useState(() => gallerySettingsOf(storedUser));
   const [galleryCaptions, setGalleryCaptions] = useState(storedUser.galleryCaptions || []);
+  // Guest page options the couple has chosen (colours, maps, footer); unset keeps the page as it was.
+  const guestPageChoiceOf = (user) => ({ ...(user?.guestPage || {}) });
+  const [guestPageChoice, setGuestPageChoice] = useState(() => guestPageChoiceOf(storedUser));
   const mediaLoaded = useRef(false); // tracks whether media fields have been fetched from server
 
   // Registry & Honeymoon Fund states
@@ -319,6 +323,7 @@ export const SettingsProvider = ({ children }) => {
       normalizeString(musicUrl) !== normalizeString(baseline.musicUrl) ||
       !sameJson(galleryPhotos, baseline.galleryPhotos) ||
       !sameJson(gallerySettings, gallerySettingsOf(baseline)) ||
+      !sameJson(guestPageChoice, guestPageChoiceOf(baseline)) ||
       !sameJson(galleryCaptions.filter((item) => item.caption?.trim()), (baseline.galleryCaptions || []).filter((item) => item.caption?.trim()))
     ) {
       sections.push("media");
@@ -351,6 +356,7 @@ export const SettingsProvider = ({ children }) => {
         if (freshUser.galleryPhotos?.length) setGalleryPhotos(freshUser.galleryPhotos);
         setGallerySettings(gallerySettingsOf(freshUser));
         setGalleryCaptions(freshUser.galleryCaptions || []);
+        setGuestPageChoice(guestPageChoiceOf(freshUser));
         setCustomCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         setSavedCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         if (freshUser.couplePhotoUrl) setCouplePhotoUrl(freshUser.couplePhotoUrl);
@@ -574,6 +580,7 @@ export const SettingsProvider = ({ children }) => {
         defaultGuestTheme: normalizedDefaultGuestTheme,
         customCardBg,
         ...mediaPayload,
+        ...(Object.keys(guestPageChoice).length ? { guestPage: guestPageChoice } : {}),
         customShareMessage,
         coupleOverlayOpacity,
         customTextColor,
@@ -1125,7 +1132,9 @@ export const SettingsProvider = ({ children }) => {
   const activeFont = fontMap[customFontFamily] || fontMap.classic;
 
   const { primary: priHex, secondary: secHex, tertiary: terHex, selectedBgHex } = resolveWeddingColors(weddingColors, WEDDING_COLORS);
-  const isFreeUser = storedUser.tier === "free" || storedUser.tier === "unpaid";
+  // The preview follows the guest page options being edited (utils/guestPage.js).
+  const guestPage = guestPageOf({ ...storedUser, guestPage: guestPageChoice });
+  const isFreeUser = !guestPage.colours;
 
   let cardStyles = {
     background: "radial-gradient(circle, #FFFDF9 60%, #FAF6F0 100%)",
@@ -1310,6 +1319,7 @@ export const SettingsProvider = ({ children }) => {
         musicUrl, setMusicUrl,
         galleryPhotos, setGalleryPhotos,
         gallerySettings, setGallerySettings,
+        guestPage, guestPageChoice, setGuestPageChoice,
         galleryCaptions, setGalleryCaptions,
         replaceGalleryPhoto, moveGalleryPhoto, setGalleryCaption,
         localAudioUrl, setLocalAudioUrl,

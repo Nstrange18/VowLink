@@ -167,6 +167,27 @@ const applyGalleryDetails = (user, { gallerySettings, galleryCaptions }) => {
   return null;
 };
 
+// Guest page options: ornament colours, maps and directions are open on every plan; hiding
+// the "Made with VowLink" footer needs a paid plan (Classic, Plus or Pro).
+const PAID_TIERS = ["free", "plus", "pro"];
+const applyGuestPage = (user, guestPage) => {
+  if (!guestPage || typeof guestPage !== "object" || Array.isArray(guestPage) || Object.keys(guestPage).some((key) => !["colours", "directions", "footer"].includes(key))) return { status: 400, message: "Check the guest page options." };
+  const current = user.guestPage?.toObject ? user.guestPage.toObject() : { ...(user.guestPage || {}) };
+  const next = { ...current };
+  for (const key of ["colours", "directions"]) {
+    if (guestPage[key] === undefined) continue;
+    if (typeof guestPage[key] !== "boolean") return { status: 400, message: "Check the guest page options." };
+    next[key] = guestPage[key];
+  }
+  if (guestPage.footer !== undefined) {
+    if (!["shown", "hidden"].includes(guestPage.footer)) return { status: 400, message: "Check the guest page options." };
+    if (guestPage.footer === "hidden" && current.footer !== "hidden" && !PAID_TIERS.includes(user.tier)) return { status: 402, message: "Choose a plan to hide the Made with VowLink footer." };
+    next.footer = guestPage.footer;
+  }
+  if (JSON.stringify(next) !== JSON.stringify(current)) user.guestPage = next;
+  return null;
+};
+
 const normalizeGalleryLimit = (tier) => {
   if (tier === "pro") return 15;
   if (tier === "plus") return 5;
@@ -579,6 +600,7 @@ router.put("/me", protect, async (req, res) => {
       galleryPhotos,
       gallerySettings,
       galleryCaptions,
+      guestPage,
       couplePhotoUrl,
       customShareMessage,
       coupleOverlayOpacity,
@@ -758,6 +780,11 @@ router.put("/me", protect, async (req, res) => {
     if (gallerySettings !== undefined || galleryCaptions !== undefined) {
       const galleryMessage = applyGalleryDetails(user, { gallerySettings, galleryCaptions });
       if (galleryMessage) return res.status(galleryMessage.status).json({ message: galleryMessage.message });
+    }
+
+    if (guestPage !== undefined) {
+      const guestPageMessage = applyGuestPage(user, guestPage);
+      if (guestPageMessage) return res.status(guestPageMessage.status).json({ message: guestPageMessage.message });
     }
 
     // Apply fine-tuning inputs for all tiers

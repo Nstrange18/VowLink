@@ -30,7 +30,8 @@ async function provisionWeddingAccount(values) {
   // Establish the uniqueness constraints before concurrent signups are accepted.
   await Promise.all([User.init(), EventWorkspace.init()]);
   return mongoose.connection.transaction(async (session) => {
-    const user = new User({ ...values, role: "user" });
+    // New couples start with their own colours, maps and the "Made with VowLink" footer.
+    const user = new User({ ...values, role: "user", guestPage: { colours: true, directions: true, footer: "shown" } });
     const workspace = new EventWorkspace({ ownerUserId: user._id, isDefault: true, type: "wedding",
       dataSource: "legacy_user", entitlementPolicy: "legacy_account",
       content: weddingContentFromAccount(user), sourceRevision: 0 });

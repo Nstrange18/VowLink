@@ -85,6 +85,18 @@ const userSchema = new mongoose.Schema(
       }, { _id: false }),
       default: undefined,
     },
+    // Guest page options (December 2026). Absent means the page exactly as it was: Classic keeps
+    // default ornament colours, venue text without the map picker and the "Powered by VowLink"
+    // card mark; Plus and Pro keep their colours and maps with no footer. New couples start with
+    // their colours, maps and the "Made with VowLink" footer; anyone can adopt them in Settings.
+    guestPage: {
+      type: new mongoose.Schema({
+        colours: { type: Boolean },
+        directions: { type: Boolean },
+        footer: { type: String, enum: ["shown", "hidden"] },
+      }, { _id: false }),
+      default: undefined,
+    },
     // Optional captions, matched to galleryPhotos by URL so reordering keeps them.
     galleryCaptions: {
       type: [new mongoose.Schema({ url: { type: String, maxlength: 1000 }, caption: { type: String, trim: true, maxlength: 140 } }, { _id: false })],

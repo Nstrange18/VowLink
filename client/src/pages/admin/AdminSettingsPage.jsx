@@ -9,6 +9,7 @@ import CustomSelect from "../../components/CustomSelect";
 import InternationalPhoneInput from "../../components/InternationalPhoneInput";
 import { SettingsProvider, useSettings } from "../../context/SettingsContext";
 import InvitationCardPreview from "../../components/settings/InvitationCardPreview";
+import GuestPageOptions from "../../components/settings/GuestPageOptions";
 import ThemeSelector from "../../components/settings/ThemeSelector";
 import MusicSelector from "../../components/settings/MusicSelector";
 import ImageEditorModal from "../../components/ImageEditorModal";
@@ -917,6 +918,7 @@ const AdminSettingsPageContent = () => {
               {activeTab === "design" && (
                 <div className="space-y-6">
                   <ThemeSelector />
+                  <GuestPageOptions />
 
                   <div className="settings-colour-panel min-w-0 rounded-2xl border border-[#D8B76A]/20 bg-[#111827] p-3 shadow-[0_18px_50px_rgba(0,0,0,0.18)] sm:p-5">
                     <button

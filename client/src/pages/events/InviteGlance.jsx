@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Icon } from '@iconify/react'
+import MapSelector from '../../components/invitation/MapSelector'
 import { daysUntil, formatEventDate, formatWeekday, timezoneCity, placeLabel } from './eventFormat'
 import { formatEventTime, startInstant } from './eventTime'
 import useCountdown from '../../hooks/useCountdown'
@@ -44,7 +46,9 @@ export default function InviteGlance({ data, onRsvp }) {
   const cancelled = lifecycle?.state === 'cancelled'
   const days = tba ? null : daysUntil(s.eventDate)
   const physical = s.format !== 'virtual' && s.locationState === 'specified' && (s.locationAddress || s.locationName)
-  const mapUrl = physical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.locationName, s.locationAddress].filter(Boolean).join(', '))}` : null
+  // Directions open the same map picker as the original wedding page (Google Maps, Apple Maps or Waze).
+  const place = physical ? { label: s.locationName || s.locationAddress, query: [s.locationName, s.locationAddress].filter(Boolean).join(', ') } : null
+  const [mapFor, setMapFor] = useState(null)
   return <section className="invite-glance" aria-label="At a glance">
     {!tba && !cancelled && days !== null && days >= 0 && <Countdown event={event} days={days} />}
     <div className="invite-glance-grid">
@@ -60,7 +64,7 @@ export default function InviteGlance({ data, onRsvp }) {
         <h3>Where</h3>
         <p>{placeLabel(s)}</p>
         {s.locationState === 'specified' && s.locationAddress && <small>{s.locationAddress}</small>}
-        {mapUrl && <a className="invite-glance-link" href={mapUrl} target="_blank" rel="noreferrer noopener"><Icon icon="lucide:navigation" aria-hidden="true" />Get directions</a>}
+        {place && <button type="button" className="invite-glance-link" onClick={() => setMapFor(place)}><Icon icon="lucide:navigation" aria-hidden="true" />Get directions</button>}
       </article>
       <article className="invite-glance-card">
         <span className="invite-glance-icon" aria-hidden="true"><Icon icon={response ? (response.attending === 'Yes' ? 'lucide:circle-check' : 'lucide:circle-minus') : 'lucide:mail-open'} /></span>
@@ -70,5 +74,6 @@ export default function InviteGlance({ data, onRsvp }) {
         {!closed && <button type="button" className="invite-glance-link" onClick={onRsvp}><Icon icon="lucide:pencil-line" aria-hidden="true" />{response ? 'Change reply' : 'Reply now'}</button>}
       </article>
     </div>
+    {mapFor && <MapSelector mapSelectAddress={mapFor} setMapSelectAddress={setMapFor} />}
   </section>
 }

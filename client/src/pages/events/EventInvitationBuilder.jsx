@@ -201,6 +201,8 @@ export default function EventInvitationBuilder({ initial }) {
             <label className={`publish-row is-switch${values.published ? ' is-on' : ''}`}><span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span>
               <input type="checkbox" role="switch" checked={values.published} disabled={!canPublish} onChange={e => togglePublished(e.target.checked)} /></label>
             {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}
+            <label className="publish-row is-switch"><span><strong>Show “Made with VowLink” at the foot of the page</strong><small>{initial.plan || savedValues.footer === 'hidden' ? 'A small, quiet line under the invitation. Your plan lets you hide it.' : 'A small, quiet line under the invitation. Any paid plan lets you hide it.'}</small></span>
+              <input type="checkbox" role="switch" checked={values.footer !== 'hidden'} disabled={!initial.plan && savedValues.footer !== 'hidden'} onChange={e => change({ footer: e.target.checked ? 'shown' : 'hidden' })} /></label>
           </section>
         </fieldset>
       </form>

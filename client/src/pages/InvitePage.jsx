@@ -17,6 +17,8 @@ import {
 import { Icon } from "@iconify/react";
 import { buildPublicUrl } from "../utils/siteUrl";
 import MapSelector from "../components/invitation/MapSelector";
+import MadeWithVowLink from "../components/invitation/MadeWithVowLink";
+import { guestPageOf } from "../utils/guestPage";
 import MusicControls from "../components/invitation/MusicControls";
 import Countdown from "../components/invitation/Countdown";
 import { WISHES_PAGE_SIZE, getUniqueWishes } from "../utils/invitationWishes";
@@ -1010,7 +1012,9 @@ const InvitePage = ({ setThemePreference }) => {
     tertiary: terHex,
     selectedBgHex,
   } = resolveWeddingColors(weddingColors, WEDDING_COLORS);
-  const isFreeUser = invitation.userId?.tier === "free";
+  // Ornament colours, maps and the footer follow the couple's guest page options (utils/guestPage.js).
+  const guestPage = guestPageOf(invitation.userId);
+  const plainColours = !guestPage.colours;
 
   // Plan-based Card Theme styling configuration
   const cardStyles = getInvitationCardStyles({ activeFont, cardTheme, selectedBgHex, customTextColor, secHex, customCardBg });
@@ -1020,7 +1024,7 @@ const InvitePage = ({ setThemePreference }) => {
   const accentColor =
     cardTheme === "navy" || cardTheme === "forest" || cardTheme === "stardust"
       ? secHex
-      : isFreeUser
+      : plainColours
         ? "#B8963A"
         : priHex;
 
@@ -1107,7 +1111,7 @@ const InvitePage = ({ setThemePreference }) => {
   };
   const envelopeAccentColor = isEnvelopeDark
     ? secHex
-    : isFreeUser
+    : plainColours
       ? "#B8963A"
       : priHex;
   const pulseColor = isEnvelopeDark ? envelopeAccentColor : envelopeTextColor;
@@ -1384,7 +1388,7 @@ const InvitePage = ({ setThemePreference }) => {
             fontFamily: cardStyles.fontFamily,
           }}
         >
-          {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={isFreeUser} />}
+          {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={plainColours} />}
 
           <div className="max-w-md w-full px-8 text-center flex flex-col items-center justify-center z-10">
             <p
@@ -1615,7 +1619,7 @@ const InvitePage = ({ setThemePreference }) => {
                     key={`${cardTheme}__${customCardBg}`}
                     className={isProTemplate ? "animate-pro-float" : ""}
                   >
-                    {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={isFreeUser} />}
+                    {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={plainColours} />}
                     {cardTheme === "custom" &&
                       <TemplateBackgroundGraphics customCardBg={customCardBg} />}
                   </div>
@@ -1831,7 +1835,7 @@ const InvitePage = ({ setThemePreference }) => {
 
                       {/* Venue (clickable -> Maps Selector Modal) */}
                       {venue &&
-                        (isFreeUser ? (
+                        (!guestPage.directions ? (
                           <div
                             {...getBlockProps("details", "1700ms")}
                             className={`${getBlockProps("details", "1700ms").className} invite-card-location-text block w-full px-2`}
@@ -1862,7 +1866,7 @@ const InvitePage = ({ setThemePreference }) => {
                         ))}
 
                       {receptionLocation &&
-                        (isFreeUser ? (
+                        (!guestPage.directions ? (
                           <div
                             {...getBlockProps("reception", "1800ms")}
                             className={`${getBlockProps("reception", "1800ms").className} invite-card-location-text invite-card-reception block w-full px-2`}
@@ -1971,7 +1975,7 @@ const InvitePage = ({ setThemePreference }) => {
                       </p>
                     </div>
 
-                    {isFreeUser && (
+                    {guestPage.footer === "legacy-mark" && (
                       <div className="absolute bottom-2.5 left-0 right-0 text-center select-none pointer-events-none opacity-45 z-20">
                         <span
                           className="text-[10px] font-mono tracking-widest uppercase"
@@ -2112,7 +2116,7 @@ const InvitePage = ({ setThemePreference }) => {
         {/* Details Section */}
         <EventDetails
           invitation={invitation}
-          isFreeUser={isFreeUser}
+          isFreeUser={!guestPage.directions}
           venue={venue}
           venueName={venueName}
           receptionLocation={receptionLocation}
@@ -2162,6 +2166,8 @@ const InvitePage = ({ setThemePreference }) => {
           wishes={wishes}
         />
       )}
+
+      {guestPage.footer === "footer" && <MadeWithVowLink className="invite-made-with text-white" />}
 
       {/* Map Selector Modal */}
       {mapSelectAddress && (

@@ -13,6 +13,7 @@ import { Icon } from '@iconify/react'
 import './eventStudio.css'
 import './eventSetup.css'
 import useErrorToast from '../../utils/useErrorToast'
+import MadeWithVowLink from '../../components/invitation/MadeWithVowLink'
 import { DialogAlert } from './EventUi'
 
 export default function PublicEventInvitationPage() {
@@ -71,6 +72,7 @@ function PublicInvitation({ token }) {
         : <div className="invite-loading" role="status"><img src="/vowlink-mark.webp" alt="" /><p>Loading invitation…</p></div>}
     </section>}
     {data && <InvitationExperience data={data} token={token} onRsvp={() => setShow(true)} />}
+    {data && data.settings.footer === 'shown' && <MadeWithVowLink />}
     {celebrate && <Celebration type={data.event.type} onDone={endCelebration} />}
     {show && <dialog ref={dialog} className="event-rsvp-dialog" aria-label="Your RSVP" onCancel={event => { if (busy) event.preventDefault(); else setShow(false) }}><DialogAlert title="RSVP not sent">{error}</DialogAlert><RsvpModal embedded eventNeutral setShowForm={() => { if (!busy) setShow(false) }} handleSubmit={form.handleSubmit} onRsvpSubmit={submit} setRsvpFormActive={() => {}} register={form.register} errors={form.formState.errors} control={form.control} attending={form.watch('attending')} invitedCount={data.guest.allowedGuests} isSubmitting={form.formState.isSubmitting} rsvpSubmitting={busy} /></dialog>}
   </main>

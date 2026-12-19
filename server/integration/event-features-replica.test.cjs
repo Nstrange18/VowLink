@@ -403,3 +403,24 @@ test("gift details are display-only, validated, owner-scoped and omitted publicl
   const features = (await as(request(server).get(`/events/${event._id}/content`), token)).body.content.features;
   assert.equal(features.giftPayments.available, false); assert.equal(features.whatsappCloud.available, true); // Pro event: One-Send with purchased credits
 });
+
+test("Made with VowLink footer: shown on new invitations, kept off published ones, hidden only with a plan", async () => {
+  const { user } = await owner("footer-owner@example.test");
+  const base = { template: "minimalist", accent: "#96702e", message: "Celebrate with us.", rsvpDeadline: null };
+  // Published before the footer existed: guests keep the page without it.
+  const published = await readyEvent(user, "birthday", "Published party", "plus");
+  assert.equal(invitations.settings(published).footer, "hidden");
+  const guest = await addGuest(user, published);
+  assert.equal((await request(server).get(`/public-events/invitations/${guest.token}`)).body.settings.footer, "hidden");
+  // A new draft without a plan shows the footer and cannot hide it.
+  const draft = await Workspace.create({ ownerUserId: user._id, type: "wedding", setupState: "ready", wedding: { partner1Name: "Ada", partner2Name: "Tobi" }, shared: { title: "Draft wedding", eventDate: "2031-07-02", timezone: "Africa/Lagos", locationState: "to_be_announced" } });
+  assert.equal(invitations.settings(draft).footer, "shown");
+  await assert.rejects(invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "hidden", revision: await revisionOf(draft) }), { status: 402 });
+  // With any paid plan, it can be hidden and shown again.
+  await grant(draft, "free");
+  const hidden = await invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "hidden", revision: await revisionOf(draft) });
+  assert.equal(hidden.settings.footer, "hidden");
+  const shown = await invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "shown", revision: await revisionOf(draft) });
+  assert.equal(shown.settings.footer, "shown");
+  await assert.rejects(invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "maybe", revision: await revisionOf(draft) }), { status: 400 });
+});

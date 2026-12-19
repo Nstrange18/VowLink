@@ -9,7 +9,7 @@ const { editableEvent, workspacePublic } = require("./eventSetup");
 const { runRsvpTransaction } = require("../utils/rsvpTransactions");
 const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
-const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, suggestedOpening } = require("../utils/eventInvitationContracts");
+const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
@@ -60,7 +60,9 @@ const settings = event => {
   const opening = saved.opening || (saved.published ? "direct" : suggestedOpening(event.type));
   // Likewise its artwork: anything published before the refresh keeps the classic look.
   const artwork = saved.artwork || (saved.published || event.firstPublishedAt ? "classic" : "refreshed");
-  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, artwork, photo, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
+  // The footer: new invitations show it; anything published before it existed stays without it.
+  const footer = saved.footer || (saved.published || event.firstPublishedAt ? "hidden" : "shown");
+  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, artwork, footer, photo, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
 };
 // Stored when the organizer leaves them blank (the legacy schema requires both).
 // Never shown as a personal greeting or note.
@@ -191,7 +193,7 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
   });
 }
 async function saveSettings(accountId, id, input) {
-  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "mood", "showDescription", "photoPlacement", "opening", "artwork", "registration"]);
+  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "mood", "showDescription", "photoPlacement", "opening", "artwork", "footer", "registration"]);
   revision(input.revision);
   const event = await ready(accountId, id);
   if (event.__v !== input.revision) throw fail(409, "This event changed in another tab. Reload before saving.");
@@ -203,7 +205,10 @@ async function saveSettings(accountId, id, input) {
     if (!allowed.includes(input[key])) throw fail(400, "Check invitation settings.");
     return input[key];
   };
-  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), mood: choose("mood", [...INVITATION_MOODS, null]), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS), artwork: choose("artwork", INVITATION_ARTWORK) };
+  const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), mood: choose("mood", [...INVITATION_MOODS, null]), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS), artwork: choose("artwork", INVITATION_ARTWORK), footer: choose("footer", INVITATION_FOOTERS) };
+  // Hiding the footer is for paying organizers on any plan. A footer already hidden (an
+  // invitation published before the footer existed) stays as it is.
+  if (design.footer === "hidden" && current.footer !== "hidden" && !entitlementOf(event)) throw Object.assign(fail(402, "Activate a plan for this event to hide the Made with VowLink footer."), { code: "PLAN_REQUIRED" });
   const registration = registrationInput(input.registration, current.registration, event);
   if (input.published && !invitationsEnabled()) throw fail(403, "Publishing for new events is not enabled. No paid plan has been applied.");
   if (input.published && !event.invitationSettings?.published && ["cancelled", "archived"].includes(lifecycleRules.stateOf(event))) throw Object.assign(fail(409, "A cancelled or archived event cannot be published."), { code: "EVENT_NOT_PUBLISHABLE" });

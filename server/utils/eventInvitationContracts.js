@@ -33,6 +33,8 @@ const photoSchema = new mongoose.Schema({
 // Open registration for public events. The slug is issued on first enable and
 // kept, so a shared link stays stable across toggles.
 const INVITATION_ARTWORK = ["classic", "refreshed"];
+// The subtle "Made with VowLink" footer on the guest page. Any paid plan may hide it.
+const INVITATION_FOOTERS = Object.freeze(["shown", "hidden"]);
 const registrationSchema = new mongoose.Schema({
   enabled: { type: Boolean, default: false },
   slug: { type: String, match: /^[a-f0-9]{24}$/ },
@@ -58,10 +60,13 @@ const invitationSettingsSchema = new mongoose.Schema({
   artwork: { type: String, enum: INVITATION_ARTWORK },
   // No default: blank means the organizer has not chosen yet (see settings()).
   opening: { type: String, enum: INVITATION_OPENINGS },
+  // No default: blank means "decide from history" (see settings()), so invitations published
+  // before the footer existed keep looking exactly as they did.
+  footer: { type: String, enum: INVITATION_FOOTERS },
   published: { type: Boolean, default: false },
   registration: { type: registrationSchema, default: undefined },
 }, { _id: false, strict: "throw" });
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, LIBRARY_TEMPLATES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, suggestedOpening };
+module.exports = { invitationSettingsSchema, invitationsEnabled, LIBRARY_TEMPLATES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening };
