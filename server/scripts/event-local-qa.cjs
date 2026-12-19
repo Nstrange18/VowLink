@@ -299,7 +299,11 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
       (/^\/api\/invitations\/[a-f0-9]{24}$/.test(req.path) && ["PUT", "DELETE"].includes(req.method));
     // Original wedding check-in: guest passes, usher staff mode and the couple's check-in mode.
     const originalCheckIn = /^\/api\/invitations\/check-in\//.test(req.path) && ["GET", "POST", "PATCH"].includes(req.method);
-    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings || originalCheckIn
+    // Wishes moderation, bulk import review and postpone/cancel (19 December 2026).
+    const originalParity = (/^\/api\/invitations\/wishes(?:\/settings|\/[a-f0-9]{24})?$/.test(req.path) && ["GET", "PUT", "PATCH"].includes(req.method))
+      || (req.path === "/api/invitations/bulk" && req.method === "POST")
+      || (req.path === "/api/auth/wedding-status" && req.method === "PUT");
+    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings || originalCheckIn || originalParity
       ? next()
       : res.sendStatus(404);
   });

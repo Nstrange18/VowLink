@@ -1,26 +1,44 @@
 # Parity review: original wedding dashboard and Your events
 
-Updated 19 December 2026, after the final entitlement and compatibility round. This replaces
-the earlier list. Nothing below was built automatically; each item is for your decision.
+Updated 19 December 2026 (evening), after the check-in, media security and parity round.
+Nothing below was built automatically; each open item is for your decision.
 
-## Closed today
+## Closed in the evening round
 
-These are no longer differences:
+- **Check-in:** organizers on both dashboards open check-in mode from their own dashboard
+  with their own account (QR scanning with an in-page camera that also works on iPhone,
+  arrival totals, and on Pro search, manual check-in, party sizes and seating). Usher
+  access is unchanged. Both systems now record organizer versus usher, refuse a pass from
+  another event, and write each check-in once even when two phones scan together.
+- **Media uploads:** couple photos, card backgrounds, music, event cover photos and wedding
+  artwork go through checked routes that read the real file, refuse anything else and
+  never fetch a web address. Saved addresses must be the couple's own upload, a built-in
+  file, a listed soundtrack, a Spotify link or the value already saved. New cover photos,
+  couple photos and artwork are optimized (artwork at a higher quality that keeps lettering
+  sharp, never stored larger than uploaded). Existing images were not reprocessed.
+- **Background music:** events on Plus and Pro have the same soundtracks and own-file
+  option, guest-started, with pause and mute.
+- **Guest light and dark switch:** the existing switch works on every event guest page
+  after the opening, including schedule, gallery, wishes and RSVP; card colours stay.
+- **Wishes moderation:** original weddings can approve, hide, remove and restore wishes,
+  and optionally approve before they show. Published wishes stay as they were. Events
+  gained remove and restore.
+- **Postpone and cancel:** original weddings can postpone (new date or to be announced),
+  cancel, or restore, with guest notices. Cancelled weddings stop new replies, gift
+  details, purchases and automated sends. No retention or deletion job applies.
+- **Schedule:** the wedding timeline uses the events schedule rules (end times,
+  after-midnight moments, time order, server checks). Older timelines are untouched until
+  edited.
+- **Guest import:** the wedding bulk import is reviewed on the server with a preview
+  (problems, duplicates, capacity). The wedding CSV format is unchanged. The wedding RSVP
+  export is now formula-safe.
 
-- **Invitation designs:** all 88 designs are open on every plan on both dashboards. The
-  original Templates page now has a single picker with the shared preview, openings, colour,
-  lettering and image download.
-- **Gallery & Memories:** one shared feature on both dashboards, with the same allowances on
-  both: Classic 3, Plus 10, Pro 25. All three layouts and every control are open on every paid
-  plan. Photos are optimized on the server (see "Gallery image optimization" below).
-- **Ornament colours, maps and directions:** open on every plan on both dashboards. Event
-  directions now open the same map picker as the original page (Google Maps, Apple Maps or
-  Waze).
-- **Branding:** the subtle "Made with VowLink" footer shows by default on new invitations,
-  and any paid plan can hide it on both dashboards. Published invitations keep their current
-  look until the organizer chooses an option.
-- **Guest link edits and gallery deletes** are allow-listed and owner-checked (fixed earlier
-  today).
+## Closed earlier today
+
+- **Invitation designs:** all 88 designs open on every plan on both dashboards.
+- **Gallery & Memories:** shared, Classic 3, Plus 10, Pro 25, optimized on the server.
+- **Ornament colours, maps and directions:** open on every plan on both dashboards.
+- **Branding:** "Made with VowLink" footer on new invitations; any paid plan can hide it.
 
 ## Remaining differences
 
@@ -28,14 +46,12 @@ These are no longer differences:
 
 | Area | Original wedding dashboard | Your events | Suggestion |
 | --- | --- | --- | --- |
-| Background music | Soundtrack or own file, starts on the guest's tap (Plus, Pro) | None | Share it, with the same tap-to-start rule and plans |
-| Countdown on the guest page | Live countdown | Days-to-go countdown in the "at a glance" card | Mostly closed; align the look if you want them identical |
-| Guest light and dark switch | Guests can switch | Follows the design's tone | Share it |
-| Wishes moderation | Wall without moderation | Approve or hide each wish | Bring moderation to original weddings |
-| Schedule | Wedding timeline | Schedule with times, next-day items and locations | Move original weddings to the events schedule with wedding defaults |
-| Guest list import | Bulk create on Plus and Pro | CSV import with checks, open registration links | Share the import; keep sender group as a wedding-only field |
-| Postpone, cancel, archive and clean-up | None | Full lifecycle with guest notices | Add to original weddings if couples ask |
-| AI wording and AI backgrounds | Credits (AI generation is switched off for launch) | None | Decide after launch |
+| Countdown on the guest page | Live countdown | Days-to-go in the "at a glance" card | Align the look if you want them identical |
+| Theme switch during the opening | The opening covers the switch on both | Same | Fine as is; guests switch right after opening |
+| Archive and clean-up | Not offered to original weddings (as asked) | Full lifecycle | Leave unless you decide otherwise |
+| Open registration links | None | Events only | Decide whether weddings want it |
+| Import idempotency | A double-submitted wedding import is caught as duplicates | Events use an import key | Fine for launch |
+| AI wording and AI backgrounds | Credits (switched off for launch) | None | Decide after launch |
 
 ### 2. Intentional event-specific differences
 
@@ -55,20 +71,24 @@ These are no longer differences:
 | People limits | Classic 20, Plus 100, Pro 500 people, counted per link today | Counted as people (party sizes) | Closes on the launch date for people-based limits (`UNIFIED_PLAN_LIMITS_FROM`, still unset) |
 | WhatsApp | Pro bulk reminders with 100 complimentary sends | One-Send with purchased credits; manual share with a 24-hour cooldown | Kept separate as decided on 18 December |
 | Gifts | Bank details plus a honeymoon fund paid through Paystack | Bank details only; gift payments off | Online gift payments need their own review |
-| Music and page backgrounds | Plus and Pro (Pro for some backgrounds) | Not on events | Decide the plan if music comes to events |
+| Music | Plus and Pro | Plus and Pro | Same plans now |
+| Check-in search on Plus | Scan and reset only | Plus owners can already search and check in from the list | Existing difference, left unchanged; decide whether to align |
 | Unpaid preparation | Gallery read-only; footer cannot be hidden | Gallery locked until a plan; footer cannot be hidden | Same rule, different screens |
 
 ### 4. Security or reliability issues
 
-| Issue | Risk | Suggestion |
-| --- | --- | --- |
-| `POST /api/auth/upload` (couple photo, music, custom backgrounds) accepts any file type up to the 50 MB request limit and stores it on Cloudinary, with no content check | A signed-in account can store arbitrary files | Give each purpose its own checked route, as the gallery now has |
-| `PUT /api/auth/me` accepts any address for `musicUrl`, `couplePhotoUrl` and `customCardBg` | A couple can point their own page at outside content; it does not affect other couples | Accept only VowLink-issued or built-in addresses |
-| Invitation cover photos and the original "Your own artwork" upload are checked but stored as sent (up to 5 MB, metadata kept) | Larger pages; a phone photo's location may stay in the file | Reuse the gallery optimizer for these uploads |
-| Photo optimization runs on the API server (about 2 to 5 seconds per full-size phone photo on this 4-core laptop under load) | Many uploads at once could slow other requests | Watch it after launch; move to a small worker queue if needed |
-| `sharp` is a native module | The server's deploy must install the right platform build | Run `npm ci` on the target platform, as usual |
-| Gallery photos stored before today are not re-optimized | None for guests (they already work); some older event photos are large | Leave them, as asked; optional one-off clean-up later with the organizer's consent |
-| Event upload rate limit raised from 40 to 100 per 15 minutes per IP | Needed for 25-photo galleries plus replacements | Fine for launch |
+| Issue | Status |
+| --- | --- |
+| Unchecked couple photo, music and background uploads | Fixed (checked routes, owned uploads, old route kept with the same checks) |
+| Any address accepted for music, couple photo and backgrounds | Fixed (unchanged values keep working, so existing pages are untouched) |
+| Cover photos and wedding artwork stored as sent | Fixed for new uploads; existing files left as they are |
+| Wedding check-in could double-record on simultaneous scans | Fixed (atomic write) |
+| Wedding RSVP export could carry spreadsheet formulas | Fixed |
+| Wedding bulk import trusted the browser | Fixed (server review) |
+| Optimization runs on the API server (2 to 5 seconds per phone photo) | Open: watch after launch; move to a worker queue if needed |
+| `sharp` is native | Checked: declared in server dependencies; a clean `npm ci` from the lockfile installs the Linux x64 build Render needs |
+| Older photos not re-optimized | Intentional, as asked |
+| Event usher staff page has no in-page scanner | Open: ushers use the phone camera as before; the new scanner could be added |
 
 ### 5. Minor visual differences
 
