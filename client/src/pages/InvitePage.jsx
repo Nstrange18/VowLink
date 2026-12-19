@@ -39,6 +39,7 @@ import OrnamentDivider from "../components/invitation/OrnamentDivider";
 import TemplateBackgroundGraphics from "../components/invitation/TemplateBackgroundGraphics";
 // Library designs (the shared VowLink designs) render with the same card, openings and
 // image download as Your events. Without one, the original card below is unchanged.
+import useFitToScreen from "../utils/useFitToScreen";
 import EventInvitationCard from "./events/EventInvitationCard";
 import InvitationOpening from "./events/InvitationOpening";
 import { openingOf } from "./events/invitationOpenings";
@@ -86,6 +87,8 @@ const InvitePage = ({ setThemePreference }) => {
   const [showScrollIndicator, setShowScrollIndicator] = useState(true);
   const [rsvpFormActive, setRsvpFormActive] = useState(false);
   const [scale, setScale] = useState(1);
+  // Library designs fit the screen the same way as on event invitations.
+  const { ref: libraryFitRef, style: libraryFitStyle } = useFitToScreen({ reserve: 100 });
   const [cardHeight, setCardHeight] = useState(0);
 
   // Premium state features
@@ -388,9 +391,9 @@ const InvitePage = ({ setThemePreference }) => {
 
       let newScale;
       if (viewportWidth < 640) {
-        // On mobile viewports, prioritize width so the card stays readable
-        // and doesn't get squeezed into an ultra-thin column.
-        newScale = scaleX;
+        // On phones the whole card fits the screen too, but it never shrinks below
+        // 60% of the full-width size, so the writing stays readable on very tall cards.
+        newScale = Math.min(scaleX, Math.max(scaleY, scaleX * 0.6));
       } else {
         // On larger screens (tablets/laptops), fit the most constrained dimension
         newScale = Math.min(scaleX, scaleY);
@@ -1576,7 +1579,7 @@ const InvitePage = ({ setThemePreference }) => {
         <section className="download-card-section flex flex-col items-center justify-center py-0 px-4 relative z-10 w-full min-h-screen">
           {/* ═══ THE CARD (this gets downloaded) ═══ */}
           {libraryDesign ? (
-            <div className="event-onboarding event-embedded legacy-library-card">
+            <div className="event-onboarding event-embedded legacy-library-card" ref={libraryFitRef} style={libraryFitStyle}>
               <EventInvitationCard event={libraryEvent} settings={libraryDesign} guest={{ guestName: invitation.guestName, greeting: invitation.greeting, customMessage: invitation.customMessage }} />
             </div>
           ) : (

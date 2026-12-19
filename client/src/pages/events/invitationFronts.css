@@ -163,3 +163,13 @@ html.vowlink-light .invite-scene.is-royal-heritage { background:color-mix(in okl
 .invite-scene.is-heritage-patterns { background:color-mix(in oklab, var(--invitation-accent) 34%, #160e0b); } html.vowlink-light .invite-scene.is-heritage-patterns { background:color-mix(in oklab, var(--invitation-accent) 20%, #f6e6c6); } .invite-scene.is-heritage-patterns .scene-light { background:conic-gradient(from 135deg at 50% 0, rgba(227,163,44,.26) 90deg, transparent 0) 0 0 / 60px 60px; opacity:.55; -webkit-mask-image:linear-gradient(90deg, #000, transparent 26%, transparent 74%, #000); mask-image:linear-gradient(90deg, #000, transparent 26%, transparent 74%, #000); }
 .invite-scene.is-photo-story .scene-light { background:radial-gradient(70% 70% at 50% 40%, color-mix(in oklab, var(--invitation-accent) 38%, transparent), transparent 75%); }
 .invite-scene.is-artwork .scene-light { background:radial-gradient(60% 60% at 50% 30%, color-mix(in oklab, var(--invitation-accent) 22%, transparent), transparent 72%); }
+
+/* Fit on one screen (19 Dec 2026). On laptop and desktop screens, which are wider than they
+   are tall, the guest page puts a designed card's details beside its artwork instead of under
+   it, so the whole card fits the screen without shrinking the writing too far.
+   Phones and the builder keep the stacked card. */
+@media (min-width: 960px) and (min-aspect-ratio: 5/4) {
+  .invite-hero .invite-stack:has(> .invite-unfold > .event-invitation-card.is-designed) { width: min(100%, 1040px); }
+  .event-onboarding .invite-stack .event-invitation-card.is-designed.is-designed.is-designed.is-designed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .invite-stack .event-invitation-card.is-designed > .card-body { width: 100%; padding: 40px 44px; }
+}

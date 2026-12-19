@@ -27,10 +27,10 @@
 .memories-control.is-prev { left:12px; } .memories-control.is-next { right:12px; }
 .memories-foot { position:absolute; left:16px; right:16px; bottom:16px; z-index:3; display:grid; gap:10px; }
 .memories-caption { margin:0; color:#fff; font:italic 500 17px/1.4 'Cormorant Garamond', Georgia, serif; text-shadow:0 1px 6px rgba(0,0,0,.55); animation:memories-rise .6s ease both; }
-.memories-progress { display:flex; gap:6px; }
-.memories-progress button { flex:1; height:6px; min-width:0; padding:0; border:0; border-radius:999px; background:rgba(255,255,255,.3); cursor:pointer; transition:background-color .3s; }
+.memories-progress { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+.memories-progress button { flex:none; width:6px; height:6px; min-width:0; min-height:0; padding:0; border:0; border-radius:999px; background:rgba(255,255,255,.4); cursor:pointer; transition:background-color .3s, width .3s; }
 .memories-progress button:hover { background:rgba(255,255,255,.55); }
-.memories-progress button.is-current { background:var(--mem-accent-c); }
+.memories-progress button.is-current { width:18px; background:var(--mem-accent-c); }
 .memories-thumbs { display:flex; gap:10px; margin-top:16px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
 @media (min-width:640px) { .memories-thumbs { justify-content:center; } }
 .memories-thumbs::-webkit-scrollbar { display:none; }
@@ -61,6 +61,7 @@
 
 /* Pages style every button (padding, minimum height, corners); keep the gallery's own shapes. */
 .memories-section button { min-height:0; min-width:0; margin:0; font:inherit; letter-spacing:normal; text-transform:none; box-shadow:none; }
-.memories-section .memories-control { width:44px; height:44px; padding:0; border-radius:999px; }
-.memories-section .memories-progress button { height:6px; padding:0; border-radius:999px; }
-.memories-section .memories-thumbs button { width:56px; height:56px; padding:0; border-radius:12px; }
+.memories-section .memories-control { width:44px; height:44px; min-height:0; padding:0; border-radius:999px; }
+.memories-section .memories-progress button { width:6px; height:6px; min-height:0; padding:0; border:0; border-radius:999px; }
+.memories-section .memories-progress button.is-current { width:18px; }
+.memories-section .memories-thumbs button { width:56px; height:56px; min-height:0; padding:0; border-radius:12px; }

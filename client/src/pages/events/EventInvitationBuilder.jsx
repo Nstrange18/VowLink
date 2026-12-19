@@ -6,6 +6,7 @@ import { toast } from '../../utils/toast'
 import { useEventScope } from './eventScope'
 import UnsavedSetupDialog from './UnsavedSetupDialog'
 import useEventLeaveGuard from './useEventLeaveGuard'
+import useFitToScreen from '../../utils/useFitToScreen'
 import EventInvitationCard from './EventInvitationCard'
 import { templateOf } from './invitationTemplates'
 import InvitationGallery from './InvitationGallery'
@@ -50,6 +51,8 @@ function PhotoThumb({ src }) {
 }
 
 export default function EventInvitationBuilder({ initial }) {
+  // The preview card fits beside the controls without scrolling (header, toolbar and download button kept clear).
+  const { ref: fitRef, style: fitStyle } = useFitToScreen({ reserve: 250, min: 0.45 })
   const isCurrent = useEventScope()
   const [event, setEvent] = useState(initial.event)
   const [values, setValues] = useState(initial.settings)
@@ -227,7 +230,7 @@ export default function EventInvitationBuilder({ initial }) {
             <label className="stage-note-toggle"><input type="checkbox" checked={sampleNote} onChange={e => setSampleNote(e.target.checked)} />Sample personal note</label>
             <div className="segmented" role="group" aria-label="Preview size">{[['desktop', 'Desktop'], ['mobile', 'Phone']].map(([key, label]) => <button key={key} type="button" aria-pressed={device === key} onClick={() => setDevice(key)}><Icon icon={key === 'desktop' ? 'lucide:monitor' : 'lucide:smartphone'} aria-hidden="true" /> {label}</button>)}</div>
           </div></div>
-        <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} /><div className={`stage-frame is-${device}`}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
+        <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} /><div className={`stage-frame is-${device}`} ref={fitRef} style={fitStyle}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
         <DownloadInvitation event={event} settings={values} />
       </section>
     </div>
