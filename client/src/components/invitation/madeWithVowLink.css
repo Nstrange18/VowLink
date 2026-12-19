@@ -2,3 +2,9 @@
 .made-with-vowlink a { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; color:inherit; font-size:12px; letter-spacing:.04em; text-decoration:none; opacity:.55; transition:opacity .2s; }
 .made-with-vowlink a:hover, .made-with-vowlink a:focus-visible { opacity:.9; text-decoration:none; }
 .made-with-vowlink img { width:14px; height:14px; object-fit:contain; }
+/* Original wedding guest page: the page shell is dark, and in the guest's light theme each
+   section paints its own light background, so the footer does the same. */
+.invite-made-with { position:relative; z-index:10; color:#fff; }
+html.vowlink-light .invite-made-with { color:#1f2933; background:#f7f3ec; }
+/* Event pages keep a reply bar at the foot of the screen on phones: keep the footer above it. */
+@media (max-width: 720px) { .event-public .made-with-vowlink { padding-bottom:112px; } }

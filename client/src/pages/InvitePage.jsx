@@ -2167,7 +2167,7 @@ const InvitePage = ({ setThemePreference }) => {
         />
       )}
 
-      {guestPage.footer === "footer" && <MadeWithVowLink className="invite-made-with text-white" />}
+      {guestPage.footer === "footer" && <MadeWithVowLink className="invite-made-with" />}
 
       {/* Map Selector Modal */}
       {mapSelectAddress && (
