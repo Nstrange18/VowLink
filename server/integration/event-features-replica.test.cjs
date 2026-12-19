@@ -318,6 +318,37 @@ test("event check-in enforces entitlement, RSVP eligibility, PIN authority and d
   }
 });
 
+test("organizer check-in mode: the organizer's own session scans passes, recorded apart from ushers, never across events", async () => {
+  const { user, token } = await owner("checkin-mode-owner@example.test");
+  const conference = await readyEvent(user, "conference"), party = await readyEvent(user, "custom", "Second event", "plus");
+  const guestA = await addGuest(user, conference, "Door Guest", 3), guestB = await addGuest(user, conference, "Usher Guest", 2), partyGuest = await addGuest(user, party, "Party Guest", 2);
+  await rsvp(guestA, "Yes", 3); await rsvp(guestB, "Yes", 1); await rsvp(partyGuest, "Yes", 2);
+  const pass = async (guest) => (await request(server).get(`/public-events/invitations/${guest.token}`)).body.entry.token;
+  const [passA, passB, partyPass] = await Promise.all([pass(guestA), pass(guestB), pass(partyGuest)]);
+  // Scanning in check-in mode for the conference: a pass for the organizer's other event is refused.
+  const cross = await as(request(server).post(`/public-events/check-in/${partyPass}`), token).send({ event: String(conference._id) });
+  assert.equal(cross.status, 409); assert.match(cross.body.message, /different event/);
+  assert.equal((await WorkspaceInvitation.findById(partyGuest.id)).checkedIn, false);
+  // Two of the organizer's devices scan the same pass at once: one entry, recorded as the organizer.
+  const scans = await Promise.all([1, 2].map(() => as(request(server).post(`/public-events/check-in/${passA}`), token).send({ event: String(conference._id) })));
+  assert.equal(scans.filter((scan) => scan.status === 200 && !scan.body.duplicate).length, 1);
+  assert.equal(scans.filter((scan) => scan.body.duplicate).length, 1);
+  assert.equal(scans[0].body.guest.checkedInVia, "owner");
+  // An usher with the PIN checks in the other guest.
+  await as(request(server).put(`/events/${conference._id}/check-in/pin`), token).send({ pin: "246810" });
+  const access = await request(server).post(`/public-events/check-in/${passB}/access`).send({ pin: "246810" });
+  assert.equal((await request(server).post(`/public-events/check-in/${passB}`).send({ accessToken: access.body.accessToken })).body.guest.checkedInVia, "pin");
+  // Check-in mode totals and plan: Pro has search; the Plus event scans only.
+  const summary = (await as(request(server).get(`/events/${conference._id}/check-in`), token)).body;
+  assert.equal(summary.staffMode, true); assert.equal(summary.event.title, "Synthetic conference");
+  assert.deepEqual({ ...summary.totals }, { eligible: 2, checkedIn: 2, expectedPeople: 4, arrivedPeople: 4, byOwner: 1, byUsher: 1 });
+  assert.equal((await as(request(server).get(`/events/${party._id}/check-in`), token)).body.staffMode, false);
+  // The usher's PIN token belongs to the conference only.
+  assert.equal((await request(server).post(`/public-events/check-in/${partyPass}`).send({ accessToken: access.body.accessToken })).status, 403);
+  // Invalid pass formats are refused without a lookup.
+  assert.equal((await as(request(server).post("/public-events/check-in/not-a-pass"), token).send({})).status, 404);
+});
+
 test("seating is gated, event-scoped, capacity-checked under concurrency and shown at check-in", async () => {
   const { user, token } = await owner("seating-owner@example.test");
   const other = await owner("seating-other@example.test");

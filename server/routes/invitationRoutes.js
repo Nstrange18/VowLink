@@ -146,6 +146,33 @@ const getCheckInAuthority = async (req, userId) => {
   return { authUser, isOwner, isSuperAdmin, hasCheckInAccess, via };
 };
 
+// Staff mode: the wedding owner's own signed-in session acts as an usher without a PIN
+// (recorded as "couple"); ushers keep using the event PIN access token ("pin").
+const getStaffAuthority = async (req, userId) => {
+  const authUser = getOptionalUserFromRequest(req);
+  if (authUser?.id && !authUser.type && String(authUser.id) === String(userId)) return { via: "couple", by: authUser.id };
+  return await getCheckInAccessForEvent(req, userId) ? { via: "pin" } : null;
+};
+
+// One conditional write per check-in, so two devices scanning the same pass at once
+// produce exactly one entry; the second sees "already checked in".
+const markCheckedIn = async (invitation, { via, by, note }) => {
+  const at = new Date();
+  const set = { checkedIn: true, checkedInAt: at, checkedInVia: via };
+  const entry = { action: "checked_in", at, via, note };
+  if (by) { set.checkedInBy = by; entry.by = by; }
+  return Invitation.findOneAndUpdate({ _id: invitation._id, checkedIn: { $ne: true } },
+    { $set: set, ...(by ? {} : { $unset: { checkedInBy: 1 } }), $push: { checkInHistory: entry } }, { returnDocument: "after" });
+};
+const markReset = async (invitation, { via, by, note }) => {
+  const entry = { action: "reset", at: new Date(), via, note };
+  if (by) entry.by = by;
+  return Invitation.findOneAndUpdate({ _id: invitation._id, checkedIn: true },
+    { $set: { checkedIn: false, checkedInVia: "unknown" }, $unset: { checkedInAt: 1, checkedInBy: 1 }, $push: { checkInHistory: entry } }, { returnDocument: "after" });
+};
+// A scanner opened for one wedding must not admit a pass from another.
+const wrongEvent = (req, invitation) => req.body?.eventId && String(req.body.eventId) !== String(invitation.userId?._id || invitation.userId);
+
 const ensureInvitationCheckInToken = async (invitation) => {
   if (invitation.checkInToken) return invitation.checkInToken;
 
@@ -189,9 +216,11 @@ const withCheckInContext = async (invitation, tables = null) => {
     (await Table.find({ userId: plainInvitation.userId?._id || plainInvitation.userId }).select("name capacity assignedGuests"));
   const seating = findSeatingAssignment(seatingTables, plainInvitation.guestName);
 
+  const rsvp = await findCurrentRsvp(plainInvitation._id);
   return {
     ...plainInvitation,
-    hasRSVPed: await hasCurrentRsvp(plainInvitation._id),
+    hasRSVPed: Boolean(rsvp),
+    confirmedGuests: rsvp?.attending === "Yes" ? rsvp.numberOfGuests || 1 : 0,
     partySize: plainInvitation.allowedGuests || 1,
     tableName: seating?.tableName || "",
     tableCapacity: seating?.tableCapacity || null,
@@ -391,6 +420,10 @@ router.post("/check-in/:token", async (req, res) => {
       return res.status(403).json({ message: "Guest entry QR check-in is available on Plus and Pro plans." });
     }
 
+    if (wrongEvent(req, invitation)) {
+      return res.status(409).json({ message: "This QR code belongs to a different event." });
+    }
+
     const eventUserId = invitation.userId?._id || invitation.userId;
     const { authUser, isOwner, isSuperAdmin, hasCheckInAccess, via } = await getCheckInAuthority(req, eventUserId);
 
@@ -399,7 +432,7 @@ router.post("/check-in/:token", async (req, res) => {
     }
 
     if (invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest was already checked in.", invitation: await withCheckInContext(invitation) });
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(invitation) });
     }
 
     const eligibilityIssue = await getCheckInEligibilityIssue(invitation);
@@ -407,30 +440,51 @@ router.post("/check-in/:token", async (req, res) => {
       return res.status(409).json({ message: eligibilityIssue });
     }
 
-    invitation.checkedIn = true;
-    invitation.checkedInAt = new Date();
-    invitation.checkedInBy = authUser?.id || undefined;
-    invitation.checkedInVia = via;
-    invitation.checkInHistory.push({
-      action: "checked_in",
-      at: invitation.checkedInAt,
-      via,
-      by: authUser?.id || undefined,
-      note: via === "pin" ? "Checked in by usher PIN access." : "Checked in from authorized account.",
-    });
-    await invitation.save();
+    const updated = await markCheckedIn(invitation, { via, by: via === "pin" ? undefined : authUser?.id,
+      note: via === "pin" ? "Checked in by usher PIN access." : "Checked in from authorized account." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
+    }
 
-    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to check in guest", error: error.message });
   }
 });
+// GET /api/invitations/check-in/organizer/summary - the couple's own check-in mode totals (Plus and Pro)
+router.get("/check-in/organizer/summary", protect, async (req, res) => {
+  try {
+    const owner = await User.findById(req.user.id).select("tier partner1Name partner2Name");
+    if (!owner) return res.status(404).json({ message: "User not found." });
+    if (!canUseCheckIn(owner)) return res.status(403).json({ message: "Guest entry QR check-in is available on Plus and Pro plans." });
+    const invitations = await Invitation.find({ userId: owner._id }).select("_id checkedIn checkedInVia allowedGuests").lean();
+    const rsvps = currentRsvps(await RSVP.find({ invitationId: { $in: invitations.map((item) => item._id) } }).select("invitationId currentKey updatedAt attending numberOfGuests").sort(currentSort));
+    const confirmed = new Map(rsvps.filter((item) => item.attending === "Yes").map((item) => [String(item.invitationId), item.numberOfGuests || 1]));
+    const arrived = invitations.filter((item) => item.checkedIn);
+    res.json({
+      eventId: String(owner._id),
+      title: [owner.partner1Name, owner.partner2Name].filter(Boolean).join(" & ") || "Your wedding",
+      staffMode: canUseAdvancedCheckIn(owner),
+      totals: {
+        eligible: confirmed.size,
+        checkedIn: arrived.length,
+        expectedPeople: [...confirmed.values()].reduce((sum, value) => sum + value, 0),
+        arrivedPeople: arrived.reduce((sum, item) => sum + (confirmed.get(String(item._id)) || 0), 0),
+        byCouple: arrived.filter((item) => item.checkedInVia === "couple").length,
+        byUsher: arrived.filter((item) => item.checkedInVia === "pin").length,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load check-in totals" });
+  }
+});
+
 // POST /api/invitations/check-in/staff/search - search guests for event-day check-in
 router.post("/check-in/staff/search", async (req, res) => {
   try {
-    const { eventId, accessToken, query = "", status = "all" } = req.body;
+    const { eventId, query = "", status = "all" } = req.body;
 
-    if (!eventId || !accessToken) {
+    if (!eventId || !require("mongoose").isValidObjectId(eventId)) {
       return res.status(400).json({ message: "Event access is required for staff search." });
     }
 
@@ -439,13 +493,13 @@ router.post("/check-in/staff/search", async (req, res) => {
       return res.status(403).json({ message: "Staff check-in search mode is available on the Pro plan." });
     }
 
-    const hasCheckInAccess = await getCheckInAccessForEvent({ body: { accessToken } }, eventId);
+    const hasCheckInAccess = await getStaffAuthority(req, eventId);
     if (!hasCheckInAccess) {
       return res.status(403).json({ message: "Enter the event check-in PIN before searching guests." });
     }
 
     const filter = { userId: eventId };
-    const trimmedQuery = String(query || "").trim();
+    const trimmedQuery = String(query || "").trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (trimmedQuery) {
       filter.$or = [
         { guestName: { $regex: trimmedQuery, $options: "i" } },
@@ -483,13 +537,13 @@ router.post("/check-in/staff/:id", async (req, res) => {
       return res.status(403).json({ message: "Staff check-in mode is available on the Pro plan." });
     }
 
-    const hasCheckInAccess = await getCheckInAccessForEvent(req, invitation.userId);
-    if (!hasCheckInAccess) {
+    const authority = await getStaffAuthority(req, invitation.userId);
+    if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before checking in guests." });
     }
 
     if (invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest was already checked in.", invitation: await withCheckInContext(invitation) });
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(invitation) });
     }
 
     const eligibilityIssue = await getCheckInEligibilityIssue(invitation);
@@ -497,19 +551,12 @@ router.post("/check-in/staff/:id", async (req, res) => {
       return res.status(409).json({ message: eligibilityIssue });
     }
 
-    invitation.checkedIn = true;
-    invitation.checkedInAt = new Date();
-    invitation.checkedInBy = undefined;
-    invitation.checkedInVia = "pin";
-    invitation.checkInHistory.push({
-      action: "checked_in",
-      at: invitation.checkedInAt,
-      via: "pin",
-      note: "Checked in from staff mode.",
-    });
-    await invitation.save();
+    const updated = await markCheckedIn(invitation, { ...authority, note: authority.via === "couple" ? "Checked in by the couple in check-in mode." : "Checked in from staff mode." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
+    }
 
-    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to check in guest", error: error.message });
   }
@@ -528,28 +575,17 @@ router.patch("/check-in/staff/:id/undo", async (req, res) => {
       return res.status(403).json({ message: "Staff check-in undo is available on the Pro plan." });
     }
 
-    const hasCheckInAccess = await getCheckInAccessForEvent(req, invitation.userId);
-    if (!hasCheckInAccess) {
+    const authority = await getStaffAuthority(req, invitation.userId);
+    if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before undoing check-ins." });
     }
 
-    if (!invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest is already marked as not checked in.", invitation: await withCheckInContext(invitation) });
+    const updated = invitation.checkedIn && await markReset(invitation, { ...authority, note: authority.via === "couple" ? "Check-in undone by the couple in check-in mode." : "Check-in undone from staff mode." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest is already marked as not checked in.", invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
     }
 
-    invitation.checkedIn = false;
-    invitation.checkedInAt = undefined;
-    invitation.checkedInBy = undefined;
-    invitation.checkedInVia = "unknown";
-    invitation.checkInHistory.push({
-      action: "reset",
-      at: new Date(),
-      via: "pin",
-      note: "Check-in undone from staff mode.",
-    });
-    await invitation.save();
-
-    res.status(200).json({ message: "Guest check-in has been undone.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest check-in has been undone.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to undo check-in", error: error.message });
   }

@@ -31,7 +31,7 @@ const checkInFailure = (error, res) => res.status(error.status || 500).json({ me
 const entry = (work) => async (req, res) => { try { res.json(await work(req)); } catch (error) { checkInFailure(error, res); } };
 router.get("/check-in/:token", scanLimit, entry(req => checkIn.preview(req.params.token)));
 router.post("/check-in/:token/access", pinLimit, entry(req => checkIn.access(req.params.token, req.body?.pin)));
-router.post("/check-in/:token", scanLimit, entry(req => checkIn.scanCheckIn(req.params.token, { authorization: req.get("Authorization"), accessToken: req.body?.accessToken })));
+router.post("/check-in/:token", scanLimit, entry(req => checkIn.scanCheckIn(req.params.token, { authorization: req.get("Authorization"), accessToken: req.body?.accessToken, expectedEvent: typeof req.body?.event === "string" ? req.body.event : undefined })));
 router.post("/check-in-staff/access", pinLimit, entry(req => checkIn.accessByEvent(req.body?.event, req.body?.pin)));
 router.post("/check-in-staff/search", scanLimit, entry(req => checkIn.staffSearch(req.body || {})));
 router.post("/check-in-staff/:guestId", scanLimit, entry(req => checkIn.staffChange(req.params.guestId, req.body?.accessToken, "checked_in")));

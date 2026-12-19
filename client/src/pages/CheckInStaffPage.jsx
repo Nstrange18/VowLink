@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import { toast } from "../utils/toast";
 import api from "../utils/api";
 import CheckInSuccessToast from "../components/CheckInSuccessToast";
+import useQrScanner from "../utils/useQrScanner";
 
 const getAccessKey = (eventId) => `vowlink_checkin_access_${eventId}`;
 
@@ -54,16 +55,10 @@ const CheckInStaffPage = () => {
   const [guests, setGuests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [checkingId, setCheckingId] = useState("");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [scannerStarting, setScannerStarting] = useState(false);
-  const [scannerMessage, setScannerMessage] = useState("");
+  const [scanNote, setScanNote] = useState("");
   const [scanChecking, setScanChecking] = useState(false);
   const [undoGuest, setUndoGuest] = useState(null);
   const videoRef = useRef(null);
-  const scanStreamRef = useRef(null);
-  const scanFrameRef = useRef(null);
-  const scannerActiveRef = useRef(false);
-  const lastScanRef = useRef({ token: "", at: 0 });
 
   const isUnlocked = Boolean(eventId && accessToken);
   const homeTarget = useMemo(() => getPortalHomeTarget(), []);
@@ -103,24 +98,6 @@ const CheckInStaffPage = () => {
     if (isUnlocked) searchGuests();
   }, [isUnlocked, searchGuests]);
 
-  const stopScanner = useCallback(() => {
-    scannerActiveRef.current = false;
-    if (scanFrameRef.current) {
-      cancelAnimationFrame(scanFrameRef.current);
-      scanFrameRef.current = null;
-    }
-    if (scanStreamRef.current) {
-      scanStreamRef.current.getTracks().forEach((track) => track.stop());
-      scanStreamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setScannerOpen(false);
-    setScannerStarting(false);
-  }, []);
-
-  useEffect(() => () => stopScanner(), [stopScanner]);
 
   const handleUnlock = async () => {
     const token = extractCheckInToken(unlockLink);
@@ -194,12 +171,8 @@ const CheckInStaffPage = () => {
   const handleScannedToken = useCallback(async (token) => {
     if (!token || !accessToken || scanChecking) return;
 
-    const now = Date.now();
-    if (lastScanRef.current.token === token && now - lastScanRef.current.at < 2500) return;
-    lastScanRef.current = { token, at: now };
-
     setScanChecking(true);
-    setScannerMessage("Checking guest...");
+    setScanNote("Checking guest...");
     try {
       const res = await api.post(`/invitations/check-in/${token}`, { accessToken });
       const updated = res.data?.invitation;
@@ -211,85 +184,24 @@ const CheckInStaffPage = () => {
         });
       }
       toast.success(<CheckInSuccessToast guest={updated} message={res.data?.message || "Guest checked in."} />);
-      setScannerMessage(updated?.guestName ? `${updated.guestName} checked in. Table: ${updated.tableName || "No table assigned"}. Guests: ${updated.partySize || updated.allowedGuests || 1}.` : "Guest checked in. Scan the next QR.");
+      setScanNote(updated?.guestName ? `${updated.guestName} checked in. Table: ${updated.tableName || "No table assigned"}. Guests: ${updated.partySize || updated.allowedGuests || 1}.` : "Guest checked in. Scan the next QR.");
       searchGuests();
     } catch (err) {
       const message = err.response?.data?.message || "Unable to check in this QR code.";
       toast.error(message);
-      setScannerMessage(message);
+      setScanNote(message);
     } finally {
       setScanChecking(false);
     }
   }, [accessToken, scanChecking, searchGuests]);
 
-  const startScanner = async () => {
-    if (!accessToken) return;
-
-    if (!window.BarcodeDetector) {
-      setScannerOpen(true);
-      setScannerMessage("This browser does not support in-app QR scanning. Use the phone camera once, or paste the check-in link/token.");
-      toast.info("In-app scanning is not supported on this browser.");
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerOpen(true);
-      setScannerMessage("Camera access is not available in this browser.");
-      toast.info("Camera access is not available in this browser.");
-      return;
-    }
-
-    setScannerOpen(true);
-    setScannerStarting(true);
-    setScannerMessage("Starting camera...");
-
-    try {
-      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-
-      scanStreamRef.current = stream;
-      scannerActiveRef.current = true;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-
-      setScannerStarting(false);
-      setScannerMessage("Point the camera at the next guest QR code.");
-
-      const scanLoop = async () => {
-        if (!scannerActiveRef.current) return;
-        const video = videoRef.current;
-
-        if (video?.readyState >= 2) {
-          try {
-            const codes = await detector.detect(video);
-            const rawValue = codes?.[0]?.rawValue;
-            const token = extractCheckInToken(rawValue);
-            if (token) {
-              await handleScannedToken(token);
-            }
-          } catch {
-            setScannerMessage("Scanning paused. Keep the QR code steady in the frame.");
-          }
-        }
-
-        scanFrameRef.current = requestAnimationFrame(scanLoop);
-      };
-
-      scanFrameRef.current = requestAnimationFrame(scanLoop);
-    } catch (err) {
-      stopScanner();
-      const message = err?.name === "NotAllowedError"
-        ? "Camera permission was denied. Allow camera access to scan QR codes inside VowLink."
-        : "Unable to start the camera scanner.";
-      toast.error(message);
-    }
-  };
+  // Shared camera scanner: BarcodeDetector where supported, jsQR elsewhere (iPhone Safari).
+  const scanner = useQrScanner((raw) => handleScannedToken(extractCheckInToken(raw)), { videoRef });
+  const scannerOpen = scanner.state !== "idle";
+  const scannerStarting = scanner.state === "starting";
+  const startScanner = () => { if (accessToken) { setScanNote(""); scanner.start(); } };
+  const stopScanner = scanner.stop;
+  const scannerMessage = scanNote || scanner.message;
 
   const summary = useMemo(() => {
     const checked = guests.filter((guest) => guest.checkedIn).length;

@@ -231,3 +231,69 @@ test("original gallery uploads are optimized, owned and limited to 3 / 10 / 25 w
   assert.equal((await as(request(server).post("/auth/gallery-photo"), pro).send({ image, extra: 1 })).status, 400);
   assert.equal(stored.length, 3);
 });
+
+test("check-in mode: the couple checks guests in with their own account, ushers keep PIN access, and each pass enters once", async () => {
+  const RSVP = require("../models/RSVP");
+  const bcrypt = require("bcryptjs");
+  const pinHash = await bcrypt.hash("4321", 4);
+  const pro = await couple("checkin-pro@example.test", { tier: "pro", checkInPinHash: pinHash, checkInPinUpdatedAt: new Date() });
+  const plus = await couple("checkin-plus@example.test", { tier: "plus" });
+  const free = await couple("checkin-free@example.test", { tier: "free" });
+  const other = await couple("checkin-other@example.test", { tier: "pro" });
+  const guest = async (owner, name, attending = "Yes", party = 2) => {
+    const invitation = await Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: name, slug: `ci-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 3, checkInToken: crypto.randomBytes(16).toString("hex") });
+    if (attending) await RSVP.create({ invitationId: invitation._id, currentKey: String(invitation._id), guestName: name, phone: "08000000000", attending, numberOfGuests: attending === "Yes" ? party : 0 });
+    return invitation;
+  };
+  const ada = await guest(pro, "Ada Guest"), bola = await guest(pro, "Bola Guest", "Yes", 1), declined = await guest(pro, "Declined Guest", "No"), silent = await guest(pro, "Silent Guest", null);
+  const plusGuest = await guest(plus, "Plus Guest"), foreign = await guest(other, "Other Wedding Guest");
+
+  // Totals for check-in mode: Plus and Pro only; search only on Pro.
+  assert.equal((await as(request(server).get("/invitations/check-in/organizer/summary"), free)).status, 403);
+  const plusSummary = await as(request(server).get("/invitations/check-in/organizer/summary"), plus);
+  assert.equal(plusSummary.status, 200); assert.equal(plusSummary.body.staffMode, false);
+  assert.equal((await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(plus._id) }), plus)).status, 403, "guest search stays on Pro");
+
+  // The Plus couple scans a pass with their own session: no PIN, recorded as the couple.
+  const plusScan = await as(request(server).post(`/invitations/check-in/${plusGuest.checkInToken}`).send({ eventId: String(plus._id) }), plus);
+  assert.equal(plusScan.status, 200); assert.equal(plusScan.body.invitation.checkedInVia, "couple"); assert.equal(plusScan.body.invitation.confirmedGuests, 2);
+
+  // Pro couple: search without a PIN, manual check-in, undo, all recorded as the couple.
+  const search = await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(pro._id), query: "guest", status: "all" }), pro);
+  assert.equal(search.status, 200); assert.equal(search.body.invitations.length, 4);
+  assert.equal((await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(pro._id), query: "(.*" }), pro)).status, 200, "search text is literal");
+  const manual = await as(request(server).post(`/invitations/check-in/staff/${bola._id}`).send({}), pro);
+  assert.equal(manual.status, 200); assert.equal(manual.body.invitation.checkedInVia, "couple"); assert.equal(String(manual.body.invitation.checkedInBy), String(pro._id));
+  const undone = await as(request(server).patch(`/invitations/check-in/staff/${bola._id}/undo`).send({}), pro);
+  assert.equal(undone.status, 200); assert.equal(undone.body.invitation.checkedIn, false);
+
+  // Simultaneous scans of one pass from two devices: exactly one entry.
+  const [first, second, third] = await Promise.all([1, 2, 3].map(() => as(request(server).post(`/invitations/check-in/${ada.checkInToken}`).send({ eventId: String(pro._id) }), pro)));
+  assert.deepEqual([first, second, third].map((r) => r.status), [200, 200, 200]);
+  assert.equal([first, second, third].filter((r) => !r.body.duplicate).length, 1);
+  const stored = await Invitation.findById(ada._id);
+  assert.equal(stored.checkInHistory.filter((item) => item.action === "checked_in").length, 1);
+  // A later duplicate scan says so.
+  assert.equal((await as(request(server).post(`/invitations/check-in/${ada.checkInToken}`), pro)).body.duplicate, true);
+
+  // Ineligible, invalid and cross-event passes.
+  assert.equal((await as(request(server).post(`/invitations/check-in/${declined.checkInToken}`), pro)).status, 409);
+  assert.equal((await as(request(server).post(`/invitations/check-in/${silent.checkInToken}`), pro)).status, 409);
+  assert.equal((await as(request(server).post("/invitations/check-in/not-a-real-token"), pro)).status, 404);
+  const cross = await as(request(server).post(`/invitations/check-in/${foreign.checkInToken}`).send({ eventId: String(pro._id) }), pro);
+  assert.equal(cross.status, 409); assert.match(cross.body.message, /different event/);
+  assert.equal((await as(request(server).post(`/invitations/check-in/${foreign.checkInToken}`), pro)).status, 403, "another couple's pass needs that wedding's PIN");
+  assert.equal((await as(request(server).post("/invitations/check-in/staff/search").send({ eventId: String(other._id) }), pro)).status, 403);
+  assert.equal((await as(request(server).post(`/invitations/check-in/staff/${foreign._id}`).send({}), pro)).status, 403);
+  assert.equal((await request(server).post(`/invitations/check-in/staff/${bola._id}`).send({})).status, 403, "no session and no PIN");
+
+  // Ushers keep their PIN access, recorded as "pin".
+  const access = await request(server).post(`/invitations/check-in/${bola.checkInToken}/access`).send({ pin: "4321" });
+  assert.equal(access.status, 200);
+  const usher = await request(server).post(`/invitations/check-in/staff/${bola._id}`).send({ accessToken: access.body.accessToken });
+  assert.equal(usher.status, 200); assert.equal(usher.body.invitation.checkedInVia, "pin");
+  assert.equal((await request(server).post(`/invitations/check-in/${bola.checkInToken}/access`).send({ pin: "0000" })).status, 403);
+
+  const totals = (await as(request(server).get("/invitations/check-in/organizer/summary"), pro)).body.totals;
+  assert.deepEqual({ ...totals }, { eligible: 2, checkedIn: 2, expectedPeople: 3, arrivedPeople: 3, byCouple: 1, byUsher: 1 });
+});

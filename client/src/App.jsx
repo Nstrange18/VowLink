@@ -41,6 +41,8 @@ const VendorReviewPage = lazy(() => import('./pages/vendors/VendorReviewPage'))
 const PublicEventInvitationPage = lazy(() => import('./pages/events/PublicEventInvitationPage'))
 const PublicEventRegistrationPage = lazy(() => import('./pages/events/PublicEventRegistrationPage'))
 const EventCheckInScanPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInScanPage })))
+const EventCheckInModePage = lazy(() => import('./pages/checkin/OrganizerCheckInPages').then(module => ({ default: module.EventCheckInModePage })))
+const WeddingCheckInModePage = lazy(() => import('./pages/checkin/OrganizerCheckInPages').then(module => ({ default: module.WeddingCheckInModePage })))
 const EventCheckInStaffPage = lazy(() => import('./pages/events/EventCheckInPage').then(module => ({ default: module.EventCheckInStaffPage })))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const AdminTemplatesPage = lazy(() => import('./pages/admin/AdminTemplatesPage'))
@@ -217,6 +219,7 @@ function AppContent() {
         <Route path="/event-check-in/staff" element={<EventCheckInStaffPage />} />
         <Route path="/event-check-in/:token" element={<EventCheckInScanPage />} />
         <Route path="/check-in/staff" element={<CheckInStaffPage />} />
+        <Route path="/check-in/organizer" element={<ProtectedRoute><WeddingCheckInModePage /></ProtectedRoute>} />
         <Route path="/check-in/:token" element={<CheckInPage />} />
         <Route path="/rsvp-response" element={<RsvpResponsePage />} />
 
@@ -226,6 +229,7 @@ function AppContent() {
         <Route path="/signup/wedding" element={<SignupPage />} />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/events/:id/setup" element={<EventSetupPage />} />
+        <Route path="/events/:id/check-in-mode" element={<EventCheckInModePage />} />
         <Route path="/events/:id" element={<EventManagementPage />} />
         <Route path="/events/:id/guests" element={<EventManagementPage view="guests" />} />
         <Route path="/events/:id/whatsapp" element={<EventManagementPage view="whatsapp" />} />

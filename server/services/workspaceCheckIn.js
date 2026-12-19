@@ -54,7 +54,7 @@ const eligibilityIssue = (response) => !response ? "This guest has not submitted
   : response.attending !== "Yes" || !(response.numberOfGuests > 0) ? "This guest RSVP'd that they are not attending, so they cannot be checked in." : "";
 const entryView = (guest, response) => ({ guestName: guest.guestName, category: guest.category, allowedGuests: guest.allowedGuests,
   confirmedGuests: response?.attending === "Yes" ? response.numberOfGuests : 0, response: response ? response.attending : null,
-  checkedIn: Boolean(guest.checkedIn), checkedInAt: guest.checkedInAt || null });
+  checkedIn: Boolean(guest.checkedIn), checkedInAt: guest.checkedInAt || null, checkedInVia: guest.checkedIn ? guest.checkedInVia || null : null });
 
 // Who may act: the event owner's session, or an usher access token tied to
 // this event and the PIN version it was issued for (PIN change revokes it).
@@ -123,6 +123,8 @@ async function issueAccess(event, pin) {
 }
 async function scanCheckIn(token, credentials) {
   const { guest, event } = await guestByToken(token);
+  // A scanner opened for one event must not admit a pass from another, even for the same organizer.
+  if (credentials.expectedEvent && String(credentials.expectedEvent) !== String(event._id)) throw fail(409, "This QR code belongs to a different event.");
   const via = await actor(event, credentials);
   if (!via) throw fail(403, "Enter the event check-in PIN before checking in guests.");
   return changeEntry(guest._id, event._id, via, "checked_in");
@@ -179,8 +181,11 @@ async function ownerSummary(accountId, id, { query, status } = {}) {
   }
   // Totals cover the whole event, not just the filtered/limited list.
   const all = await searchGuests(event._id, "", "all", 100000);
-  const totals = { eligible: all.filter((guest) => guest.response === "Yes" && guest.confirmedGuests > 0).length, checkedIn: all.filter((guest) => guest.checkedIn).length };
-  return { pinEnabled: Boolean(event.checkInPinHash), pinUpdatedAt: event.checkInPinUpdatedAt || null, guests, totals, staffMode: featureAccess(event, "staffCheckIn").available };
+  const eligible = all.filter((guest) => guest.response === "Yes" && guest.confirmedGuests > 0), arrived = all.filter((guest) => guest.checkedIn);
+  const totals = { eligible: eligible.length, checkedIn: arrived.length,
+    expectedPeople: eligible.reduce((sum, guest) => sum + guest.confirmedGuests, 0), arrivedPeople: arrived.reduce((sum, guest) => sum + guest.confirmedGuests, 0),
+    byOwner: arrived.filter((guest) => guest.checkedInVia === "owner").length, byUsher: arrived.filter((guest) => guest.checkedInVia === "pin").length };
+  return { event: { id: String(event._id), title: event.shared.title, type: event.type }, pinEnabled: Boolean(event.checkInPinHash), pinUpdatedAt: event.checkInPinUpdatedAt || null, guests, totals, staffMode: featureAccess(event, "staffCheckIn").available };
 }
 async function ownerChange(accountId, id, guestId, action) {
   const event = await ownerEvent(accountId, id);

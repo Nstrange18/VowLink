@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { useEventScope } from './eventScope'
@@ -6,6 +7,7 @@ import { FeatureLocked } from './EventContentEditors'
 import { entryUrl, useQrImage } from './eventQr'
 import { initials, Sheet } from './EventUi'
 import useErrorToast from '../../utils/useErrorToast'
+import '../../components/checkin/checkInMode.css'
 
 const REFRESH_MS = 15000
 function EntryQr({ guest, onClose }) {
@@ -68,6 +70,10 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const staffLink = `${window.location.origin}/event-check-in/staff?event=${encodeURIComponent(id)}`
   return <>
     {notice && <p role="status" className="event-notice">{notice}</p>}
+    <section className="event-panel checkin-launch-panel">
+      <div><h2>Check guests in yourself</h2><p className="event-muted">Open check-in mode on your phone to scan entry passes with your own account. No PIN needed.{data?.staffMode ? ' Guest search and seating are included.' : ''}</p></div>
+      <Link to={`/events/${id}/check-in-mode`} className="event-primary checkin-launch"><Icon icon="lucide:scan-qr-code" aria-hidden="true" />Open check-in mode</Link>
+    </section>
     {data && <div className="door-grid">
       <section className="event-panel door-progress" aria-labelledby="door-heading"><p className="event-eyebrow">Live on this page</p>
         <h2 id="door-heading"><strong>{checkedIn}</strong> of {expected} confirmed invitations checked in</h2>

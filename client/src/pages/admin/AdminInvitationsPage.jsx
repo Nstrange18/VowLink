@@ -20,7 +20,7 @@ const INVITATIONS_TOUR_STEPS = [
   {
     target: '[data-tour="invitations-header"]',
     title: "Invitation tools",
-    body: "Create new invitations, import guests, print QR sheets on Pro, and open staff mode for event-day check-in.",
+    body: "Create new invitations, import guests, print QR sheets on Pro, and open check-in mode to scan guests in yourself on event day.",
   },
   {
     target: '[data-tour="invitations-checkin"]',
@@ -554,27 +554,37 @@ const AdminInvitationsPage = () => {
             storageKey="vowlink-tour-invitations"
             steps={INVITATIONS_TOUR_STEPS}
           />
-          {canUseAdvancedCheckIn ? (
+          {canUseCheckIn ? (
             <Link
-              to="/check-in/staff"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/65 transition hover:bg-white/10 hover:text-white whitespace-nowrap"
+              to="/check-in/organizer"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#D8B76A] px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:bg-[#e3c57f] whitespace-nowrap"
             >
-              <Icon icon="lucide:scan-line" className="h-4 w-4" />
-              Staff Mode
+              <Icon icon="lucide:scan-qr-code" className="h-4 w-4" />
+              Check-in mode
             </Link>
           ) : (
             <button
               type="button"
               onClick={() => {
-                toast.info("Staff check-in mode is available on the Pro plan.");
+                toast.info("Guest check-in is available on the Plus and Pro plans.");
                 navigate("/admin/billing");
               }}
-              title={isUnpaid ? "Choose a paid plan before using staff check-in." : "Staff mode is available on Pro."}
+              title="Guest check-in is available on Plus and Pro."
               className="inline-flex items-center justify-center gap-2 rounded-full border border-dashed border-white/15 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/35 transition whitespace-nowrap"
             >
               <Icon icon="lucide:lock" className="h-4 w-4" />
-              Staff Mode
+              Check-in mode
             </button>
+          )}
+          {canUseAdvancedCheckIn && (
+            <Link
+              to="/check-in/staff"
+              title="The page your ushers use with the event PIN"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/65 transition hover:bg-white/10 hover:text-white whitespace-nowrap"
+            >
+              <Icon icon="lucide:users" className="h-4 w-4" />
+              Usher staff mode
+            </Link>
           )}
           <button
             type="button"
