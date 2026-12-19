@@ -29,7 +29,8 @@ const request = require("supertest");
 const { startLocalReplica } = require("../scripts/local-replica.cjs");
 let replica, server, User, Workspace, WorkspaceInvitation, Invitation, RSVP, invitations;
 const stored = [], destroyed = [];
-const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crypto.randomBytes(64)]).toString("base64")}`;
+// A real photo-sized PNG: gallery uploads are decoded and optimized, so the bytes must be an image.
+let PNG;
 // Synthetic activation: the same records a verified payment creates.
 async function grant(event, tier) {
   const EventPurchase = require("../models/EventPurchase"), EventEntitlement = require("../models/EventEntitlement");
@@ -60,12 +61,13 @@ const revisionOf = async (event) => (await Workspace.findById(event._id)).__v;
 
 before(async () => {
   replica = await startLocalReplica({ database: "vowlink_event_features_integration" });
+  PNG = `data:image/png;base64,${(await require("sharp")({ create: { width: 480, height: 360, channels: 3, background: { r: 150, g: 112, b: 46 } } }).png().toBuffer()).toString("base64")}`;
   await mongoose.connect(replica.uri, { serverSelectionTimeoutMS: 10000 });
   User = require("../models/User"); Workspace = require("../models/EventWorkspace"); WorkspaceInvitation = require("../models/WorkspaceInvitation");
   Invitation = require("../models/Invitation"); RSVP = require("../models/RSVP"); invitations = require("../services/workspaceInvitations");
   await Promise.all([User.init(), Workspace.init(), WorkspaceInvitation.init(), Invitation.init(), RSVP.init()]);
   require("../services/mediaStorage").setMediaStorage({
-    async upload(dataUri, { folder }) { const id = `${folder}/${crypto.randomUUID()}`; stored.push(id); return { url: `https://res.cloudinary.com/synthetic/image/upload/${id}.png`, storageId: id }; },
+    async upload(dataUri, { folder }) { const id = `${folder}/${crypto.randomUUID()}.${/^data:image\/(\w+);/.exec(dataUri)[1]}`; stored.push(id); return { url: `https://res.cloudinary.com/synthetic/image/upload/${id}`, storageId: id }; },
     async destroy(id) { destroyed.push(id); },
   });
   const app = express(); app.use(express.json({ limit: "8mb" }));
@@ -162,38 +164,41 @@ test("gallery stays gated without an entitlement and validates, limits and clean
   const { user, token } = await owner("gallery-owner@example.test");
   const other = await owner("gallery-other@example.test");
   const event = await readyEvent(user, "wedding");
-  // Unpaid and Classic events have no gallery; Plus is capped at 5 photos.
-  for (const tier of [null, "free"]) {
-    const locked = await readyEvent(user, "birthday", "Locked gallery", tier);
-    const response = await as(request(server).post(`/events/${locked._id}/gallery`), token).send({ image: PNG });
-    assert.equal(response.status, 403); assert.equal(response.body.code, "FEATURE_NOT_AVAILABLE");
-  }
-  assert.equal(stored.length, 0);
-  const plus = await readyEvent(user, "birthday", "Plus gallery", "plus");
-  const plusResults = await Promise.all(Array.from({ length: 7 }, () => as(request(server).post(`/events/${plus._id}/gallery`), token).send({ image: PNG })));
-  assert.equal(plusResults.filter((r) => r.status === 201).length, 5);
-  assert.equal(stored.length - destroyed.length, 5, "Plus over-limit uploads are removed from storage");
-  const baseline = stored.length, kept = stored.length - destroyed.length;
   let response;
+  // Unpaid events have no gallery; Classic is capped at 3 photos and Plus at 10 (December 2026).
+  const locked = await readyEvent(user, "birthday", "Locked gallery", null);
+  response = await as(request(server).post(`/events/${locked._id}/gallery`), token).send({ image: PNG });
+  assert.equal(response.status, 403); assert.equal(response.body.code, "FEATURE_NOT_AVAILABLE");
+  assert.equal(stored.length, 0);
+  const classic = await readyEvent(user, "birthday", "Classic gallery", "free");
+  const classicResults = await Promise.all(Array.from({ length: 5 }, () => as(request(server).post(`/events/${classic._id}/gallery`), token).send({ image: PNG })));
+  assert.equal(classicResults.filter((r) => r.status === 201).length, 3);
+  const plus = await readyEvent(user, "birthday", "Plus gallery", "plus");
+  const plusResults = await Promise.all(Array.from({ length: 12 }, () => as(request(server).post(`/events/${plus._id}/gallery`), token).send({ image: PNG })));
+  assert.equal(plusResults.filter((r) => r.status === 201).length, 10);
+  assert.equal(stored.length - destroyed.length, 13, "Classic and Plus over-limit uploads are removed from storage");
+  // Stored photos are optimized WebP, not the uploaded PNG.
+  assert.ok(stored.every((id) => id.endsWith(".webp")), JSON.stringify(stored.slice(0, 2)));
+  const baseline = stored.length, kept = stored.length - destroyed.length;
   {
     for (const image of ["data:image/gif;base64,R0lGODlh", `data:image/jpeg;base64,${Buffer.from("not an image").toString("base64")}`, "https://example.test/x.png"]) {
       assert.equal((await as(request(server).post(`/events/${event._id}/gallery`), token).send({ image })).status, 400);
     }
     assert.equal((await as(request(server).post(`/events/${event._id}/gallery`), other.token).send({ image: PNG })).status, 404);
     assert.equal(stored.length, baseline, "rejected uploads never reach storage");
-    const results = await Promise.all(Array.from({ length: 18 }, () => as(request(server).post(`/events/${event._id}/gallery`), token).send({ image: PNG })));
-    assert.equal(results.filter((r) => r.status === 201).length, 15);
+    const results = await Promise.all(Array.from({ length: 28 }, () => as(request(server).post(`/events/${event._id}/gallery`), token).send({ image: PNG })));
+    assert.equal(results.filter((r) => r.status === 201).length, 25);
     assert.ok(results.filter((r) => r.status !== 201).every((r) => r.status === 409));
     const saved = await Workspace.findById(event._id);
-    assert.equal(saved.gallery.photos.length, 15);
-    assert.equal(stored.length - destroyed.length - kept, 15, "over-limit uploads are removed from storage");
+    assert.equal(saved.gallery.photos.length, 25);
+    assert.equal(stored.length - destroyed.length - kept, 25, "over-limit uploads are removed from storage");
     const guest = await addGuest(user, event);
     const publicGallery = (await request(server).get(`/public-events/invitations/${guest.token}`)).body.content.gallery;
-    assert.equal(publicGallery.length, 15); assert.deepEqual(Object.keys(publicGallery[0]), ["url", "caption"]);
+    assert.equal(publicGallery.length, 25); assert.deepEqual(Object.keys(publicGallery[0]), ["url", "caption"]);
     const photo = saved.gallery.photos[0];
     assert.equal((await as(request(server).delete(`/events/${event._id}/gallery/${photo._id}`), other.token)).status, 404);
     response = await as(request(server).delete(`/events/${event._id}/gallery/${photo._id}`), token);
-    assert.equal(response.status, 200); assert.equal(response.body.content.gallery.photos.length, 14);
+    assert.equal(response.status, 200); assert.equal(response.body.content.gallery.photos.length, 24);
     assert.equal(destroyed.at(-1), photo.storageId);
   }
 });

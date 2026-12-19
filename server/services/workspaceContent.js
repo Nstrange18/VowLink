@@ -7,7 +7,7 @@ const { parseEventFaq, publicWeddingSite } = require("../utils/weddingSite");
 const { featureMap, requireFeature, galleryLimit } = require("../utils/workspaceFeatures");
 // Updated documents returned by atomic writes keep the entitlement already loaded.
 const keepEntitlement = (from, to) => { if (to) to.$locals = { ...(to.$locals || {}), entitlement: from.$locals.entitlement }; return to; };
-const { mediaStorage, parseImageUpload } = require("./mediaStorage");
+const { mediaStorage, prepareGalleryPhoto } = require("./mediaStorage");
 const { workspacePublic } = require("./eventSetup");
 
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
@@ -134,11 +134,12 @@ async function publicContent(event) {
 
 async function addPhoto(accountId, id, input) {
   only(input, ["image"]);
-  const image = parseImageUpload(input.image);
   const event = await ready(accountId, id);
   requireFeature(event, "gallery");
   const limit = galleryLimit(event);
   if ((event.gallery?.photos || []).length >= limit) throw fail(409, `This plan includes ${limit} gallery photos. Remove one first.`);
+  // Checked by decoding and optimized only after ownership, plan and capacity pass.
+  const image = await prepareGalleryPhoto(input.image);
   const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/events/${id}` });
   // Atomic capacity check so parallel uploads cannot exceed the limit.
   const updated = await EventWorkspace.findOneAndUpdate(
@@ -204,11 +205,11 @@ async function saveGallery(accountId, id, input) {
 // Replacing a photo keeps its place and caption; the old file is removed afterwards.
 async function replacePhoto(accountId, id, photoId, input) {
   only(input, ["image"]);
-  const image = parseImageUpload(input.image);
   const event = await ready(accountId, id);
   requireFeature(event, "gallery");
   const photo = mongoose.isValidObjectId(photoId) && event.gallery?.photos?.find((item) => String(item._id) === String(photoId));
   if (!photo) throw fail(404, "Photo not found.");
+  const image = await prepareGalleryPhoto(input.image);
   const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/events/${id}` });
   const updated = await EventWorkspace.findOneAndUpdate(
     { _id: id, ownerUserId: accountId, dataSource: "workspace", "gallery.photos._id": photo._id, "gallery.photos.storageId": photo.storageId },

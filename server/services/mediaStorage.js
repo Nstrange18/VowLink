@@ -22,14 +22,24 @@ const SIGNATURES = {
   "image/png": (bytes) => bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
   "image/webp": (bytes) => bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP",
 };
-// Accept only JPEG/PNG/WebP data URIs up to 5 MB whose bytes match the declared type.
-function parseImageUpload(value) {
+// Gallery photos are optimized on the server, so a phone photo can arrive at full size.
+const GALLERY_LIMIT_BYTES = 12 * 1024 * 1024;
+// Accept only JPEG/PNG/WebP data URIs up to the limit whose bytes match the declared type.
+function parseImageUpload(value, limit = IMAGE_LIMIT_BYTES) {
   const fail = (message) => Object.assign(new Error(message), { status: 400 });
-  const match = typeof value === "string" && value.length < IMAGE_LIMIT_BYTES * 1.4 && /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
-  if (!match) throw fail("Upload a JPEG, PNG or WebP image up to 5 MB.");
+  const label = `Upload a JPEG, PNG or WebP image up to ${Math.round(limit / 1024 / 1024)} MB.`;
+  const match = typeof value === "string" && value.length < limit * 1.4 && /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) throw fail(label);
   const bytes = Buffer.from(match[2], "base64");
-  if (!bytes.length || bytes.length > IMAGE_LIMIT_BYTES) throw fail("Upload a JPEG, PNG or WebP image up to 5 MB.");
+  if (!bytes.length || bytes.length > limit) throw fail(label);
   if (!SIGNATURES[match[1]](bytes)) throw fail("The file content does not match a JPEG, PNG or WebP image.");
-  return { dataUri: value, mimeType: match[1], size: bytes.length };
+  return { dataUri: value, mimeType: match[1], size: bytes.length, bytes };
 }
-module.exports = { mediaStorage, setMediaStorage, parseImageUpload, IMAGE_LIMIT_BYTES };
+// A gallery photo, checked by decoding it and optimized (imageOptimizer.js), ready to store.
+async function prepareGalleryPhoto(value) {
+  const upload = parseImageUpload(value, GALLERY_LIMIT_BYTES);
+  const { optimizeGalleryPhoto, toDataUri } = require("./imageOptimizer");
+  const result = await optimizeGalleryPhoto(upload.bytes, upload.mimeType);
+  return { dataUri: result.optimized ? toDataUri(result) : upload.dataUri, mimeType: result.mimeType, before: result.before, after: result.after, width: result.width, height: result.height, optimized: result.optimized };
+}
+module.exports = { mediaStorage, setMediaStorage, parseImageUpload, prepareGalleryPhoto, IMAGE_LIMIT_BYTES, GALLERY_LIMIT_BYTES };

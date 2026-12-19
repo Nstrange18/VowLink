@@ -231,19 +231,19 @@ export function GalleryManager({ id }) {
   const { busy, error, notice, setNotice, save } = useSaver({ id, path: 'gallery', state, setState, isCurrent, payload, onSaved })
   const blocker = useEventLeaveGuard(dirty, busy || working, isCurrent)
   if (!state) return <LoadState error={loadError} retry={retry} />
-  if (!state.content.features.gallery.available) return <FeatureLocked title="Gallery & Memories" plans="Plus (5 photos) and Pro (15 photos)" reason={state.content.features.gallery.reason}>Share a slideshow, grid or masonry of favourite photos, with captions and your own heading, on the invitation.</FeatureLocked>
+  if (!state.content.features.gallery.available) return <FeatureLocked title="Gallery & Memories" plans="Classic (3 photos), Plus (10 photos) and Pro (25 photos)" reason={state.content.features.gallery.reason}>Share a slideshow, grid or masonry of favourite photos, with captions and your own heading, on the invitation.</FeatureLocked>
   if (!draft) return <LoadState error={loadError} retry={retry} />
   const { maxPhotos } = gallery
   const defaultHeading = gallery.defaultHeading || 'Gallery'
   const count = gallery.photos.length
-  const valid = file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 5 * 1024 * 1024
+  const valid = file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 12 * 1024 * 1024
   async function upload(files) {
     const chosen = [...files].slice(0, maxPhotos - count)
     if (!chosen.length) return
     setWorking(true); setActionError(''); setNotice('')
     let added = 0
     for (const file of chosen) {
-      if (!valid(file)) { setActionError(`${file.name} was skipped. Use JPEG, PNG or WebP images up to 5 MB.`); continue }
+      if (!valid(file)) { setActionError(`${file.name} was skipped. Use JPEG, PNG or WebP images up to 12 MB.`); continue }
       try { const response = await api.post(`/events/${id}/gallery`, { image: await readImage(file) }); if (!isCurrent()) return; setState(response.data); added += 1 }
       catch (err) { if (isCurrent()) setActionError(err.response?.data?.message || `Could not upload ${file.name}.`) }
     }
@@ -253,7 +253,7 @@ export function GalleryManager({ id }) {
     const photo = replacing.current
     if (replaceInput.current) replaceInput.current.value = ''
     if (!file || !photo) return
-    if (!valid(file)) { setActionError('Use a JPEG, PNG or WebP image up to 5 MB.'); return }
+    if (!valid(file)) { setActionError('Use a JPEG, PNG or WebP image up to 12 MB.'); return }
     setWorking(true); setActionError('')
     try { const response = await api.put(`/events/${id}/gallery/${photo.id}/image`, { image: await readImage(file) }); if (isCurrent()) { setState(response.data); toast.success('Photo replaced. Its place and caption stay the same.') } }
     catch (err) { if (isCurrent()) setActionError(err.response?.data?.message || 'Could not replace the photo.') }
@@ -273,7 +273,7 @@ export function GalleryManager({ id }) {
   return <>
     {confirmElement}
     <form id="gallery-form" className="event-panel event-form event-gallery-editor" onSubmit={submit => { submit.preventDefault(); if (submit.currentTarget.reportValidity()) save() }}>
-      <div className="event-section-heading"><div><h2>Gallery &amp; Memories</h2><p className="event-muted">{count} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. The invitation cover photo is separate and does not count.</p></div>
+      <div className="event-section-heading"><div><h2>Gallery &amp; Memories</h2><p className="event-muted">{count} / {maxPhotos} photos · JPEG, PNG or WebP up to 12 MB each, optimized automatically. The invitation cover photo is separate and does not count.</p></div>
         <label className={`event-primary event-upload${disabled || count >= maxPhotos ? ' is-disabled' : ''}`}><Icon icon="lucide:image-plus" aria-hidden="true" />{working ? 'Working…' : 'Add photos'}<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={disabled || count >= maxPhotos} onChange={e => upload(e.target.files)} /></label></div>
       <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => replace(e.target.files[0])} />
       <fieldset className="event-form-fields" disabled={disabled}>

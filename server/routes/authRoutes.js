@@ -1,4 +1,5 @@
 ﻿const express = require("express");
+const { mediaStorage, prepareGalleryPhoto } = require("../services/mediaStorage");
 const { parseWeddingSitePatch } = require("../utils/weddingSite");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -139,8 +140,8 @@ const PLUS_CARD_BACKGROUNDS = [
   "/templates/Elegant purple and silver floral.webp",
 ];
 
-// Gallery heading, layout, visibility and captions on the original dashboard. Plus and Pro
-// can change them; other plans keep what they have. Returns an error, or null when applied.
+// Gallery heading, layout, visibility and captions on the original dashboard. Every paid plan
+// (Classic, Plus, Pro) can change them; unpaid accounts keep what they have. Returns an error, or null when applied.
 const applyGalleryDetails = (user, { gallerySettings, galleryCaptions }) => {
   const settings = gallerySettings === undefined ? undefined : gallerySettings;
   if (settings !== undefined && settings !== null && (typeof settings !== "object" || Array.isArray(settings))) return { status: 400, message: "Check the gallery settings." };
@@ -161,7 +162,7 @@ const applyGalleryDetails = (user, { gallerySettings, galleryCaptions }) => {
   const currentCaptions = (user.galleryCaptions || []).map((item) => ({ url: item.url, caption: item.caption }));
   const changed = (nextSettings !== undefined && !same(nextSettings, current)) || (nextCaptions !== undefined && !same(nextCaptions, currentCaptions));
   if (!changed) return null;
-  if (!["plus", "pro"].includes(user.tier)) return { status: 403, message: "Gallery changes require Plus or Pro. Existing gallery photos are preserved." };
+  if (!["free", "plus", "pro"].includes(user.tier)) return { status: 403, message: "Choose a plan to change the gallery. Existing gallery photos are preserved." };
   if (nextSettings !== undefined) user.gallerySettings = Object.keys(nextSettings).length ? nextSettings : undefined;
   if (nextCaptions !== undefined) user.galleryCaptions = nextCaptions.length ? nextCaptions : undefined;
   return null;
@@ -188,10 +189,29 @@ const applyGuestPage = (user, guestPage) => {
   return null;
 };
 
+// Gallery photos per plan (December 2026, after server-side optimization): Classic 3, Plus 10,
+// Pro 25. A couple who already has more photos than their plan allows keeps them all.
 const normalizeGalleryLimit = (tier) => {
-  if (tier === "pro") return 15;
-  if (tier === "plus") return 5;
+  if (tier === "pro") return 25;
+  if (tier === "plus") return 10;
+  if (tier === "free") return 3;
   return 0;
+};
+const galleryAllowance = (user) => Math.max(normalizeGalleryLimit(user.tier), (user.galleryPhotos || []).length);
+// The saved gallery list: photos already in it, or ones this couple uploaded through the
+// optimized gallery route. Returns an error, or null when applied.
+const applyGalleryPhotos = (user, galleryPhotos) => {
+  if (galleryPhotos === undefined) return null;
+  if (!Array.isArray(galleryPhotos) || galleryPhotos.some((url) => typeof url !== "string")) return { status: 400, message: "Check the gallery photos." };
+  const next = [...new Set(galleryPhotos)];
+  if (JSON.stringify(next) === JSON.stringify(user.galleryPhotos || [])) return null;
+  const known = new Set([...(user.galleryPhotos || []), ...(user.galleryUploads || []).map((item) => item.url)]);
+  if (next.some((url) => !known.has(url))) return { status: 400, message: "Add gallery photos by uploading them in Gallery & Memories." };
+  if (normalizeGalleryLimit(user.tier) === 0 && next.some((url) => !(user.galleryPhotos || []).includes(url))) return { status: 403, message: "Choose a plan to add gallery photos. Existing gallery photos are preserved." };
+  const limit = galleryAllowance(user);
+  if (next.length > limit) return { status: 409, message: `Your plan includes ${limit} gallery photos. Remove one first.` };
+  user.galleryPhotos = next;
+  return null;
 };
 
 // ── Token helpers ─────────────────────────────────────────────────────────────
@@ -619,7 +639,7 @@ router.put("/me", protect, async (req, res) => {
       timeline,
     } = req.body;
 
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id, "+galleryUploads");
     if (!user) return res.status(404).json({ message: "User not found" });
     if (Object.hasOwn(req.body, "weddingSite")) {
       let patch;
@@ -730,11 +750,6 @@ router.put("/me", protect, async (req, res) => {
           message: "Page backgrounds are locked on Classic. Existing backgrounds are preserved.",
         });
       }
-      if (galleryPhotos !== undefined && JSON.stringify(galleryPhotos || []) !== JSON.stringify(user.galleryPhotos || [])) {
-        return res.status(403).json({
-          message: "Photo gallery changes require Plus or Pro. Existing gallery photos are preserved.",
-        });
-      }
       if (musicUrl !== undefined && musicUrl !== user.musicUrl) {
         return res.status(403).json({
           message: "Background music requires Plus or Pro. Existing music is preserved.",
@@ -760,21 +775,19 @@ router.put("/me", protect, async (req, res) => {
           });
         }
       }
-      if (galleryPhotos !== undefined && Array.isArray(galleryPhotos)) {
-        user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
-      }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
     } else if (user.tier === "pro") {
-      if (galleryPhotos !== undefined && Array.isArray(galleryPhotos)) {
-        user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
-      }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
       if (normalizedPageBgTemplate !== undefined) user.pageBgTemplate = normalizedPageBgTemplate;
     }
+
+    // Gallery photos: every paid plan, within its allowance, only from this couple's uploads.
+    const galleryPhotosMessage = applyGalleryPhotos(user, galleryPhotos);
+    if (galleryPhotosMessage) return res.status(galleryPhotosMessage.status).json({ message: galleryPhotosMessage.message });
 
     // Slideshow of Memories settings and captions follow the gallery's own plan rule.
     if (gallerySettings !== undefined || galleryCaptions !== undefined) {
@@ -1377,9 +1390,16 @@ router.delete("/gallery-photo", protect, async (req, res) => {
     }
     // Only a photo in this couple's own gallery can be deleted. Without this check any
     // signed-in account could remove any stored file by naming its address.
-    const owner = await User.findById(req.user.id).select("galleryPhotos");
+    const owner = await User.findById(req.user.id).select("galleryPhotos +galleryUploads");
     if (!owner || !(owner.galleryPhotos || []).includes(photoUrl)) {
       return res.status(404).json({ message: "That photo is not in your gallery." });
+    }
+    // Photos from the optimized gallery route are removed through media storage by their id.
+    const upload = (owner.galleryUploads || []).find((item) => item.url === photoUrl);
+    if (upload) {
+      await mediaStorage().destroy(upload.storageId).catch((error) => console.warn("Gallery photo cleanup warning:", error.message));
+      await User.updateOne({ _id: req.user.id }, { $pull: { galleryPhotos: photoUrl, galleryCaptions: { url: photoUrl }, galleryUploads: { url: photoUrl } } });
+      return res.status(200).json({ message: "Photo deleted successfully." });
     }
 
     // Extract the public_id from the Cloudinary URL
@@ -1414,6 +1434,27 @@ router.delete("/gallery-photo", protect, async (req, res) => {
 });
 
 // ── POST /api/auth/upload (Pro/Plus/Free: Cloudinary upload helper) ─────────
+// Gallery photos: checked by decoding, optimized to WebP without metadata, and recorded as
+// this couple's upload so it can join their gallery (imageOptimizer.js).
+router.post("/gallery-photo", protect, async (req, res) => {
+  try {
+    if (!req.body || typeof req.body !== "object" || Object.keys(req.body).some((key) => key !== "image")) return res.status(400).json({ message: "Unexpected request fields." });
+    const user = await User.findById(req.user.id).select("tier galleryPhotos");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (normalizeGalleryLimit(user.tier) === 0) return res.status(403).json({ message: "Choose a plan to add gallery photos." });
+    if ((user.galleryPhotos || []).length >= galleryAllowance(user)) return res.status(409).json({ message: `Your plan includes ${galleryAllowance(user)} gallery photos. Remove one first.` });
+    const image = await prepareGalleryPhoto(req.body.image);
+    const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/couples/${user._id}/gallery` });
+    // Keep the most recent uploads only; older unsaved ones are no longer addable.
+    await User.updateOne({ _id: user._id }, { $push: { galleryUploads: { $each: [{ url: stored.url, storageId: stored.storageId, createdAt: new Date() }], $slice: -80 } } });
+    return res.status(201).json({ url: stored.url, width: image.width, height: image.height, before: image.before, after: image.after, optimized: image.optimized });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Gallery photo upload error:", error.message);
+    return res.status(500).json({ message: "The photo could not be uploaded. Please try again." });
+  }
+});
+
 router.post("/upload", protect, async (req, res) => {
   try {
     const { file } = req.body;

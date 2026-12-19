@@ -80,6 +80,8 @@ export const SettingsProvider = ({ children }) => {
   const isFree = tier === "free" || isUnpaid;
   const isPlus = tier === "plus";
   const isPro = tier === "pro";
+  // Gallery photos per plan (Classic 3, Plus 10, Pro 25); nobody loses photos they already have.
+  const GALLERY_PLAN_LIMITS = { free: 3, plus: 10, pro: 25 };
 
   const [weddingColors, setWeddingColors] = useState(storedUser.weddingColors || []);
   // Refs for file inputs
@@ -130,6 +132,7 @@ export const SettingsProvider = ({ children }) => {
   const [coupleOverlayOpacity, setCoupleOverlayOpacity] = useState(storedUser.coupleOverlayOpacity ?? 0.45);
   const [musicUrl, setMusicUrl] = useState(storedUser.musicUrl || "");
   const [galleryPhotos, setGalleryPhotos] = useState(storedUser.galleryPhotos || []);
+  const galleryLimit = GALLERY_PLAN_LIMITS[tier] ? Math.max(GALLERY_PLAN_LIMITS[tier], (savedProfile.galleryPhotos || []).length) : 0;
   // Slideshow of Memories settings and captions (shared Gallery & Memories).
   const gallerySettingsOf = (user) => ({ visible: user?.gallerySettings?.hidden !== true, heading: user?.gallerySettings?.heading || "", subheading: user?.gallerySettings?.subheading || "", layout: user?.gallerySettings?.layout || "slideshow" });
   const [gallerySettings, setGallerySettings] = useState(() => gallerySettingsOf(storedUser));
@@ -690,18 +693,32 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
+  // Gallery photos go to the server, which checks, resizes and optimizes them and strips their
+  // metadata (including location) before storing them.
+  const uploadGalleryPhoto = async (dataUrl) => {
+    const toastId = toast.loading("Uploading photo...");
+    try {
+      const res = await api.post("/auth/gallery-photo", { image: dataUrl });
+      toast.update(toastId, { render: "Photo uploaded. Save to show it to guests.", type: "success", isLoading: false, autoClose: 2500 });
+      return res.data.url;
+    } catch (err) {
+      toast.update(toastId, { render: "Photo not uploaded: " + (err.response?.data?.message || "please try again."), type: "error", isLoading: false, autoClose: 4000 });
+      throw err;
+    }
+  };
+
   const handlePhotoUpload = (e) => {
     const files = Array.from(e.target.files);
-    const maxPhotos = isPlus ? 5 : isPro ? 15 : 0;
+    const maxPhotos = galleryLimit;
 
-    if (isFree) {
-      toast.warning("Photo galleries are a Plus and Pro plan feature! Upgrade to unlock.");
+    if (!maxPhotos) {
+      toast.warning("Choose a plan to add gallery photos.");
       e.target.value = "";
       return;
     }
 
     if (galleryPhotos.length + files.length > maxPhotos) {
-      toast.warning(`Your ${tier.toUpperCase()} plan limit is up to ${maxPhotos} photos.`);
+      toast.warning(`Your plan includes up to ${maxPhotos} gallery photos.`);
       e.target.value = "";
       return;
     }
@@ -712,8 +729,7 @@ export const SettingsProvider = ({ children }) => {
       title: "Crop Gallery Photo",
       defaultAspect: 1, // 1:1 default aspect ratio
       callback: async (croppedDataUrl) => {
-        const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-        const url = await uploadToCloudinary(webpDataUrl);
+        const url = await uploadGalleryPhoto(croppedDataUrl);
         setGalleryPhotos((prev) => [...prev, url]);
       }
     }));
@@ -727,14 +743,13 @@ export const SettingsProvider = ({ children }) => {
   const replacedGalleryPhotos = useRef([]);
   const replaceGalleryPhoto = (index, file) => {
     if (!file) return;
-    if (!isPlus && !isPro) { toast.warning("Photo galleries are a Plus and Pro plan feature! Upgrade to unlock."); return; }
+    if (!galleryLimit) { toast.warning("Choose a plan to change gallery photos."); return; }
     setCropperQueue((prev) => [...prev, {
       file,
       title: "Crop Replacement Photo",
       defaultAspect: 1,
       callback: async (croppedDataUrl) => {
-        const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-        const url = await uploadToCloudinary(webpDataUrl);
+        const url = await uploadGalleryPhoto(croppedDataUrl);
         setGalleryPhotos((prev) => {
           const old = prev[index];
           if (old) {
@@ -1317,7 +1332,7 @@ export const SettingsProvider = ({ children }) => {
         customShareMessage, setCustomShareMessage,
         coupleOverlayOpacity, setCoupleOverlayOpacity,
         musicUrl, setMusicUrl,
-        galleryPhotos, setGalleryPhotos,
+        galleryPhotos, setGalleryPhotos, galleryLimit,
         gallerySettings, setGallerySettings,
         guestPage, guestPageChoice, setGuestPageChoice,
         galleryCaptions, setGalleryCaptions,

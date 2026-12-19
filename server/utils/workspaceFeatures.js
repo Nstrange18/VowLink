@@ -9,7 +9,8 @@ const { planFor } = require("./eventPlans");
 // Preparation tools: free to set up on any event; guests only see them after
 // the event is paid for and published.
 const INCLUDED_FEATURES = Object.freeze(["schedule", "faq", "wishes", "gifts", "whatsappManual"]);
-// Plan tools: gallery Plus/Pro, check-in Plus/Pro, staff search and seating Pro.
+// Plan tools: gallery on every plan (3 / 10 / 25 photos since December 2026), check-in
+// Plus/Pro, staff search and seating Pro.
 const PLAN_FEATURES = Object.freeze({
   gallery: (plan) => plan.galleryPhotos > 0,
   checkIn: (plan) => plan.checkIn,
@@ -22,7 +23,7 @@ const PLAN_FEATURES = Object.freeze({
 const DECISION_REQUIRED = Object.freeze(["giftPayments"]);
 const FEATURES = Object.freeze([...INCLUDED_FEATURES, ...Object.keys(PLAN_FEATURES), ...DECISION_REQUIRED]);
 // Schema ceiling for gallery photos (Pro). The plan decides the actual limit.
-const GALLERY_MAX_PHOTOS = 15;
+const GALLERY_MAX_PHOTOS = 25;
 
 const entitlementOf = (workspace) => workspace?.$locals?.entitlement || null;
 async function attachEntitlement(workspace, session) {
@@ -56,5 +57,9 @@ function requireFeature(workspace, feature) {
   }
   return access;
 }
-const galleryLimit = (workspace) => planFor(entitlementOf(workspace)?.tier)?.galleryPhotos || 0;
+// An event that already holds more photos than its plan allows keeps them all.
+const galleryLimit = (workspace) => {
+  const planned = planFor(entitlementOf(workspace)?.tier)?.galleryPhotos || 0;
+  return planned ? Math.max(planned, workspace?.gallery?.photos?.length || 0) : 0;
+};
 module.exports = { INCLUDED_FEATURES, FEATURES, GALLERY_MAX_PHOTOS, attachEntitlement, entitlementOf, featureAccess, featureMap, requireFeature, galleryLimit };

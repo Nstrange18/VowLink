@@ -46,6 +46,7 @@ const CURATED_SOUNDTRACKS = [
 const MusicSelector = () => {
   const {
     galleryPhotos,
+    galleryLimit,
     gallerySettings,
     setGallerySettings,
     galleryCaptions,
@@ -57,8 +58,6 @@ const MusicSelector = () => {
     localAudioUrl,
     localAudioName,
     isFree,
-    isPlus,
-    isPro,
     galleryInputRef,
     localAudioInputRef,
     handlePhotoUpload,
@@ -67,6 +66,7 @@ const MusicSelector = () => {
     clearLocalAudio,
     getSpotifyEmbedUrl,
   } = useSettings();
+  const galleryLocked = !galleryLimit;
   const handleCuratedSelect = (url) => {
     const curatedUrls = CURATED_SOUNDTRACKS.map((track) => track.url);
     const isCustom = localAudioUrl || (musicUrl && !curatedUrls.includes(musicUrl));
@@ -120,7 +120,7 @@ const MusicSelector = () => {
       <div className="p-5 rounded-2xl border border-white/10 bg-[#0D1220] space-y-6">
         <div className="flex justify-between items-center">
           <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">5. Gallery &amp; Memories</h3>
-          {isFree && (
+          {galleryLocked && (
             <span className="text-[9px] uppercase font-bold tracking-wider text-white/30 bg-white/5 px-2 py-0.5 rounded">
               Locked
             </span>
@@ -129,11 +129,11 @@ const MusicSelector = () => {
 
         <div>
           <label className="block text-[10px] text-white/50 uppercase mb-2">
-            Upload Gallery Photos ({galleryPhotos.length} / {isPro ? 15 : isPlus ? 5 : 0})
+            Upload Gallery Photos ({galleryPhotos.length} / {galleryLimit})
           </label>
           <input
             ref={galleryInputRef}
-            disabled={isFree}
+            disabled={galleryLocked}
             type="file"
             multiple
             accept="image/*"
@@ -141,7 +141,7 @@ const MusicSelector = () => {
             className="w-full text-xs text-white/40 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#D8B76A]/10 file:text-[#D8B76A] hover:file:bg-[#D8B76A]/20 disabled:opacity-30 disabled:cursor-not-allowed"
           />
           <p className="text-[9px] text-white/30 mt-1">
-            {isPro ? "Upload up to 15 high-res photos." : isPlus ? "Upload up to 5 photos." : "Gallery is locked. Upgrade to Plus/Pro."}
+            {galleryLocked ? "Choose a plan to add gallery photos." : `Up to ${galleryLimit} photos. Large photos are resized and optimized, and location data is removed.`}
           </p>
 
           {/* Photos, in guest order, with captions */}
@@ -158,18 +158,18 @@ const MusicSelector = () => {
                         <input
                           type="text"
                           maxLength={140}
-                          disabled={isFree}
+                          disabled={galleryLocked}
                           value={caption}
                           onChange={(e) => setGalleryCaption(photo, e.target.value)}
                           className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60"
                         />
                       </label>
                       <div className="flex flex-wrap gap-1.5">
-                        <button type="button" disabled={isFree || index === 0} onClick={() => moveGalleryPhoto(index, -1)} aria-label={`Move photo ${index + 1} earlier`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-up" className="h-3.5 w-3.5" /></button>
-                        <button type="button" disabled={isFree || index === galleryPhotos.length - 1} onClick={() => moveGalleryPhoto(index, 1)} aria-label={`Move photo ${index + 1} later`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-down" className="h-3.5 w-3.5" /></button>
-                        <label className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] ${isFree ? "pointer-events-none opacity-30" : ""}`}>
+                        <button type="button" disabled={galleryLocked || index === 0} onClick={() => moveGalleryPhoto(index, -1)} aria-label={`Move photo ${index + 1} earlier`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-up" className="h-3.5 w-3.5" /></button>
+                        <button type="button" disabled={galleryLocked || index === galleryPhotos.length - 1} onClick={() => moveGalleryPhoto(index, 1)} aria-label={`Move photo ${index + 1} later`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-down" className="h-3.5 w-3.5" /></button>
+                        <label className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] ${galleryLocked ? "pointer-events-none opacity-30" : ""}`}>
                           <Icon icon="lucide:replace" className="h-3.5 w-3.5" />Replace
-                          <input type="file" accept="image/*" className="sr-only" disabled={isFree} aria-label={`Replace photo ${index + 1}`} onChange={(e) => { replaceGalleryPhoto(index, e.target.files?.[0]); e.target.value = ""; }} />
+                          <input type="file" accept="image/*" className="sr-only" disabled={galleryLocked} aria-label={`Replace photo ${index + 1}`} onChange={(e) => { replaceGalleryPhoto(index, e.target.files?.[0]); e.target.value = ""; }} />
                         </label>
                         <button type="button" onClick={() => removePhoto(index)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-red-200/80 transition hover:border-red-300/50 hover:text-red-200"><Icon icon="lucide:trash-2" className="h-3.5 w-3.5" />Remove</button>
                       </div>
@@ -185,27 +185,27 @@ const MusicSelector = () => {
         <div className="space-y-4 border-t border-white/5 pt-4">
           <label className="flex items-center justify-between gap-3 text-xs text-white/80">
             <span>Show the gallery on the invitation</span>
-            <input type="checkbox" role="switch" disabled={isFree} checked={gallerySettings.visible} onChange={(e) => setGallerySettings((value) => ({ ...value, visible: e.target.checked }))} className="h-5 w-9 accent-[#D8B76A]" />
+            <input type="checkbox" role="switch" disabled={galleryLocked} checked={gallerySettings.visible} onChange={(e) => setGallerySettings((value) => ({ ...value, visible: e.target.checked }))} className="h-5 w-9 accent-[#D8B76A]" />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-[10px] uppercase tracking-wider text-white/45">
               Section heading
-              <input type="text" maxLength={60} disabled={isFree} placeholder="Our Gallery" value={gallerySettings.heading}
+              <input type="text" maxLength={60} disabled={galleryLocked} placeholder="Our Gallery" value={gallerySettings.heading}
                 onChange={(e) => setGallerySettings((value) => ({ ...value, heading: e.target.value }))}
                 className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
               <span className="mt-1 block normal-case tracking-normal text-white/30">{gallerySettings.heading ? `${gallerySettings.heading.length} / 60` : "Guests see “Love Story · Our Gallery” until you write your own, such as Our Memories."}</span>
             </label>
             <label className="block text-[10px] uppercase tracking-wider text-white/45">
               Line under the heading (optional)
-              <input type="text" maxLength={120} disabled={isFree} value={gallerySettings.subheading}
+              <input type="text" maxLength={120} disabled={galleryLocked} value={gallerySettings.subheading}
                 onChange={(e) => setGallerySettings((value) => ({ ...value, subheading: e.target.value }))}
                 className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
             </label>
           </div>
           <div role="radiogroup" aria-label="Gallery layout" className="flex flex-wrap gap-2">
             {GALLERY_LAYOUTS.map(([key, title, icon]) => (
-              <label key={key} className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs transition ${gallerySettings.layout === key ? "border-[#D8B76A] bg-[#D8B76A]/10 text-[#D8B76A]" : "border-white/10 text-white/70 hover:border-white/25"} ${isFree ? "pointer-events-none opacity-40" : ""}`}>
-                <input type="radio" name="legacy-gallery-layout" value={key} disabled={isFree} checked={gallerySettings.layout === key} onChange={() => setGallerySettings((value) => ({ ...value, layout: key }))} className="sr-only" />
+              <label key={key} className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs transition ${gallerySettings.layout === key ? "border-[#D8B76A] bg-[#D8B76A]/10 text-[#D8B76A]" : "border-white/10 text-white/70 hover:border-white/25"} ${galleryLocked ? "pointer-events-none opacity-40" : ""}`}>
+                <input type="radio" name="legacy-gallery-layout" value={key} disabled={galleryLocked} checked={gallerySettings.layout === key} onChange={() => setGallerySettings((value) => ({ ...value, layout: key }))} className="sr-only" />
                 <Icon icon={icon} className="h-3.5 w-3.5" />{title}
               </label>
             ))}

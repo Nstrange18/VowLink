@@ -85,6 +85,14 @@ const userSchema = new mongoose.Schema(
       }, { _id: false }),
       default: undefined,
     },
+    // Gallery photos this couple uploaded through the optimized gallery route (December 2026).
+    // A new photo can join galleryPhotos only from this list, so nobody can add, and then
+    // delete, a file that belongs to someone else. Never sent to the browser.
+    galleryUploads: {
+      type: [new mongoose.Schema({ url: { type: String, maxlength: 1000 }, storageId: { type: String, maxlength: 500 }, createdAt: { type: Date } }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
     // Guest page options (December 2026). Absent means the page exactly as it was: Classic keeps
     // default ornament colours, venue text without the map picker and the "Powered by VowLink"
     // card mark; Plus and Pro keep their colours and maps with no footer. New couples start with

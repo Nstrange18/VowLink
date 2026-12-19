@@ -71,13 +71,14 @@ test("every design, lettering and text colour is open on every plan, including f
     assert.equal(saved.customFontFamily, "script"); assert.equal(saved.customTextColor, "#a8566a");
     assert.equal((await as(request(server).put("/auth/me"), user).send({ cardTheme: "not-a-theme" })).status, 400);
   }
-  // Features other than design keep their plans: Classic still cannot add music or gallery photos.
+  // Features other than design keep their plans: Classic still cannot add music, and a gallery
+  // photo can only come from this couple's own optimized uploads.
   const classic = await couple("designs-classic-features@example.test", { tier: "free" });
   assert.equal((await as(request(server).put("/auth/me"), classic).send({ musicUrl: "https://media.example/song.mp3" })).status, 403);
-  assert.equal((await as(request(server).put("/auth/me"), classic).send({ galleryPhotos: ["https://media.example/a.webp"] })).status, 403);
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ galleryPhotos: ["https://media.example/a.webp"] })).status, 400);
 });
 
-test("Slideshow of Memories: Plus and Pro set heading, layout, visibility and captions; guests receive them; Classic keeps what it has", async () => {
+test("Slideshow of Memories: paid plans set heading, layout, visibility and captions; guests receive them; unpaid keeps what it has", async () => {
   const photos = ["https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/a.webp", "https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/b.webp"];
   const plus = await couple("memories-plus@example.test", { tier: "plus", galleryPhotos: photos });
   const response = await as(request(server).put("/auth/me"), plus).send({
@@ -99,10 +100,13 @@ test("Slideshow of Memories: Plus and Pro set heading, layout, visibility and ca
   assert.equal((await as(request(server).put("/auth/me"), plus).send({ gallerySettings: { visible: false } })).status, 200);
   const hidden = await User.findById(plus._id).lean();
   assert.equal(hidden.gallerySettings.hidden, true); assert.equal(hidden.galleryPhotos.length, 2);
-  // Classic cannot change gallery settings, but saving unchanged settings is fine.
+  // Every paid plan, Classic included, can change the gallery (December 2026); unpaid accounts
+  // cannot, but saving unchanged settings is fine.
   const classic = await couple("memories-classic@example.test", { tier: "free" });
-  assert.equal((await as(request(server).put("/auth/me"), classic).send({ gallerySettings: { visible: true, heading: "", layout: "slideshow" } })).status, 200);
-  assert.equal((await as(request(server).put("/auth/me"), classic).send({ gallerySettings: { heading: "Our Memories" } })).status, 403);
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ gallerySettings: { heading: "Our Memories", layout: "masonry" } })).status, 200);
+  const unpaid = await couple("memories-unpaid@example.test", { tier: "unpaid" });
+  assert.equal((await as(request(server).put("/auth/me"), unpaid).send({ gallerySettings: { visible: true, heading: "", layout: "slideshow" } })).status, 200);
+  assert.equal((await as(request(server).put("/auth/me"), unpaid).send({ gallerySettings: { heading: "Our Memories" } })).status, 403);
 });
 
 test("gallery photos can only be deleted by the couple whose gallery holds them", async () => {
@@ -181,4 +185,49 @@ test("guest page options: colours and maps on every plan, the footer hidden only
   assert.equal((await save(unpaid, { footer: "shown" })).status, 200);
   for (const bad of [{ colours: "yes" }, { footer: "gone" }, { other: true }, ["colours"]]) assert.equal((await save(classic, bad)).status, 400, JSON.stringify(bad));
   assert.deepEqual((await User.findById(unpaid._id).lean()).guestPage, { colours: true, directions: true, footer: "shown" });
+});
+
+test("original gallery uploads are optimized, owned and limited to 3 / 10 / 25 without shrinking anyone's gallery", async () => {
+  const sharp = require("sharp");
+  const stored = [], removed = [];
+  require("../services/mediaStorage").setMediaStorage({
+    async upload(dataUri, { folder }) { const id = `${folder}/${crypto.randomUUID()}.${/^data:image\/(\w+);/.exec(dataUri)[1]}`; stored.push({ id, dataUri }); return { url: `https://media.example/${id}`, storageId: id }; },
+    async destroy(id) { removed.push(id); },
+  });
+  const jpeg = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: 180, g: 120, b: 60 } } }).jpeg({ quality: 95 })
+    .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "6/1 27/1 0/1", GPSLongitudeRef: "E", GPSLongitude: "3/1 23/1 0/1" } }).toBuffer();
+  const image = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+  const upload = (user) => as(request(server).post("/auth/gallery-photo"), user).send({ image });
+  // Unpaid accounts cannot add photos; Classic can add three.
+  const unpaid = await couple("upload-unpaid@example.test", { tier: "unpaid" });
+  assert.equal((await upload(unpaid)).status, 403);
+  const classic = await couple("upload-classic@example.test", { tier: "free" });
+  const first = await upload(classic);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.ok(first.body.after < first.body.before); assert.equal(first.body.width, 2560);
+  const meta = await sharp(Buffer.from(stored[0].dataUri.split(",")[1], "base64")).metadata();
+  assert.equal(meta.format, "webp"); assert.equal(meta.exif, undefined);
+  const urls = [first.body.url, (await upload(classic)).body.url, (await upload(classic)).body.url];
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ galleryPhotos: urls })).status, 200);
+  assert.equal((await upload(classic)).status, 409);
+  // Another couple cannot save, or then delete, this couple's photo.
+  const intruder = await couple("upload-intruder@example.test", { tier: "pro" });
+  assert.equal((await as(request(server).put("/auth/me"), intruder).send({ galleryPhotos: [urls[0]] })).status, 400);
+  assert.equal((await as(request(server).delete("/auth/gallery-photo"), intruder).send({ photoUrl: urls[0] })).status, 404);
+  assert.equal(removed.length, 0);
+  // Deleting an optimized upload removes its stored file by id.
+  assert.equal((await as(request(server).delete("/auth/gallery-photo"), classic).send({ photoUrl: urls[2] })).status, 200);
+  assert.deepEqual(removed, [stored[2].id]);
+  // A couple who already had more photos than their plan now allows keeps them and can reorder.
+  const legacy = Array.from({ length: 12 }, (_, i) => `https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/old-${i}.webp`);
+  const plus = await couple("upload-plus-legacy@example.test", { tier: "plus", galleryPhotos: legacy });
+  assert.equal((await as(request(server).put("/auth/me"), plus).send({ galleryPhotos: [...legacy].reverse() })).status, 200);
+  assert.equal((await User.findById(plus._id).lean()).galleryPhotos.length, 12);
+  assert.equal((await upload(plus)).status, 409);
+  // Files that are not real images are refused before storage.
+  const fake = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(80, 3)]).toString("base64")}`;
+  const pro = await couple("upload-pro@example.test", { tier: "pro" });
+  assert.equal((await as(request(server).post("/auth/gallery-photo"), pro).send({ image: fake })).status, 400);
+  assert.equal((await as(request(server).post("/auth/gallery-photo"), pro).send({ image, extra: 1 })).status, 400);
+  assert.equal(stored.length, 3);
 });

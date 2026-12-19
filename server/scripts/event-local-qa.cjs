@@ -108,7 +108,7 @@ async function main() {
     cors = require("cors");
   const app = express();
   app.use(cors({ origin: [origin, `http://127.0.0.1:${ports.web}`] }));
-  app.use(express.json({ limit: "8mb" }));
+  app.use(express.json({ limit: "20mb" }));
   // Synthetic QA keeps gallery uploads on local disk instead of Cloudinary and
   // replaces Paystack with a local test checkout (no money, no network).
   const fs = require("node:fs"),
@@ -294,7 +294,7 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     // Original dashboard settings, the Slideshow of Memories and guest-link edits (19 December 2026).
     const originalSettings =
       (req.path === "/api/auth/me" && req.method === "PUT") ||
-      (req.path === "/api/auth/gallery-photo" && req.method === "DELETE") ||
+      (req.path === "/api/auth/gallery-photo" && ["DELETE", "POST"].includes(req.method)) ||
       (/^\/api\/invitations\/[a-f0-9]{24}$/.test(req.path) && ["PUT", "DELETE"].includes(req.method));
     return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings
       ? next()
