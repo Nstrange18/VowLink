@@ -13,6 +13,8 @@ const INCLUDED_FEATURES = Object.freeze(["schedule", "faq", "wishes", "gifts", "
 // Plus/Pro, staff search and seating Pro.
 const PLAN_FEATURES = Object.freeze({
   gallery: (plan) => plan.galleryPhotos > 0,
+  // Background music: Plus and Pro, the same plans as on original weddings.
+  music: (plan) => Boolean(plan.music),
   checkIn: (plan) => plan.checkIn,
   staffCheckIn: (plan) => plan.staffCheckIn,
   seating: (plan) => plan.seating,

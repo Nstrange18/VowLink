@@ -4,7 +4,7 @@
 // built-in assets shipped with the site, the curated public-domain soundtracks, Spotify
 // embeds, or the exact value the account already had (so existing pages keep working).
 
-// Must match CURATED_SOUNDTRACKS in client/src/components/settings/MusicSelector.jsx
+// Must match CURATED_SOUNDTRACKS in client/src/components/settings/soundtracks.js
 // (a unit test compares them).
 const CURATED_SOUNDTRACKS = Object.freeze([
   "https://en.freepd.cn/api/music/526f6d616e63652f4c6f76656c79205069616e6f20536f6e672e6d7033",

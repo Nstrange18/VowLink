@@ -18,6 +18,7 @@ import { REFRESHED_TEMPLATES } from './ClassicArtwork'
 import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
+import EventMusicPanel from './EventMusicPanel'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 
@@ -65,7 +66,7 @@ export default function EventInvitationBuilder({ initial }) {
     setBusy(true); setError(''); setNotice('')
     pending.current = (async () => {
       try {
-        const { registration, photo: _photo, ...rest } = values
+        const { registration, photo: _photo, music: _music, ...rest } = values
         const response = await api.put(`/events/${event.id}/invitation`, { ...rest, registration: { enabled: Boolean(registration?.enabled), maxPeople: registration?.maxPeople ?? null, partyMax: registration?.partyMax ?? 1 }, revision: event.revision })
         if (!isCurrent()) return false
         if (response.data.event.id !== event.id) throw new Error('Unexpected event response')
@@ -85,6 +86,11 @@ export default function EventInvitationBuilder({ initial }) {
     if (response.data.event.id !== event.id) throw new Error('Unexpected event response')
     const photo = response.data.settings.photo
     setEvent(response.data.event); setValues(current => ({ ...current, photo })); setSavedValues(current => ({ ...current, photo }))
+  }
+  // Music, like the photo, saves on its own route straight away.
+  function applyMusic(response) {
+    const music = response.data.settings.music
+    setEvent(response.data.event); setValues(current => ({ ...current, music })); setSavedValues(current => ({ ...current, music }))
   }
   // A finished flyer replaces the photo, so an existing picture is only dropped on purpose.
   async function uploadArtwork(file) {
@@ -185,7 +191,8 @@ export default function EventInvitationBuilder({ initial }) {
             {event.shared.description && <label className="publish-row"><input type="checkbox" checked={values.showDescription !== false} onChange={e => change({ showDescription: e.target.checked })} /><span><strong>Show the event description</strong><small>Appears under the title on the card.</small></span></label>}
             <label>RSVP deadline (optional, UTC)<input type="datetime-local" value={values.rsvpDeadline ? values.rsvpDeadline.slice(0, 16) : ''} onChange={e => change({ rsvpDeadline: e.target.value ? `${e.target.value}:00.000Z` : null })} /></label>
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-links"><h3 id="b-links"><span>5</span>Guest links</h3>
+          <EventMusicPanel number={5} event={event} music={savedValues.music} plan={initial.plan} isCurrent={isCurrent} onSaved={applyMusic} />
+          <section className="builder-section surface event-form" aria-labelledby="b-links"><h3 id="b-links"><span>6</span>Guest links</h3>
             <p className="field-hint">Every guest on your list gets a private, personal link with their own greeting and allowance. <Link to={`/events/${event.id}/guests`}>Manage guests and links</Link>.</p>
             <label className="publish-row is-switch"><span><strong>Also allow open registration</strong><small>Anyone with the registration link can sign up once with their email. Registrations count towards your plan's guest limit.</small></span>
               <input type="checkbox" role="switch" checked={Boolean(values.registration?.enabled)} onChange={e => changeRegistration({ enabled: e.target.checked })} /></label>
@@ -197,7 +204,7 @@ export default function EventInvitationBuilder({ initial }) {
               ? <div className="link-field"><input readOnly value={registrationLink} aria-label="Registration link" onFocus={e => e.target.select()} /><button type="button" className="btn" onClick={copyRegistration}><Icon icon="lucide:copy" aria-hidden="true" />Copy</button></div>
               : <p className="event-muted">The registration link goes live when this invitation is published.</p>)}
           </section>
-          <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>6</span>Publish</h3>
+          <section className="builder-section surface event-form" aria-labelledby="b-publish"><h3 id="b-publish"><span>7</span>Publish</h3>
             <label className={`publish-row is-switch${values.published ? ' is-on' : ''}`}><span><strong>Publish guest invitation links</strong><small>{!initial.publicationEnabled ? 'Publishing is switched off on this server while new events are prepared for launch.' : !initial.plan && !savedValues.published ? 'Choose a plan for this event before publishing.' : 'Applies when you save. Unpublishing turns off guest links and RSVP.'}</small></span>
               <input type="checkbox" role="switch" checked={values.published} disabled={!canPublish} onChange={e => togglePublished(e.target.checked)} /></label>
             {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}

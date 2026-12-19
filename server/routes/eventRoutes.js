@@ -142,6 +142,10 @@ router.put("/:id/gallery/:photoId/image", uploadLimit, handle(req => content.rep
 const invitationPhoto = require("../services/workspaceInvitationPhoto");
 router.put("/:id/invitation/photo", uploadLimit, handle(req => invitationPhoto.setInvitationPhoto(req.user.id, req.params.id, req.body)));
 router.delete("/:id/invitation/photo", handle(req => invitationPhoto.removeInvitationPhoto(req.user.id, req.params.id)));
+// Optional background music (Plus and Pro).
+const invitationMusic = require("../services/workspaceInvitationMusic");
+router.put("/:id/invitation/music", uploadLimit, handle(req => invitationMusic.setInvitationMusic(req.user.id, req.params.id, req.body)));
+router.delete("/:id/invitation/music", handle(req => invitationMusic.removeInvitationMusic(req.user.id, req.params.id)));
 router.get("/:id/check-in", handle(req => checkIn.ownerSummary(req.user.id, req.params.id, { query: req.query.q, status: req.query.status })));
 router.put("/:id/check-in/pin", handle(req => checkIn.setPin(req.user.id, req.params.id, req.body?.pin ?? null)));
 router.post("/:id/check-in/:guestId", handle(req => checkIn.ownerChange(req.user.id, req.params.id, req.params.guestId, "checked_in")));

@@ -47,7 +47,7 @@ async function publicRegistration(slug) {
   const event = await registrationEvent(slug);
   const config = inv.settings(event);
   const left = await placesLeft(event);
-  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: inv.publicSettings(config),
+  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: inv.publicSettings(config, event),
     // Only the general programme: gift details and guest wishes stay with invited guests.
     content: (({ schedule, faq, gallery }) => ({ schedule, faq, gallery }))(await require("./workspaceContent").publicContent(event)),
     // Never the exact count: only whether a party of each size still fits.

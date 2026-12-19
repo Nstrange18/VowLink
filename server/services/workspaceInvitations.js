@@ -31,7 +31,12 @@ function planSummary(event) {
   return plan ? { tier: entitlement.tier, ...plan, activatedAt: entitlement.activatedAt } : null;
 }
 // Guests see the design, never the registration configuration or capacity.
-const publicSettings = config => { const { registration, ...rest } = config; return rest; };
+// Music is shown only while the event's plan includes it (Plus and Pro).
+const publicSettings = (config, event) => {
+  const { registration, ...rest } = config;
+  if (rest.music && !(event && featureAccess(event, "music").available)) rest.music = null;
+  return rest;
+};
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const only = (body, allowed) => {
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key))) throw fail(400, "Unexpected request fields.");
@@ -55,6 +60,7 @@ const settings = event => {
   const registration = saved.registration ? { enabled: Boolean(saved.registration.enabled), slug: saved.registration.slug || null, maxPeople: saved.registration.maxPeople ?? null, partyMax: saved.registration.partyMax || 1 } : { enabled: false, slug: null, maxPeople: null, partyMax: 1 };
   // The storage id never leaves the server.
   const photo = saved.photo?.url ? { url: saved.photo.url, updatedAt: saved.photo.updatedAt } : null;
+  const music = saved.music?.url ? { source: saved.music.source, url: saved.music.url, title: saved.music.title || "", loop: saved.music.loop !== false } : null;
   // A live invitation never gains an opening its organizer did not choose; a
   // draft starts on the one suggested for its event type.
   const opening = saved.opening || (saved.published ? "direct" : suggestedOpening(event.type));
@@ -62,7 +68,7 @@ const settings = event => {
   const artwork = saved.artwork || (saved.published || event.firstPublishedAt ? "classic" : "refreshed");
   // The footer: new invitations show it; anything published before it existed stays without it.
   const footer = saved.footer || (saved.published || event.firstPublishedAt ? "hidden" : "shown");
-  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, artwork, footer, photo, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
+  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, artwork, footer, photo, music, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
 };
 // Stored when the organizer leaves them blank (the legacy schema requires both).
 // Never shown as a personal greeting or note.
@@ -225,7 +231,9 @@ async function saveSettings(accountId, id, input) {
   if (deadline && (!Number.isFinite(deadline.getTime()) || typeof input.rsvpDeadline !== "string")) throw fail(400, "Check the RSVP deadline.");
   event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), ...design, published: input.published, ...(registration ? { registration } : {}),
     // The photo changes only through its upload route; a design save keeps it.
-    ...(event.invitationSettings?.photo ? { photo: event.invitationSettings.photo.toObject() } : {}) };
+    ...(event.invitationSettings?.photo ? { photo: event.invitationSettings.photo.toObject() } : {}),
+    // Music too changes only through its own route.
+    ...(event.invitationSettings?.music ? { music: event.invitationSettings.music.toObject() } : {}) };
   // Refund eligibility depends on whether the event was ever published.
   if (input.published && !event.firstPublishedAt) event.firstPublishedAt = new Date();
   event.shared.rsvpDeadline = deadline;
@@ -267,7 +275,7 @@ async function publicView(token) {
   // of an event whose check-in tool is available.
   const entry = featureAccess(event, "checkIn").available && response?.attending === "Yes" && response.numberOfGuests > 0
     ? { token: await require("./workspaceCheckIn").ensureCheckInToken(guest), checkedIn: Boolean(guest.checkedIn) } : null;
-  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: publicSettings(config), guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests, greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE) }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()) || !lifecycleRules.guestAccess(event).rsvp,
+  return { event: { type: event.type, shared: event.shared, [detailKey(event.type)]: event[detailKey(event.type)] }, settings: publicSettings(config, event), guest: { guestName: guest.guestName, allowedGuests: guest.allowedGuests, greeting: personal(guest.greeting, DEFAULT_GREETING), customMessage: personal(guest.customMessage, DEFAULT_NOTE) }, response: response ? { attending: response.attending, numberOfGuests: response.numberOfGuests } : null, closed: Boolean(config.rsvpDeadline && Date.now() > new Date(config.rsvpDeadline).getTime()) || !lifecycleRules.guestAccess(event).rsvp,
     lifecycle: { state: lifecycleRules.stateOf(event), notice: lifecycleRules.guestAccess(event).message, previousDate: event.lifecycle?.previousDate || null, dateToBeAnnounced: Boolean(event.lifecycle?.status === "postponed" && event.lifecycle?.dateToBeAnnounced) },
     content: await require("./workspaceContent").publicContent(event), entry };
 }

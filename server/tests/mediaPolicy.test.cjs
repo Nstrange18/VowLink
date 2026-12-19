@@ -6,7 +6,7 @@ const sharp = require("sharp");
 jest.setTimeout(30000);
 
 test("the server's soundtrack list matches the Settings picker", () => {
-  const source = fs.readFileSync(path.join(__dirname, "../../client/src/components/settings/MusicSelector.jsx"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "../../client/src/components/settings/soundtracks.js"), "utf8");
   const clientUrls = [...source.matchAll(/url:\s*"([^"]+)"/g)].map((match) => match[1]);
   expect(clientUrls).toEqual([...CURATED_SOUNDTRACKS]);
 });

@@ -30,6 +30,16 @@ const photoSchema = new mongoose.Schema({
   storageId: { type: String, required: true, maxlength: 500 },
   updatedAt: { type: Date, required: true },
 }, { _id: false, strict: "throw" });
+// Optional background music. An uploaded file (checked audio, storageId server-side only)
+// or one of the curated public-domain soundtracks. Guests start it themselves.
+const musicSchema = new mongoose.Schema({
+  source: { type: String, enum: ["upload", "soundtrack"], required: true },
+  url: { type: String, required: true, maxlength: 500 },
+  storageId: { type: String, maxlength: 500 },
+  title: { type: String, trim: true, maxlength: 80, default: "" },
+  loop: { type: Boolean, default: true },
+  updatedAt: { type: Date, required: true },
+}, { _id: false, strict: "throw" });
 // Open registration for public events. The slug is issued on first enable and
 // kept, so a shared link stays stable across toggles.
 const INVITATION_ARTWORK = ["classic", "refreshed"];
@@ -55,6 +65,7 @@ const invitationSettingsSchema = new mongoose.Schema({
   showDescription: { type: Boolean, default: true },
   photo: { type: photoSchema, default: undefined },
   photoPlacement: { type: String, enum: INVITATION_PHOTO_PLACEMENTS, default: "banner" },
+  music: { type: musicSchema, default: undefined },
   // No default: blank means "decide from history" (see settings()). Invitations published
   // before the December 2026 artwork refresh keep the classic artwork of the five refreshed designs.
   artwork: { type: String, enum: INVITATION_ARTWORK },

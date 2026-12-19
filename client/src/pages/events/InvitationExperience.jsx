@@ -9,6 +9,7 @@ import EventPublicSections from './EventPublicSections'
 import InvitationOpening from './InvitationOpening'
 import InvitationScene from './InvitationScene'
 import InviteGlance from './InviteGlance'
+import GuestMusic from './GuestMusic'
 import { openingOf, rememberOpening, shouldPlayOpening } from './invitationOpenings'
 import './eventStudio.css'
 import './eventSetup.css'
@@ -46,6 +47,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
   }
   const rsvpLabel = response ? 'Update response' : 'RSVP'
   return <>
+    {!opening && <GuestMusic music={settings.music} preview={preview} />}
     {opening && <InvitationOpening event={event} settings={settings} guest={guest} onReveal={() => setRevealed(true)} onDone={finishOpening} />}
     <div ref={page} tabIndex={-1} inert={opening} className={`invite-experience persona-${personaOf(event.type)} scene-${settings.template}${revealed ? '' : ' is-waiting'}${fromEnvelope ? ' from-envelope' : ''}`} style={{ '--invitation-accent': settings.accent }}>
       <section className="invite-hero" aria-label="Your invitation">

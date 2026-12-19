@@ -67,7 +67,7 @@ before(async () => {
   Invitation = require("../models/Invitation"); RSVP = require("../models/RSVP"); invitations = require("../services/workspaceInvitations");
   await Promise.all([User.init(), Workspace.init(), WorkspaceInvitation.init(), Invitation.init(), RSVP.init()]);
   require("../services/mediaStorage").setMediaStorage({
-    async upload(dataUri, { folder }) { const id = `${folder}/${crypto.randomUUID()}.${/^data:image\/(\w+);/.exec(dataUri)[1]}`; stored.push(id); return { url: `https://res.cloudinary.com/synthetic/image/upload/${id}`, storageId: id }; },
+    async upload(dataUri, { folder }) { const id = `${folder}/${crypto.randomUUID()}.${/^data:(?:image|audio)\/(\w+);/.exec(dataUri)[1]}`; stored.push(id); return { url: `https://res.cloudinary.com/synthetic/image/upload/${id}`, storageId: id }; },
     async destroy(id) { destroyed.push(id); },
   });
   const app = express(); app.use(express.json({ limit: "8mb" }));
@@ -459,4 +459,51 @@ test("Made with VowLink footer: shown on new invitations, kept off published one
   const shown = await invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "shown", revision: await revisionOf(draft) });
   assert.equal(shown.settings.footer, "shown");
   await assert.rejects(invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "maybe", revision: await revisionOf(draft) }), { status: 400 });
+});
+
+test("event background music: Plus and Pro, real audio or a listed soundtrack, guest-started, replaced cleanly", async () => {
+  const { user, token } = await owner("music-owner@example.test");
+  const { token: stranger } = await owner("music-stranger@example.test");
+  const event = await readyEvent(user, "conference", "Music conference", "plus");
+  const classic = await readyEvent(user, "birthday", "Classic party", "free");
+  const guest = await addGuest(user, event);
+  const put = (id, body, who = token) => as(request(server).put(`/events/${id}/invitation/music`), who).send(body);
+  const mp3 = `data:audio/mpeg;base64,${Buffer.concat([Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"), Buffer.alloc(4096, 0x22)]).toString("base64")}`;
+  const SOUNDTRACK = require("../utils/mediaPolicy").CURATED_SOUNDTRACKS[0];
+  // Plans and ownership.
+  assert.equal((await put(classic._id, { soundtrack: SOUNDTRACK })).status, 403);
+  assert.equal((await put(event._id, { soundtrack: SOUNDTRACK }, stranger)).status, 404);
+  // Only real audio and listed soundtracks; never a web address to fetch.
+  for (const bad of [{ soundtrack: "https://evil.example/song.mp3" }, { file: "https://evil.example/song.mp3" }, { file: `data:audio/mpeg;base64,${Buffer.from("<html>").toString("base64")}` },
+    { file: mp3, soundtrack: SOUNDTRACK }, { soundtrack: SOUNDTRACK, storageId: "x" }, { soundtrack: SOUNDTRACK, loop: "yes" }, { soundtrack: SOUNDTRACK, title: "x".repeat(81) }])
+    assert.equal((await put(event._id, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // A listed soundtrack, then the organizer's own file with a title and no loop.
+  let response = await put(event._id, { soundtrack: SOUNDTRACK });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.deepEqual(response.body.settings.music, { source: "soundtrack", url: SOUNDTRACK, title: "", loop: true });
+  response = await put(event._id, { file: mp3, title: "Our song", loop: false });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const uploaded = response.body.settings.music.url;
+  assert.match(uploaded, /\/music\//); assert.equal(response.body.settings.music.loop, false);
+  assert.doesNotMatch(JSON.stringify(response.body), /storageId/);
+  // A design save keeps the music; guests see it (no storage key).
+  await invitations.saveSettings(String(user._id), String(event._id), { template: "minimalist", accent: "#96702e", message: "Hello.", published: true, rsvpDeadline: null, revision: await revisionOf(event) });
+  let page = await request(server).get(`/public-events/invitations/${guest.token}`);
+  assert.deepEqual(page.body.settings.music, { source: "upload", url: uploaded, title: "Our song", loop: false });
+  assert.doesNotMatch(JSON.stringify(page.body), /storageId/);
+  // Changing only the loop keeps the file; replacing it deletes the old upload.
+  response = await put(event._id, { loop: true });
+  assert.equal(response.body.settings.music.url, uploaded); assert.equal(response.body.settings.music.title, "Our song");
+  const before = destroyed.length;
+  response = await put(event._id, { soundtrack: SOUNDTRACK });
+  assert.equal(destroyed.length, before + 1); assert.ok(uploaded.endsWith(destroyed.at(-1)));
+  // Removing is always possible; guests then have no music at all.
+  assert.equal((await as(request(server).delete(`/events/${event._id}/invitation/music`), token).send()).status, 200);
+  assert.equal((await as(request(server).delete(`/events/${event._id}/invitation/music`), token).send()).status, 404);
+  page = await request(server).get(`/public-events/invitations/${guest.token}`);
+  assert.equal(page.body.settings.music, null);
+  // Music saved on a plan that no longer includes it is not shown to guests.
+  await Workspace.updateOne({ _id: classic._id }, { $set: { "invitationSettings.music": { source: "soundtrack", url: SOUNDTRACK, loop: true, updatedAt: new Date() } } });
+  const classicGuest = await addGuest(user, classic);
+  assert.equal((await request(server).get(`/public-events/invitations/${classicGuest.token}`)).body.settings.music, null);
 });
