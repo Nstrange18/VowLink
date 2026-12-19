@@ -130,7 +130,7 @@ for (const type of ["wedding", "birthday"]) for (const [tier, amount] of [["free
     assert.equal((await publish(token, sibling)).status, 402);
     assert.equal((await checkout(token, event, tier)).status, 409, "no second activation or upgrade path");
     const features = (await as(request(server).get(`/events/${event._id}/dashboard`), token)).body.features;
-    assert.equal(features.gallery.available, tier !== "free"); assert.equal(features.checkIn.available, tier !== "free");
+    assert.equal(features.gallery.available, true); // every plan has a gallery since December 2026 (Classic 3 photos) assert.equal(features.checkIn.available, tier !== "free");
     assert.equal(features.seating.available, tier === "pro"); assert.equal(features.staffCheckIn.available, tier === "pro");
     assert.equal(features.whatsappCloud.available, tier === "pro", "One-Send is Pro only"); assert.equal(features.giftPayments.available, false);
     // Legacy account tier and balances are untouched by event purchases.
