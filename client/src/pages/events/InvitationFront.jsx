@@ -6,6 +6,7 @@ import InvitationFrontArt, { EditorialPlate } from './InvitationFrontArt'
 import { LibraryExtras } from './InvitationFrontArtLibrary'
 import { Wave3Extras } from './InvitationFrontArtWave3'
 import { headlineSize, templateOf } from './invitationTemplates'
+import OriginalFront from './OriginalFront'
 import '@fontsource/pinyon-script/400.css'
 import '@fontsource/playfair-display/400.css'
 import '@fontsource/playfair-display/400-italic.css'
@@ -98,6 +99,8 @@ export default function InvitationFront({ event, settings, lifecycle }) {
   const photo = url && broken !== url ? url : ''
   const { template } = settings
   const facts = factsOf(event, lifecycle)
+  // Original wedding designs show their original artwork; the photo appears on the guest page.
+  if (templateOf(template).original) return <OriginalFront template={template} facts={facts} size={sizeOf(template, facts)} lifecycle={lifecycle} />
   // no-referrer keeps private guest links out of image requests.
   const picture = photo && <img src={photo} alt={template === 'artwork' ? `Invitation artwork for ${event.shared.title}` : ''} referrerPolicy="no-referrer" decoding="async" onError={() => setBroken(photo)} />
   if (template === 'artwork' && photo) return <div className="invite-front is-artwork">{picture}</div>

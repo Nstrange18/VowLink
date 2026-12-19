@@ -13,6 +13,7 @@ const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_L
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
+const { originalTier, tierCovers } = require("../utils/originalInvitationDesigns");
 const TRANSACTION = { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, readPreference: "primary" };
 // Owner-visible plan summary. null tier = unpaid (free preparation).
 // People admitted across active invitations (party sizes), the unit plan limits count.
@@ -214,6 +215,12 @@ async function saveSettings(accountId, id, input) {
     if (!tier) throw Object.assign(fail(402, "Activate a plan for this event before publishing."), { code: "PLAN_REQUIRED" });
     const people = await admittedPeople(id);
     if (people > planFor(tier).guests) throw Object.assign(fail(409, `This event invites ${people} guests (people, including party sizes); its ${planFor(tier).label} plan includes ${planFor(tier).guests}. Upgrade the plan or reduce the guest list before publishing.`), { code: "GUEST_LIMIT_REACHED" });
+  }
+  // An original wedding design keeps the plan it needs on the original dashboard. Anyone can
+  // preview and save it; guests see it only once the event's plan covers it.
+  const needed = originalTier(input.template);
+  if (input.published && needed && !tierCovers(entitlementOf(event)?.tier, needed)) {
+    throw Object.assign(fail(402, `${input.template === event.invitationSettings?.template && event.invitationSettings?.published ? "This" : "The chosen"} original design needs the ${planFor(needed).label} plan. Upgrade this event's plan, or choose another design, before guests can see it.`), { code: "DESIGN_PLAN_REQUIRED", tier: needed });
   }
   const deadline = input.rsvpDeadline === null ? null : new Date(input.rsvpDeadline);
   if (deadline && (!Number.isFinite(deadline.getTime()) || typeof input.rsvpDeadline !== "string")) throw fail(400, "Check the RSVP deadline.");

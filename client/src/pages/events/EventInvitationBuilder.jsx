@@ -18,9 +18,12 @@ import { REFRESHED_TEMPLATES } from './ClassicArtwork'
 import { persona, typeLabel } from './eventCatalog'
 import { StyleThumb } from './StyleThumbs'
 import { readImage } from './EventContentEditors'
+import { TIER_NAMES } from './originalDesigns'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 
+const RANK = { free: 1, plus: 2, pro: 3 }
+const tierCovers = (held, needed) => !needed || (RANK[held] || 0) >= RANK[needed]
 // Curated accents per personality; any custom colour is still allowed.
 const WEDDING_SWATCHES = [['Champagne gold', '#96702e'], ['Midnight navy', '#1f3a5f'], ['Sage', '#5f7a5a'], ['Dusty rose', '#a0566a'], ['Burgundy', '#7a2633'], ['Ink', '#26303f']]
 const OCCASION_SWATCHES = [['Midnight navy', '#1f3a5f'], ['Teal', '#1f7a72'], ['Champagne gold', '#96702e'], ['Plum', '#5b3a6e'], ['Forest', '#2f5d45'], ['Ink', '#26303f']]
@@ -131,6 +134,7 @@ export default function EventInvitationBuilder({ initial }) {
   // Designs with their own composition bring their palette, lettering and photo frame.
   const front = templateOf(values.template).front
   const ownArtwork = values.template === 'artwork'
+  const designTier = templateOf(values.template).tier
   const tones = front ? TONES.filter(([key]) => front.tones.includes(key)) : TONES
   const registrationLink = savedValues.registration?.slug ? `${window.location.origin}/event-register/${savedValues.registration.slug}` : ''
   const registrationLive = savedValues.registration?.enabled && savedValues.published && initial.publicationEnabled
@@ -144,15 +148,16 @@ export default function EventInvitationBuilder({ initial }) {
           <section className="builder-section surface event-form" aria-labelledby="b-template"><h3 id="b-template"><span>1</span>Template</h3>
             <p className="field-hint">Suggested for {event.shared.title || typeLabel(event)}. Changing the design keeps your details, guests, replies and photo.</p>
             <InvitationGallery event={event} values={values} onChoose={chooseTemplate} onMood={mood => change({ mood })} onArtwork={uploadArtwork} artworkBusy={photoBusy} />
+            {designTier && !tierCovers(initial.plan?.tier, designTier) && <p className="field-hint design-tier-note"><Icon icon="lucide:sparkles" aria-hidden="true" /> {templateOf(values.template).name} is an original {TIER_NAMES[designTier]} design. You can preview and save it now; guests see it once this event has the {TIER_NAMES[designTier]} plan. <Link to={`/events/${event.id}/plan`}>Compare plans</Link></p>}
             {REFRESHED_TEMPLATES.includes(values.template) && savedValues.artwork === 'classic' && <label className="publish-row is-switch"><span><strong>Use the refreshed artwork</strong><small>This invitation was published with the original {templateOf(values.template).name} artwork, and guests keep seeing it until you switch this on and save.</small></span>
               <input type="checkbox" role="switch" checked={values.artwork !== 'classic'} onChange={e => change({ artwork: e.target.checked ? 'refreshed' : 'classic' })} /></label>}
           </section>
           <section className="builder-section surface event-form style-section" aria-labelledby="b-style" style={{ '--thumb-accent': values.accent }}><h3 id="b-style"><span>2</span>Style</h3>
-            <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>
+            {front?.fixedColours ? <p className="field-hint">This original design keeps its own colours and lettering, exactly as on the original wedding dashboard.</p> : <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>
               <div className="swatches" role="radiogroup" aria-labelledby="b-colour">{swatches.map(([name, hex]) => <label key={hex} className="swatch" title={name} style={{ '--swatch': hex }}>
                 <input type="radio" name="accent" value={hex} checked={values.accent.toLowerCase() === hex} onChange={() => change({ accent: hex })} aria-label={name} /><span />
               </label>)}
-                <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>
+                <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>}
             <div className="design-group"><p className="design-label">Typography</p>
               <Choices name="font" label="Typography" options={front ? [SIGNATURE, ...FONTS] : FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}${key === 'signature' ? ` is-${values.template}` : ''}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
             {!front && <div className="design-group"><p className="design-label">Layout</p><Choices visual name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} render={(key, title) => <><StyleThumb kind="layout" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}

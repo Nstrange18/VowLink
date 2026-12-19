@@ -29,7 +29,7 @@ function CardDetails({ event, design, guest, lifecycle, poster, children }) {
       <p className="event-invitation-message">{design.message}</p>
       {guest.customMessage && <p className="card-note">{guest.customMessage}</p>}
       {design.showDescription && shared.description && <p className="card-description">{shared.description}</p>}
-      <div className="d-meta event-muted">{shared.startTime && <p>{formatEventTime(shared.startTime)}, {timezoneCity(shared.timezone)} time</p>}
+      <div className="d-meta event-muted">{shared.startTime && <p>{formatEventTime(shared.startTime)}{shared.timezone && `, ${timezoneCity(shared.timezone)} time`}</p>}
         {shared.format && shared.format !== 'physical' && <p>{shared.format === 'virtual' ? 'Join online' : 'Also streaming online'} · link shared with invited guests</p>}
         {hostName(event) && <p>Hosted by {hostName(event)}</p>}</div>
       {children}</>}
@@ -42,7 +42,7 @@ function CardDetails({ event, design, guest, lifecycle, poster, children }) {
 // the gallery and the downloaded image.
 export default function EventInvitationCard({ event, settings, guest = {}, lifecycle, children, poster = false }) {
   const design = { ...DESIGN, ...settings }
-  if (templateOf(design.template).front) return <article className={`event-invitation-card is-designed event-template-${design.template} persona-${persona(event.type)} font-${design.font} tone-${design.tone}${design.photo?.url ? ' has-photo' : ''}${poster ? ' is-poster' : ''}`} style={{ '--invitation-accent': design.accent }}>
+  if (templateOf(design.template).front) return <article className={`event-invitation-card is-designed${templateOf(design.template).original ? ' is-original-card' : ''} event-template-${design.template} persona-${persona(event.type)} font-${design.font} tone-${design.tone}${design.photo?.url ? ' has-photo' : ''}${poster ? ' is-poster' : ''}`} style={{ '--invitation-accent': design.accent }}>
     <InvitationFront event={event} settings={design} lifecycle={lifecycle} />
     {(!poster || (design.template === 'artwork' && design.photo?.url)) && <CardDetails event={event} design={design} guest={guest} lifecycle={lifecycle} poster={poster}>{children}</CardDetails>}
   </article>

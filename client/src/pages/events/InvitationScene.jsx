@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { persona } from './eventCatalog'
 import EventArt from './EventArt'
+import { templateOf } from './invitationTemplates'
 import './invitationExperience.css'
 
 // The page behind an invitation. Each template has its own setting, so choosing
@@ -24,6 +25,7 @@ export default function InvitationScene({ event, template = 'minimalist' }) {
   const florals = persona(event.type) === 'wedding' && ['floral', 'minimalist'].includes(template)
   return <div ref={root} className={`invite-scene is-${template}${florals ? ' has-florals' : ''}`} aria-hidden="true">
     {florals && <EventArt event={event} />}
+    {templateOf(template).original?.background && <span className="scene-original" style={{ backgroundImage: `url("${templateOf(template).original.background}")` }} />}
     <span className="scene-light" />
     {template === 'sanctuary' && <><span className="scene-shaft" /><span className="scene-shaft is-second" /></>}
     {PIECES[template]?.map((style, index) => <i key={index} className={`scene-piece is-${index % 4}`} style={style} />)}

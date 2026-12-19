@@ -1,10 +1,13 @@
 const mongoose = require("mongoose");
+const { ORIGINAL_DESIGNS } = require("./originalInvitationDesigns");
 // Invitation design choices. Templates are presets of these; the client renders
 // every combination, so the server only validates membership.
-const INVITATION_TEMPLATES = Object.freeze(["minimalist", "floral", "atelier", "summit", "laurel", "sanctuary", "confetti", "blank",
+const LIBRARY_TEMPLATES = Object.freeze(["minimalist", "floral", "atelier", "summit", "laurel", "sanctuary", "confetti", "blank",
   "modern-romance", "royal-heritage", "golden-hour", "pop-art", "neon-grid", "corporate-editorial", "heritage-patterns", "photo-story", "artwork",
   "signature-line", "paper-cut", "ticket", "terrazzo", "bauhaus", "postcard", "aurora", "big-date", "terminal", "circuit", "blueprint", "keynote",
   "pressed-botanical", "deco-fan", "lace-medallion", "starlit", "icing-drip", "mirror-ball", "pixel-party", "adire-indigo", "coral-beads", "cap-toss", "yearbook", "orbit"]);
+// The original wedding dashboard's designs follow the 40-design library.
+const INVITATION_TEMPLATES = Object.freeze([...LIBRARY_TEMPLATES, ...ORIGINAL_DESIGNS]);
 // "signature" is the pairing a design was drawn with.
 const INVITATION_FONTS = Object.freeze(["classic", "modern", "editorial", "script", "signature"]);
 const INVITATION_LAYOUTS = Object.freeze(["centered", "left", "split"]);
@@ -61,4 +64,4 @@ const invitationSettingsSchema = new mongoose.Schema({
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, suggestedOpening };
+module.exports = { invitationSettingsSchema, invitationsEnabled, LIBRARY_TEMPLATES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, suggestedOpening };

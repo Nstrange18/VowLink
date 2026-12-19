@@ -1,3 +1,4 @@
+import { ORIGINAL_DESIGNS } from './originalDesigns'
 // The invitation design library. One entry per design; the gallery, editor, guest
 // page and downloaded image all read it, so adding a design is:
 //   1. an entry here, 2. its artwork in InvitationFrontArt.jsx,
@@ -14,7 +15,7 @@
 //   photo     how the organizer's photo is framed, in their words
 //   tones     paper tones it supports
 // category  the gallery shelf it sits on (see CATEGORIES); every design still suits any event
-export const CATEGORIES = [['universal', 'Universal'], ['technology', 'Technology & Professional'], ['wedding', 'Wedding & Romantic'], ['birthday', 'Birthday & Celebration'], ['heritage', 'Heritage & Cultural'], ['graduation', 'Graduation & Milestone']]
+export const CATEGORIES = [['universal', 'Universal'], ['technology', 'Technology & Professional'], ['wedding', 'Wedding & Romantic'], ['birthday', 'Birthday & Celebration'], ['heritage', 'Heritage & Cultural'], ['graduation', 'Graduation & Milestone'], ['original', 'Original collection']]
 export const categoryName = id => CATEGORIES.find(([key]) => key === id)?.[1] || ''
 export const MOODS = [['elegant', 'Elegant'], ['modern', 'Modern'], ['romantic', 'Romantic'], ['fun', 'Fun'], ['bold', 'Bold'], ['traditional', 'Traditional'], ['professional', 'Professional'], ['minimal', 'Minimal']]
 export const moodName = id => MOODS.find(([key]) => key === id)?.[1] || ''
@@ -129,6 +130,8 @@ export const INVITATION_TEMPLATES = [
   { id: 'artwork', category: 'universal', name: 'Your own artwork', note: 'Upload a finished flyer or invitation', fits: [], moods: [], own: true, preset: { ...own, accent: '#96702e', tone: 'light' },
     front: { palettes: [], fit: { size: 64, width: 440, height: 220, lh: 1.04, k: 0.5 }, photo: 'Shown whole, never cropped', tones: ['light', 'dark'] } },
   { id: 'blank', category: 'universal', name: 'Start blank', note: 'A plain card you style yourself', fits: ['all'], moods: ['minimal'], preset: { accent: '#26303f', font: 'modern', layout: 'centered', imagery: 'none', tone: 'light' } },
+  // The original wedding dashboard's designs, open to every event (see originalDesigns.js).
+  ...ORIGINAL_DESIGNS,
 ]
 export const templateOf = id => INVITATION_TEMPLATES.find(template => template.id === id) || INVITATION_TEMPLATES.find(template => template.id === 'minimalist')
 export const templateName = id => templateOf(id).name
@@ -143,11 +146,15 @@ export function recommendTemplates(event, { mood = '', hasPhoto = false } = {}) 
     let score = -index / 100
     if (mood && template.moods.includes(mood)) { score += 6 - template.moods.indexOf(mood); reasons.push(moodName(mood)) }
     if (template.keywords && words && template.keywords.test(words)) { score += 4; reasons.push('Suits your event name') }
-    if (template.fits.includes(event.type)) { score += 3; reasons.push('Suits this kind of event') }
+    // Original designs suit most occasions, so they add a little less, and most for weddings.
+    if (template.fits.includes(event.type)) { score += template.original ? (['wedding', 'anniversary'].includes(event.type) ? 2.6 : 1) : 3; reasons.push('Suits this kind of event') }
     else if (template.fits.includes('all')) score += 1
     if (template.wantsPhoto && hasPhoto) { score += 3; reasons.push('Uses your photo') }
     return { template, score, reason: reasons[0] || '' }
   }).sort((a, b) => b.score - a.score)
+    // Three originals at most among the suggestions; the rest wait in their own shelf and in All.
+    .map((item, _, list) => (item.template.original && list.filter(other => other.template.original).indexOf(item) >= 3 ? { ...item, score: item.score - 20, reason: '' } : item))
+    .sort((a, b) => b.score - a.score)
 }
 
 // The size a headline can be printed at inside its box: long words and long titles step

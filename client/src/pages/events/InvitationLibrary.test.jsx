@@ -14,6 +14,7 @@ const custom = { ...base, type: 'custom', host: { hostName: 'Nwuba Allen', custo
 const wedding = { ...base, type: 'wedding', shared: { ...base.shared, title: 'Ada & Tobi' }, wedding: { partner1Name: 'Ada', partner2Name: 'Tobi' } }
 const settings = { template: 'blank', accent: '#26303f', message: 'Join us', font: 'modern', layout: 'centered', imagery: 'none', tone: 'light', photo: null, mood: null }
 const contracts = readFileSync(resolve(cwd(), '../server/utils/eventInvitationContracts.js'), 'utf8')
+const originalsFile = readFileSync(resolve(cwd(), '../server/utils/originalInvitationDesigns.js'), 'utf8')
 
 beforeAll(() => { HTMLDialogElement.prototype.showModal ||= function showModal() { this.open = true }; HTMLDialogElement.prototype.close ||= function close() { this.open = false } })
 
@@ -31,7 +32,11 @@ describe('design library', () => {
   })
   it('lists every design, mood and preset the server accepts', () => {
     const listed = name => [...contracts.match(new RegExp(`const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`))[1].matchAll(/"([\w-]+)"/g)].map(match => match[1])
-    expect(INVITATION_TEMPLATES.map(template => template.id).sort()).toEqual(listed('INVITATION_TEMPLATES').sort())
+    // The 40-design library, then the original wedding designs with the plans they need.
+    expect(INVITATION_TEMPLATES.filter(template => !template.original).map(template => template.id).sort()).toEqual(listed('LIBRARY_TEMPLATES').sort())
+    const originals = Object.fromEntries([...originalsFile.matchAll(/\["(original-[\w-]+)", "(free|plus|pro)"\]/g)].map(match => [match[1], match[2]]))
+    expect(Object.fromEntries(INVITATION_TEMPLATES.filter(template => template.original).map(template => [template.id, template.tier]))).toEqual(originals)
+    expect(Object.keys(originals)).toHaveLength(46)
     expect(MOODS.map(([id]) => id).sort()).toEqual(listed('INVITATION_MOODS').sort())
     for (const { preset, moods } of INVITATION_TEMPLATES) {
       expect(listed('INVITATION_FONTS')).toContain(preset.font); expect(listed('INVITATION_LAYOUTS')).toContain(preset.layout)
@@ -43,12 +48,27 @@ describe('design library', () => {
     const keys = CATEGORIES.map(([key]) => key)
     for (const template of INVITATION_TEMPLATES) expect(keys).toContain(template.category)
     const count = key => INVITATION_TEMPLATES.filter(template => template.category === key && !template.own).length
+    expect(count('original')).toBe(46)
     expect(count('universal')).toBeGreaterThanOrEqual(8); expect(count('technology')).toBeGreaterThanOrEqual(8)
     // The finished library: 40 designs across six shelves.
     expect(['universal', 'technology', 'wedding', 'birthday', 'heritage', 'graduation'].map(count)).toEqual([11, 8, 8, 6, 4, 3])
-    expect(INVITATION_TEMPLATES.filter(template => !template.own)).toHaveLength(40)
+    expect(INVITATION_TEMPLATES.filter(template => !template.own && !template.original)).toHaveLength(40)
     const universal = ['signature-line', 'paper-cut', 'ticket', 'terrazzo', 'bauhaus', 'postcard', 'aurora', 'big-date']
     for (const id of universal) expect(INVITATION_TEMPLATES.find(template => template.id === id)).toMatchObject({ category: 'universal', fits: ['all'] })
+  })
+  it('draws original wedding designs from their original artwork and colours, for any event', () => {
+    const { container } = render(<EventInvitationCard poster event={custom} settings={{ ...settings, template: 'original-burgundy-velvet-filigree', ...INVITATION_TEMPLATES.find(t => t.id === 'original-burgundy-velvet-filigree').preset }} />)
+    expect(container.querySelector('.front-face.is-original img.art-painted').getAttribute('src')).toBe('/templates/Burgundy%20Velvet%20Filigree.webp')
+    expect(container.querySelector('.front-face.is-original').style.getPropertyValue('--o-names')).toMatch(/^#/i)
+    expect(container.querySelector('.card-names').textContent).toContain('DevMeet Techies')
+    // Animated themes are drawn as shapes, not pictures.
+    const { container: stars } = render(<EventInvitationCard poster event={wedding} settings={{ ...settings, template: 'original-stardust' }} />)
+    expect(stars.querySelectorAll('.orig-star').length).toBeGreaterThan(4)
+    expect(stars.querySelector('.f-names.is-couple')).toBeTruthy()
+  })
+  it('suggests at most three originals, after the library designs that suit the event', () => {
+    for (const event of [wedding, custom]) expect(recommendTemplates(event).slice(0, 9).filter(({ template }) => template.original).length).toBeLessThanOrEqual(3)
+    expect(recommendTemplates(wedding)[0].template.original).toBeFalsy()
   })
   it('suggests by event name, then by a chosen mood, and never hides a design', () => {
     expect(recommendTemplates(custom)[0].template.id).toBe('neon-grid')
@@ -101,11 +121,11 @@ describe('gallery', () => {
   it('previews this event, filters by mood and keeps the rest of the invitation when a design is chosen', () => {
     render(<Gallery />)
     expect(screen.getByRole('radio', { name: 'Neon Grid template' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /See all 40 designs/ }))
+    fireEvent.click(screen.getByRole('button', { name: /See all 40 designs and 46 originals/ }))
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'All' }))
-    expect(within(dialog).getAllByRole('radio')).toHaveLength(40)
-    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(40)
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(86)
+    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(86)
     // Universal sits beside Recommended, and a category narrows without locking any design away.
     const sections = within(dialog).getByRole('group', { name: 'Browse designs' })
     expect([...sections.querySelectorAll('button')].slice(0, 3).map(button => button.firstChild.textContent)).toEqual(['Recommended', 'Universal', 'All'])
