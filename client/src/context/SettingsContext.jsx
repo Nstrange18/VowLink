@@ -129,6 +129,10 @@ export const SettingsProvider = ({ children }) => {
   const [coupleOverlayOpacity, setCoupleOverlayOpacity] = useState(storedUser.coupleOverlayOpacity ?? 0.45);
   const [musicUrl, setMusicUrl] = useState(storedUser.musicUrl || "");
   const [galleryPhotos, setGalleryPhotos] = useState(storedUser.galleryPhotos || []);
+  // Slideshow of Memories settings and captions (shared Gallery & Memories).
+  const gallerySettingsOf = (user) => ({ visible: user?.gallerySettings?.hidden !== true, heading: user?.gallerySettings?.heading || "", subheading: user?.gallerySettings?.subheading || "", layout: user?.gallerySettings?.layout || "slideshow" });
+  const [gallerySettings, setGallerySettings] = useState(() => gallerySettingsOf(storedUser));
+  const [galleryCaptions, setGalleryCaptions] = useState(storedUser.galleryCaptions || []);
   const mediaLoaded = useRef(false); // tracks whether media fields have been fetched from server
 
   // Registry & Honeymoon Fund states
@@ -313,7 +317,9 @@ export const SettingsProvider = ({ children }) => {
       normalizeString(customShareMessage) !== normalizeString(baseline.customShareMessage) ||
       Number(coupleOverlayOpacity) !== Number(baseline.coupleOverlayOpacity ?? 0.45) ||
       normalizeString(musicUrl) !== normalizeString(baseline.musicUrl) ||
-      !sameJson(galleryPhotos, baseline.galleryPhotos)
+      !sameJson(galleryPhotos, baseline.galleryPhotos) ||
+      !sameJson(gallerySettings, gallerySettingsOf(baseline)) ||
+      !sameJson(galleryCaptions.filter((item) => item.caption?.trim()), (baseline.galleryCaptions || []).filter((item) => item.caption?.trim()))
     ) {
       sections.push("media");
     }
@@ -343,6 +349,8 @@ export const SettingsProvider = ({ children }) => {
         const freshUser = res.data;
         setSavedProfile(freshUser);
         if (freshUser.galleryPhotos?.length) setGalleryPhotos(freshUser.galleryPhotos);
+        setGallerySettings(gallerySettingsOf(freshUser));
+        setGalleryCaptions(freshUser.galleryCaptions || []);
         setCustomCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         setSavedCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         if (freshUser.couplePhotoUrl) setCouplePhotoUrl(freshUser.couplePhotoUrl);
@@ -545,11 +553,20 @@ export const SettingsProvider = ({ children }) => {
       const mediaPayload = mediaLoaded.current
         ? {
             galleryPhotos,
+            gallerySettings,
+            galleryCaptions: galleryCaptions.filter((item) => galleryPhotos.includes(item.url) && item.caption?.trim()),
             couplePhotoUrl,
             pageBgTemplate,
           }
         : {};
 
+      // Files of replaced gallery photos are deleted just before the new list is saved (the
+      // server only deletes photos that are still in the saved gallery).
+      if (mediaLoaded.current) {
+        for (const url of replacedGalleryPhotos.current.splice(0)) {
+          await api.delete("/auth/gallery-photo", { data: { photoUrl: url } }).catch(() => {});
+        }
+      }
       const res = await api.put("/auth/me", {
         ...data,
         weddingColors,
@@ -591,6 +608,7 @@ export const SettingsProvider = ({ children }) => {
 
       localStorage.setItem("token", res.data.accessToken);
       localStorage.setItem("user", JSON.stringify(res.data.user));
+
       const savedSections = changedSettingsSections.length
         ? changedSettingsSections.join(", ")
         : "settings";
@@ -697,6 +715,39 @@ export const SettingsProvider = ({ children }) => {
     e.target.value = "";
   };
 
+  // Replacing keeps the photo's place and caption. The old file is deleted when the couple
+  // saves, so an unsaved replacement leaves the live gallery untouched.
+  const replacedGalleryPhotos = useRef([]);
+  const replaceGalleryPhoto = (index, file) => {
+    if (!file) return;
+    if (!isPlus && !isPro) { toast.warning("Photo galleries are a Plus and Pro plan feature! Upgrade to unlock."); return; }
+    setCropperQueue((prev) => [...prev, {
+      file,
+      title: "Crop Replacement Photo",
+      defaultAspect: 1,
+      callback: async (croppedDataUrl) => {
+        const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
+        const url = await uploadToCloudinary(webpDataUrl);
+        setGalleryPhotos((prev) => {
+          const old = prev[index];
+          if (old) {
+            replacedGalleryPhotos.current.push(old);
+            setGalleryCaptions((captions) => captions.map((item) => (item.url === old ? { ...item, url } : item)));
+          }
+          return prev.map((photo, i) => (i === index ? url : photo));
+        });
+        toast.info("Photo replaced. Save to show it to guests.");
+      },
+    }]);
+  };
+  const moveGalleryPhoto = (index, by) => setGalleryPhotos((prev) => {
+    const next = [...prev];
+    if (index + by < 0 || index + by >= next.length) return prev;
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    return next;
+  });
+  const setGalleryCaption = (url, caption) => setGalleryCaptions((prev) => [...prev.filter((item) => item.url !== url), { url, caption }]);
+
   const removePhoto = (index) => {
     toast.dismiss();
     const ToastConfirm = ({ closeToast }) => (
@@ -749,10 +800,7 @@ export const SettingsProvider = ({ children }) => {
   };
 
   const handleCustomCardBgUpload = (e) => {
-    if (!isPro) {
-      toast.warning("Custom design backgrounds are a Pro feature! Upgrade to unlock.");
-      return;
-    }
+    // Custom artwork is open on every plan (19 December 2026).
     const file = e.target.files[0];
     if (file) {
       const newItem = {
@@ -1261,6 +1309,9 @@ export const SettingsProvider = ({ children }) => {
         coupleOverlayOpacity, setCoupleOverlayOpacity,
         musicUrl, setMusicUrl,
         galleryPhotos, setGalleryPhotos,
+        gallerySettings, setGallerySettings,
+        galleryCaptions, setGalleryCaptions,
+        replaceGalleryPhoto, moveGalleryPhoto, setGalleryCaption,
         localAudioUrl, setLocalAudioUrl,
         localAudioName, setLocalAudioName,
         registryEnabled, setRegistryEnabled,

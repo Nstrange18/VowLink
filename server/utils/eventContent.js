@@ -36,10 +36,23 @@ const photoSchema = new mongoose.Schema({
   // Storage identifier issued by the server-side upload, never by the client.
   storageId: { type: String, required: true, maxlength: 500 },
   addedAt: { type: Date, default: Date.now },
+  caption: { type: String, trim: true, maxlength: 140, default: "" },
 }, strict);
+// Gallery & Memories: the same section the original wedding calls its Slideshow of Memories.
+const GALLERY_LAYOUTS = Object.freeze(["slideshow", "grid", "masonry"]);
+const GALLERY_TEXT = Object.freeze({ heading: 60, subheading: 120, caption: 140 });
 const gallerySchema = new mongoose.Schema({
   photos: { type: [photoSchema], default: [], validate: { validator: (photos) => photos.length <= GALLERY_MAX_PHOTOS, message: `Gallery supports up to ${GALLERY_MAX_PHOTOS} photos.` } },
+  // Guests see the section only while it is visible and has photos.
+  hidden: { type: Boolean },
+  heading: { type: String, trim: true, maxlength: GALLERY_TEXT.heading },
+  subheading: { type: String, trim: true, maxlength: GALLERY_TEXT.subheading },
+  layout: { type: String, enum: GALLERY_LAYOUTS },
 }, { _id: false, ...strict });
+// Headings guests see until the organizer writes their own.
+const GALLERY_HEADINGS = Object.freeze({ wedding: "Our Memories", anniversary: "Our Memories", birthday: "Through the Years", conference: "Event Highlights",
+  corporate: "Event Highlights", graduation: "Moments to Remember", religious: "Moments of Grace", dinner: "Evening Highlights", party: "Party Highlights", social: "Highlights" });
+const galleryHeading = (type) => GALLERY_HEADINGS[type] || "Gallery";
 
 // Guest-facing gift instructions (bank transfer details and a note). Display
 // only: VowLink takes no payment, holds no balance and sends no payout here.
@@ -106,4 +119,4 @@ const schedulePublic = (items = []) => scheduleForOrganizer(items).map(({ endInv
   if (endInvalid) { delete item.endTime; delete item.endsNextDay; }
   return item;
 });
-module.exports = { SCHEDULE_LIMITS, scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema, parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic };
+module.exports = { GALLERY_LAYOUTS, GALLERY_TEXT, GALLERY_HEADINGS, galleryHeading, SCHEDULE_LIMITS, scheduleItemSchema, faqSchema, wishesSchema, gallerySchema, giftsSchema, parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic };

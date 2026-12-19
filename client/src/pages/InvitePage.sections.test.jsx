@@ -138,7 +138,7 @@ describe('invitation template and section contracts', () => {
   test('retains gallery navigation and automatic slide advancement', async () => {
     vi.useFakeTimers()
     const { container } = await mountInvitation()
-    const activePhoto = () => container.querySelector('img[alt="Couple photo 1"]').className.includes('opacity-100')
+    const activePhoto = () => container.querySelector('.memories-slide').className.includes('is-current')
     expect(activePhoto()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
     expect(activePhoto()).toBe(false)

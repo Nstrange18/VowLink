@@ -26,7 +26,7 @@ import { formatEventTime } from './eventTime'
 import useErrorToast from '../../utils/useErrorToast'
 
 const DESCRIPTIONS = { guests: 'Every guest and invitation belongs to this event.', invitation: 'Create an invitation that feels like your occasion.',
-  schedule: 'Plan the moments guests will see on their invitation.', faq: 'Answer guest questions before they ask.', gallery: 'Photos shown on this event’s invitation.',
+  schedule: 'Plan the moments guests will see on their invitation.', faq: 'Answer guest questions before they ask.', gallery: 'A slideshow, grid or masonry of photos on this event’s invitation.',
   wishes: 'Messages guests leave with their RSVP. You decide what appears.', 'check-in': 'Event-day entry with QR codes and usher access.',
   seating: 'Tables and seats for the people you invited.', gifts: 'Optional gift note and transfer details for guests.',
   plan: 'Prepare for free. Choose a plan when you are ready to publish.',
@@ -72,7 +72,7 @@ function Management({ id, view }) {
         {view === 'invitation' && <EventInvitationBuilder key={id} initial={data} />}
         {view === 'schedule' && <ScheduleEditor key={id} id={id} type={event.type} />}
         {view === 'faq' && <FaqEditor key={id} id={id} />}
-        {view === 'gallery' && <GalleryManager key={id} id={id} type={event.type} />}
+        {view === 'gallery' && <GalleryManager key={id} id={id} />}
         {view === 'wishes' && <WishesManager key={id} id={id} />}
         {view === 'check-in' && <EventCheckInPanel key={id} id={id} features={data.features} />}
         {view === 'seating' && <SeatingManager key={id} id={id} features={data.features} />}

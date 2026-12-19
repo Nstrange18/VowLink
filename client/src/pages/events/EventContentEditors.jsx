@@ -12,6 +12,7 @@ import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
 import { toast } from '../../utils/toast'
 import { formatEventTime } from './eventTime'
+import MemoriesGallery, { GALLERY_LAYOUTS } from '../../components/invitation/MemoriesGallery'
 
 // Shared loader for /events/:id/content. Content saves are revisioned against
 // the event, so every editor keeps the latest event revision it received.
@@ -191,45 +192,120 @@ export function FaqEditor({ id }) {
 }
 
 export const readImage = file => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file) })
-export function GalleryManager({ id, type }) {
+// Gallery & Memories: the original wedding's Slideshow of Memories for every event. Uploads,
+// replacements and removals apply at once; the heading, layout, visibility, order and
+// captions are edited together and saved with the save bar.
+const GALLERY_TEXT = { heading: 60, subheading: 120, caption: 140 }
+const galleryDraft = gallery => ({ visible: gallery.visible !== false, heading: gallery.heading || '', subheading: gallery.subheading || '', layout: gallery.layout || 'slideshow', photos: gallery.photos.map(({ id, url, caption }) => ({ id, url, caption: caption || '' })) })
+const gallerySnapshot = draft => JSON.stringify(draft)
+// Keep the organizer's edits when photos are added or removed on the server.
+const mergeGallery = (draft, gallery) => {
+  const fresh = new Map(gallery.photos.map(photo => [photo.id, photo]))
+  const kept = draft.photos.filter(photo => fresh.has(photo.id)).map(photo => ({ ...photo, url: fresh.get(photo.id).url }))
+  const added = gallery.photos.filter(photo => !draft.photos.some(item => item.id === photo.id)).map(({ id, url, caption }) => ({ id, url, caption: caption || '' }))
+  return { ...draft, photos: [...kept, ...added] }
+}
+export function GalleryManager({ id }) {
   const { state, setState, error: loadError, retry, isCurrent } = useEventContent(id)
   const [confirm, confirmElement] = useConfirm()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  useErrorToast(error, { title: 'Gallery not updated' })
+  const [working, setWorking] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [draft, setDraft] = useState(null)
+  const [saved, setSaved] = useState('')
+  useErrorToast(actionError, { title: 'Gallery not updated' })
   const input = useRef(null)
+  const replaceInput = useRef(null)
+  const replacing = useRef(null)
+  const gallery = state?.content.gallery
+  const photoIds = gallery ? gallery.photos.map(photo => `${photo.id}:${photo.url}`).join('|') : ''
+  useEffect(() => {
+    if (!gallery) return
+    setDraft(current => current ? mergeGallery(current, gallery) : galleryDraft(gallery))
+    setSaved(current => current ? gallerySnapshot(mergeGallery(JSON.parse(current), gallery)) : gallerySnapshot(galleryDraft(gallery)))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoIds])
+  const dirty = draft !== null && gallerySnapshot(draft) !== saved
+  const payload = useCallback(() => ({ visible: draft.visible, heading: draft.heading.trim(), subheading: draft.subheading.trim(), layout: draft.layout,
+    order: draft.photos.map(photo => photo.id), captions: Object.fromEntries(draft.photos.map(photo => [photo.id, photo.caption.trim()])) }), [draft])
+  const onSaved = useCallback(data => { const next = galleryDraft(data.content.gallery); setDraft(next); setSaved(gallerySnapshot(next)) }, [])
+  const { busy, error, notice, setNotice, save } = useSaver({ id, path: 'gallery', state, setState, isCurrent, payload, onSaved })
+  const blocker = useEventLeaveGuard(dirty, busy || working, isCurrent)
   if (!state) return <LoadState error={loadError} retry={retry} />
-  if (!state.content.features.gallery.available) return <FeatureLocked title="Photo gallery" plans="Plus (5 photos) and Pro (15 photos)" reason={state.content.features.gallery.reason}>Share your favourite photos on the invitation.</FeatureLocked>
-  const { photos, maxPhotos } = state.content.gallery
+  if (!state.content.features.gallery.available) return <FeatureLocked title="Gallery & Memories" plans="Plus (5 photos) and Pro (15 photos)" reason={state.content.features.gallery.reason}>Share a slideshow, grid or masonry of favourite photos, with captions and your own heading, on the invitation.</FeatureLocked>
+  if (!draft) return <LoadState error={loadError} retry={retry} />
+  const { maxPhotos } = gallery
+  const defaultHeading = gallery.defaultHeading || 'Gallery'
+  const count = gallery.photos.length
+  const valid = file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size <= 5 * 1024 * 1024
   async function upload(files) {
-    const chosen = [...files].slice(0, maxPhotos - photos.length)
+    const chosen = [...files].slice(0, maxPhotos - count)
     if (!chosen.length) return
-    setBusy(true); setError(''); setNotice('')
+    setWorking(true); setActionError(''); setNotice('')
     let added = 0
     for (const file of chosen) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { setError(`${file.name} was skipped. Use JPEG, PNG or WebP images up to 5 MB.`); continue }
+      if (!valid(file)) { setActionError(`${file.name} was skipped. Use JPEG, PNG or WebP images up to 5 MB.`); continue }
       try { const response = await api.post(`/events/${id}/gallery`, { image: await readImage(file) }); if (!isCurrent()) return; setState(response.data); added += 1 }
-      catch (err) { if (isCurrent()) setError(err.response?.data?.message || `Could not upload ${file.name}.`) }
+      catch (err) { if (isCurrent()) setActionError(err.response?.data?.message || `Could not upload ${file.name}.`) }
     }
-    if (isCurrent()) { setBusy(false); if (added) setNotice(`${added} photo${added === 1 ? '' : 's'} added to the gallery.`); if (input.current) input.current.value = '' }
+    if (isCurrent()) { setWorking(false); if (added) toast.success(`${added} photo${added === 1 ? '' : 's'} added to the gallery.`); if (input.current) input.current.value = '' }
+  }
+  async function replace(file) {
+    const photo = replacing.current
+    if (replaceInput.current) replaceInput.current.value = ''
+    if (!file || !photo) return
+    if (!valid(file)) { setActionError('Use a JPEG, PNG or WebP image up to 5 MB.'); return }
+    setWorking(true); setActionError('')
+    try { const response = await api.put(`/events/${id}/gallery/${photo.id}/image`, { image: await readImage(file) }); if (isCurrent()) { setState(response.data); toast.success('Photo replaced. Its place and caption stay the same.') } }
+    catch (err) { if (isCurrent()) setActionError(err.response?.data?.message || 'Could not replace the photo.') }
+    finally { if (isCurrent()) setWorking(false) }
   }
   async function remove(photo, index) {
-    if (busy || !await confirm({ title: `Remove photo ${index + 1} from the gallery?`, description: 'Guests will no longer see it. This cannot be undone.', confirmLabel: 'Remove photo', tone: 'danger' })) return
-    setBusy(true); setError(''); setNotice('')
-    try { const response = await api.delete(`/events/${id}/gallery/${photo.id}`); if (isCurrent()) { setState(response.data); setNotice('Photo removed.') } }
-    catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Could not remove the photo.') }
-    finally { if (isCurrent()) setBusy(false) }
+    if (working || busy || !await confirm({ title: `Remove photo ${index + 1} from the gallery?`, description: 'Guests will no longer see it. This cannot be undone.', confirmLabel: 'Remove photo', tone: 'danger' })) return
+    setWorking(true); setActionError('')
+    try { const response = await api.delete(`/events/${id}/gallery/${photo.id}`); if (isCurrent()) { setState(response.data); toast.success('Photo removed.') } }
+    catch (err) { if (isCurrent()) setActionError(err.response?.data?.message || 'Could not remove the photo.') }
+    finally { if (isCurrent()) setWorking(false) }
   }
+  const edit = changes => { setNotice(''); setDraft(current => ({ ...current, ...changes })) }
+  const move = (index, by) => edit({ photos: (list => { const next = [...list]; [next[index], next[index + by]] = [next[index + by], next[index]]; return next })(draft.photos) })
+  const caption = (photoId, value) => edit({ photos: draft.photos.map(photo => photo.id === photoId ? { ...photo, caption: value } : photo) })
+  const disabled = busy || working
   return <>
     {confirmElement}
-    {notice && <p role="status" className="event-notice">{notice}</p>}
-    <section className="event-panel">
-      <div className="event-section-heading"><div><h2>Photo gallery</h2><p className="event-muted">{photos.length} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. {type === 'wedding' ? 'Share your story with your guests.' : type === 'birthday' ? 'Share favourite moments of the guest of honour.' : 'Share highlights with your guests.'}</p></div>
-        <label className={`event-primary event-upload${busy || photos.length >= maxPhotos ? ' is-disabled' : ''}`}><Icon icon="lucide:image-plus" aria-hidden="true" />{busy ? 'Working…' : 'Add photos'}<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= maxPhotos} onChange={e => upload(e.target.files)} /></label></div>
-      {photos.length === 0 ? <div className="empty-state"><Icon icon="lucide:images" aria-hidden="true" /><p className="event-muted">No photos yet. The gallery stays hidden on the invitation until you add one.</p></div>
-        : <ul className="event-photo-grid">{photos.map((photo, index) => <li key={photo.id}><img src={photo.url} alt={`Gallery photo ${index + 1}`} loading="lazy" /><button type="button" disabled={busy} onClick={() => remove(photo, index)} aria-label={`Remove gallery photo ${index + 1}`}><UiGlyph name="trash" />Remove</button></li>)}</ul>}
-    </section>
+    <form id="gallery-form" className="event-panel event-form event-gallery-editor" onSubmit={submit => { submit.preventDefault(); if (submit.currentTarget.reportValidity()) save() }}>
+      <div className="event-section-heading"><div><h2>Gallery &amp; Memories</h2><p className="event-muted">{count} / {maxPhotos} photos · JPEG, PNG or WebP up to 5 MB each. The invitation cover photo is separate and does not count.</p></div>
+        <label className={`event-primary event-upload${disabled || count >= maxPhotos ? ' is-disabled' : ''}`}><Icon icon="lucide:image-plus" aria-hidden="true" />{working ? 'Working…' : 'Add photos'}<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={disabled || count >= maxPhotos} onChange={e => upload(e.target.files)} /></label></div>
+      <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => replace(e.target.files[0])} />
+      <fieldset className="event-form-fields" disabled={disabled}>
+        <label className="event-check"><input type="checkbox" role="switch" checked={draft.visible} onChange={e => edit({ visible: e.target.checked })} />Show the gallery on the invitation</label>
+        <div className="event-gallery-fields">
+          <label>Section heading<input maxLength={GALLERY_TEXT.heading} value={draft.heading} placeholder={defaultHeading} onChange={e => edit({ heading: e.target.value })} /><span>{draft.heading ? `${draft.heading.length} / ${GALLERY_TEXT.heading}` : `Guests see “${defaultHeading}” until you write your own.`}</span></label>
+          <label>Line under the heading (optional)<input maxLength={GALLERY_TEXT.subheading} value={draft.subheading} onChange={e => edit({ subheading: e.target.value })} /><span>{draft.subheading.length} / {GALLERY_TEXT.subheading}</span></label>
+        </div>
+        <div className="design-group"><p className="design-label" id="gallery-layout">Layout</p>
+          <div className="event-gallery-layouts" role="radiogroup" aria-labelledby="gallery-layout">{GALLERY_LAYOUTS.map(([key, title, icon]) => <label key={key} className={draft.layout === key ? 'is-selected' : ''}>
+            <input type="radio" name="gallery-layout" value={key} checked={draft.layout === key} onChange={() => edit({ layout: key })} /><Icon icon={icon} aria-hidden="true" /><span>{title}</span></label>)}</div></div>
+        {count === 0 ? <div className="empty-state"><Icon icon="lucide:images" aria-hidden="true" /><p className="event-muted">No photos yet. The gallery stays hidden on the invitation until you add one.</p></div>
+          : <ol className="event-gallery-list">{draft.photos.map((photo, index) => <li key={photo.id}>
+            <img src={photo.url} alt={photo.caption || `Gallery photo ${index + 1}`} loading="lazy" />
+            <div className="event-gallery-item">
+              <label>Caption for photo {index + 1} (optional)<input maxLength={GALLERY_TEXT.caption} value={photo.caption} onChange={e => caption(photo.id, e.target.value)} /></label>
+              <div className="event-inline-actions">
+                <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move photo ${index + 1} earlier`}><Icon icon="lucide:arrow-up" aria-hidden="true" /></button>
+                <button type="button" disabled={index === draft.photos.length - 1} onClick={() => move(index, 1)} aria-label={`Move photo ${index + 1} later`}><Icon icon="lucide:arrow-down" aria-hidden="true" /></button>
+                <button type="button" disabled={dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => { replacing.current = photo; replaceInput.current?.click() }} aria-label={`Replace photo ${index + 1}`}><Icon icon="lucide:replace" aria-hidden="true" />Replace</button>
+                <button type="button" disabled={dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => remove(photo, index)} aria-label={`Remove photo ${index + 1}`}><UiGlyph name="trash" />Remove</button>
+              </div>
+            </div>
+          </li>)}</ol>}
+      </fieldset>
+    </form>
+    {count > 0 && <section className="event-panel event-gallery-preview" aria-label="Guest preview">
+      <div className="event-form-heading"><h2>Guest preview</h2><p>{draft.visible ? 'How this section looks on the invitation.' : 'Hidden. Guests will not see this section until you show it again.'}</p></div>
+      <div className={`invite-page-v2 event-public${draft.visible ? '' : ' is-muted'}`}><MemoriesGallery className="event-public-section event-memories" photos={draft.photos} heading={draft.heading.trim() || defaultHeading} subheading={draft.subheading.trim()} layout={draft.layout} /></div>
+    </section>}
+    <SaveBar form="gallery-form" busy={busy} dirty={dirty} notice={notice} error={error} label="Save gallery" />
+    <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
   </>
 }
 

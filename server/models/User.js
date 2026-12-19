@@ -74,6 +74,22 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    // Slideshow of Memories settings (shared Gallery & Memories, December 2026). Absent means
+    // the section as it always looked: visible, "Love Story / Our Gallery", slideshow.
+    gallerySettings: {
+      type: new mongoose.Schema({
+        hidden: { type: Boolean },
+        heading: { type: String, trim: true, maxlength: 60 },
+        subheading: { type: String, trim: true, maxlength: 120 },
+        layout: { type: String, enum: ["slideshow", "grid", "masonry"] },
+      }, { _id: false }),
+      default: undefined,
+    },
+    // Optional captions, matched to galleryPhotos by URL so reordering keeps them.
+    galleryCaptions: {
+      type: [new mongoose.Schema({ url: { type: String, maxlength: 1000 }, caption: { type: String, trim: true, maxlength: 140 } }, { _id: false })],
+      default: undefined,
+    },
     cardTheme: {
       type: String,
       default: "floral",

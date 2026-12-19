@@ -215,7 +215,7 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
-const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign";
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign";
 router.get("/slug/:slug", async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
@@ -777,29 +777,39 @@ router.put("/:id", protect, requireActiveWorkspace, async (req, res) => {
       return res.status(404).json({ message: "Invitation not found" });
     }
 
-    const { customMessage } = req.body;
-    if (customMessage && customMessage.trim().length > 170) {
-      return res.status(400).json({
-        message: "Personal message cannot be more than 170 characters.",
-      });
+    // Only these fields can be edited from the dashboard. Everything else on a guest link
+    // (owner, slug, check-in token and history, RSVP state, WhatsApp delivery records,
+    // revision counters) is set by the server alone, so it is never read from the request.
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const changes = {};
+    for (const [key, limit] of [["guestName", 120], ["greeting", 120], ["customMessage", 170], ["phoneNumber", 32]]) {
+      if (body[key] === undefined) continue;
+      if (typeof body[key] !== "string") return res.status(400).json({ message: `Check the ${key === "customMessage" ? "personal message" : key === "phoneNumber" ? "phone number" : key === "guestName" ? "guest name" : "greeting"}.` });
+      const value = body[key].trim();
+      if (key === "customMessage" && value.length > 170) return res.status(400).json({ message: "Personal message cannot be more than 170 characters." });
+      if (value.length > limit) return res.status(400).json({ message: "That entry is too long." });
+      if (key !== "phoneNumber" && !value) return res.status(400).json({ message: "Guest name, greeting, and custom message are required." });
+      changes[key] = value;
     }
-
-    if (req.body.senderGroup !== undefined) {
-      req.body.createdByPartner = req.body.senderGroup;
+    if (body.category !== undefined) changes.category = normalizeGuestCategory(body.category);
+    if (body.senderGroup !== undefined) {
+      if (!["bride", "groom", "both", "general"].includes(body.senderGroup)) return res.status(400).json({ message: "Choose who this guest is sent by." });
+      changes.senderGroup = body.senderGroup; changes.createdByPartner = body.senderGroup;
     }
-    // People-counted plans (D3) also limit a larger party on an existing link.
-    if (req.body.allowedGuests !== undefined) {
+    if (body.allowedGuests !== undefined) {
+      const allowed = Number(body.allowedGuests);
+      if (!Number.isInteger(allowed) || allowed < 1 || allowed > 500) return res.status(400).json({ message: "Party size must be a whole number from 1 to 500." });
+      changes.allowedGuests = allowed;
+      // People-counted plans (D3) also limit a larger party on an existing link.
       const owner = await User.findById(req.user.id).select("tier planLimitModel plusOnePolicy").lean();
-      const partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), req.params.id, Number(req.body.allowedGuests) || 1);
+      const partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), req.params.id, allowed);
       if (partyMessage) return res.status(403).json({ message: partyMessage });
     }
 
-    const updated = await Invitation.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-      },
+    const updated = await Invitation.findOneAndUpdate(
+      { _id: invitation._id, userId: req.user.id },
+      { $set: changes },
+      { new: true, runValidators: true },
     );
 
     res

@@ -102,9 +102,32 @@ test('FAQ editor reuses the FAQ limits and saves enabled questions', async () =>
 
 test('gated gallery and check-in explain the lock without exposing working-looking controls', async () => {
   mount('/events/W1/gallery')
-  await screen.findByRole('heading', { name: 'Photo gallery is not available for new events yet' })
+  await screen.findByRole('heading', { name: 'Gallery & Memories is not available for new events yet' })
   expect(screen.queryByLabelText(/Add photos/)).toBeNull()
   expect(screen.queryByRole('button', { name: /upload/i })).toBeNull()
+})
+
+test('Gallery & Memories saves heading, layout, visibility, order and captions with the revision', async () => {
+  const user = userEvent.setup()
+  premium = true
+  const photos = [{ id: 'p1', url: 'https://res.cloudinary.com/x/1.png', caption: '' }, { id: 'p2', url: 'https://res.cloudinary.com/x/2.png', caption: 'Lagos' }]
+  const gallery = { photos, maxPhotos: 15, visible: true, heading: '', subheading: '', layout: 'slideshow', defaultHeading: 'Through the Years' }
+  const base = api.get.getMockImplementation()
+  api.get.mockImplementation(async path => path.endsWith('/content') ? { data: { event: { ...birthday, revision: 3 }, content: content(true, { gallery }) } } : base(path))
+  api.put.mockImplementation(async (path, body) => ({ data: { event: { ...birthday, revision: 4 }, content: content(true, { gallery: { ...gallery, heading: body.heading, layout: body.layout, visible: body.visible, photos: body.order.map(id => ({ ...photos.find(p => p.id === id), caption: body.captions[id] })) } }) } }))
+  mount('/events/B1/gallery')
+  const heading = await screen.findByLabelText(/^Section heading/)
+  expect(heading.getAttribute('placeholder')).toBe('Through the Years')
+  expect(screen.getByRole('region', { name: 'Through the Years' })).toBeTruthy()
+  await user.type(heading, 'Thirty years of Robin')
+  await user.click(screen.getByRole('radio', { name: /Masonry/ }))
+  await user.type(screen.getByLabelText('Caption for photo 1 (optional)'), 'First steps')
+  await user.click(screen.getByRole('button', { name: 'Move photo 2 earlier' }))
+  // Removing or replacing waits until edits are saved, so nothing is lost.
+  expect(screen.getByRole('button', { name: 'Remove photo 1' }).disabled).toBe(true)
+  await user.click(screen.getByRole('switch', { name: 'Show the gallery on the invitation' }))
+  await user.click(screen.getByRole('button', { name: 'Save gallery' }))
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/events/B1/gallery', { revision: 3, visible: false, heading: 'Thirty years of Robin', subheading: '', layout: 'masonry', order: ['p2', 'p1'], captions: { p1: 'First steps', p2: 'Lagos' } }))
 })
 
 test('wish moderation approves a wish through the event-scoped endpoint', async () => {
@@ -143,7 +166,7 @@ test('public invitation shows schedule, FAQ, approved wishes, gallery and entry 
   expect(await screen.findByRole('heading', { name: 'Party program' })).toBeTruthy()
   expect(screen.getByText('4:30 PM')).toBeTruthy()
   expect(await screen.findByAltText('Entry QR code for Taylor')).toBeTruthy()
-  expect(screen.getByAltText('Gallery photo 1 of 1')).toBeTruthy()
+  expect(screen.getByAltText('Photo 1 of 1')).toBeTruthy()
   expect(screen.getByText('“Happy birthday!”')).toBeTruthy()
   const question = screen.getByRole('button', { name: 'Dress code?' })
   expect(question.getAttribute('aria-expanded')).toBe('false')

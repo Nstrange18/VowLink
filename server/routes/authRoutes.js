@@ -124,15 +124,10 @@ const normalizeCustomTextColors = (colors = {}) => {
   }, {});
 };
 
-const CLASSIC_CARD_BACKGROUNDS = [
-  "/templates/Blush Pink Watercolor.webp",
-  "/templates/Cream Floral Elegance.webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_09 AM (1).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_10 AM (2).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_14 AM (3).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_16 AM (4).webp",
-];
+// The original dashboard's card designs. Every plan may use any of them.
+const INVITATION_CARD_THEMES = ["floral", "minimalist", "navy", "stardust", "forest", "plain", "custom"];
 
+// Page backgrounds behind the guest page (a Plus and Pro feature, separate from invitation designs).
 const PLUS_CARD_BACKGROUNDS = [
   "/templates/template_free_1.webp",
   "/templates/template_plus_1.webp",
@@ -143,6 +138,34 @@ const PLUS_CARD_BACKGROUNDS = [
   "/templates/elegant_gold_frame_with_navy_backdrop.webp",
   "/templates/Elegant purple and silver floral.webp",
 ];
+
+// Gallery heading, layout, visibility and captions on the original dashboard. Plus and Pro
+// can change them; other plans keep what they have. Returns an error, or null when applied.
+const applyGalleryDetails = (user, { gallerySettings, galleryCaptions }) => {
+  const settings = gallerySettings === undefined ? undefined : gallerySettings;
+  if (settings !== undefined && settings !== null && (typeof settings !== "object" || Array.isArray(settings))) return { status: 400, message: "Check the gallery settings." };
+  if (galleryCaptions !== undefined && galleryCaptions !== null && !Array.isArray(galleryCaptions)) return { status: 400, message: "Check the gallery captions." };
+  const clean = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+  const nextSettings = settings ? {
+    ...(settings.visible === false ? { hidden: true } : {}),
+    ...(clean(settings.heading, 60) ? { heading: clean(settings.heading, 60) } : {}),
+    ...(clean(settings.subheading, 120) ? { subheading: clean(settings.subheading, 120) } : {}),
+    ...(["grid", "masonry"].includes(settings.layout) ? { layout: settings.layout } : {}),
+  } : undefined;
+  const photos = new Set(user.galleryPhotos || []);
+  const nextCaptions = Array.isArray(galleryCaptions) ? galleryCaptions
+    .filter((item) => item && typeof item.url === "string" && photos.has(item.url) && clean(item.caption, 140))
+    .map((item) => ({ url: item.url, caption: clean(item.caption, 140) })) : galleryCaptions === null ? [] : undefined;
+  const same = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
+  const current = user.gallerySettings?.toObject ? user.gallerySettings.toObject() : user.gallerySettings;
+  const currentCaptions = (user.galleryCaptions || []).map((item) => ({ url: item.url, caption: item.caption }));
+  const changed = (nextSettings !== undefined && !same(nextSettings, current)) || (nextCaptions !== undefined && !same(nextCaptions, currentCaptions));
+  if (!changed) return null;
+  if (!["plus", "pro"].includes(user.tier)) return { status: 403, message: "Gallery changes require Plus or Pro. Existing gallery photos are preserved." };
+  if (nextSettings !== undefined) user.gallerySettings = Object.keys(nextSettings).length ? nextSettings : undefined;
+  if (nextCaptions !== undefined) user.galleryCaptions = nextCaptions.length ? nextCaptions : undefined;
+  return null;
+};
 
 const normalizeGalleryLimit = (tier) => {
   if (tier === "pro") return 15;
@@ -554,6 +577,8 @@ router.put("/me", protect, async (req, res) => {
       customTextBoldness,
       musicUrl,
       galleryPhotos,
+      gallerySettings,
+      galleryCaptions,
       couplePhotoUrl,
       customShareMessage,
       coupleOverlayOpacity,
@@ -660,25 +685,24 @@ router.put("/me", protect, async (req, res) => {
 
     // Apply tier limitations without deleting assets created while a higher plan was active.
     // Downgraded accounts keep published work; lower tiers just cannot replace locked fields.
+    // Invitation designs, lettering, text colour and custom artwork are open on every plan,
+    // and during free preparation (decided 19 December 2026). Plans differ by guest capacity,
+    // event-management features and automation, not by design.
+    if (cardTheme !== undefined) {
+      if (!INVITATION_CARD_THEMES.includes(cardTheme)) return res.status(400).json({ message: "Choose one of the listed invitation designs." });
+      user.cardTheme = cardTheme;
+      if (cardTheme !== "custom") user.customCardBg = "";
+    }
+    if (normalizedCustomCardBg !== undefined && (cardTheme ?? user.cardTheme) === "custom") {
+      if (typeof normalizedCustomCardBg !== "string" || normalizedCustomCardBg.length > 2048) return res.status(400).json({ message: "That design background could not be used." });
+      user.customCardBg = normalizedCustomCardBg;
+    }
+    if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
+    if (customTextColor !== undefined) user.customTextColor = customTextColor;
+
     if (user.tier === "unpaid") {
       user.registryEnabled = false;
-      if (cardTheme !== undefined || normalizedCustomCardBg !== undefined) {
-        return res.status(403).json({
-          message: "Choose Classic, Plus, or Pro before changing invitation designs. Existing published designs are preserved.",
-        });
-      }
     } else if (user.tier === "free") {
-      if (cardTheme === "custom" && normalizedCustomCardBg && CLASSIC_CARD_BACKGROUNDS.includes(normalizedCustomCardBg)) {
-        user.cardTheme = "custom";
-        user.customCardBg = normalizedCustomCardBg;
-      } else if (cardTheme && ["floral", "minimalist", "plain"].includes(cardTheme)) {
-        user.cardTheme = cardTheme;
-        user.customCardBg = "";
-      } else if ((cardTheme !== undefined || normalizedCustomCardBg !== undefined) && cardTheme !== user.cardTheme) {
-        return res.status(403).json({
-          message: "This design is locked on Classic. Your existing design stays live, but changing it requires Plus or Pro.",
-        });
-      }
       if (normalizedPageBgTemplate !== undefined && normalizedPageBgTemplate !== user.pageBgTemplate) {
         return res.status(403).json({
           message: "Page backgrounds are locked on Classic. Existing backgrounds are preserved.",
@@ -699,20 +723,7 @@ router.put("/me", protect, async (req, res) => {
           message: "Couple photo changes require Plus or Pro. Existing photo is preserved.",
         });
       }
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
     } else if (user.tier === "plus") {
-      if (cardTheme && cardTheme !== "custom" && ["floral", "minimalist", "navy", "plain"].includes(cardTheme)) {
-        user.cardTheme = cardTheme;
-        user.customCardBg = "";
-      } else if (cardTheme === "custom" && normalizedCustomCardBg && (PLUS_CARD_BACKGROUNDS.includes(normalizedCustomCardBg) || normalizedCustomCardBg.startsWith("/Free Plan Vowlink/") || normalizedCustomCardBg.startsWith("/Plus Plans Vowlink/"))) {
-        user.cardTheme = "custom";
-        user.customCardBg = normalizedCustomCardBg;
-      } else if ((cardTheme !== undefined || normalizedCustomCardBg !== undefined) && cardTheme !== user.cardTheme) {
-        return res.status(403).json({
-          message: "This design is locked on Plus. Your existing design stays live, but changing it requires Pro.",
-        });
-      }
       if (normalizedPageBgTemplate !== undefined) {
         if (
           normalizedPageBgTemplate === "" ||
@@ -731,22 +742,22 @@ router.put("/me", protect, async (req, res) => {
         user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
       }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
     } else if (user.tier === "pro") {
-      if (cardTheme) user.cardTheme = cardTheme;
       if (galleryPhotos !== undefined && Array.isArray(galleryPhotos)) {
         user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
       }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
-      if (normalizedCustomCardBg !== undefined) user.customCardBg = normalizedCustomCardBg;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
       if (normalizedPageBgTemplate !== undefined) user.pageBgTemplate = normalizedPageBgTemplate;
+    }
+
+    // Slideshow of Memories settings and captions follow the gallery's own plan rule.
+    if (gallerySettings !== undefined || galleryCaptions !== undefined) {
+      const galleryMessage = applyGalleryDetails(user, { gallerySettings, galleryCaptions });
+      if (galleryMessage) return res.status(galleryMessage.status).json({ message: galleryMessage.message });
     }
 
     // Apply fine-tuning inputs for all tiers
@@ -1334,8 +1345,14 @@ router.post("/paystack/webhook", async (req, res) => {
 router.delete("/gallery-photo", protect, async (req, res) => {
   try {
     const { photoUrl } = req.body;
-    if (!photoUrl) {
+    if (!photoUrl || typeof photoUrl !== "string") {
       return res.status(400).json({ message: "No photoUrl provided." });
+    }
+    // Only a photo in this couple's own gallery can be deleted. Without this check any
+    // signed-in account could remove any stored file by naming its address.
+    const owner = await User.findById(req.user.id).select("galleryPhotos");
+    if (!owner || !(owner.galleryPhotos || []).includes(photoUrl)) {
+      return res.status(404).json({ message: "That photo is not in your gallery." });
     }
 
     // Extract the public_id from the Cloudinary URL
@@ -1360,11 +1377,7 @@ router.delete("/gallery-photo", protect, async (req, res) => {
     }
 
     // Remove the URL from the user's galleryPhotos array in the DB
-    const user = await User.findById(req.user.id);
-    if (user) {
-      user.galleryPhotos = (user.galleryPhotos || []).filter((p) => p !== photoUrl);
-      await user.save();
-    }
+    await User.updateOne({ _id: req.user.id }, { $pull: { galleryPhotos: photoUrl, galleryCaptions: { url: photoUrl } } });
 
     res.status(200).json({ message: "Photo deleted successfully." });
   } catch (error) {

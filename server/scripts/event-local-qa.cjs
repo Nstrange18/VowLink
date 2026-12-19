@@ -291,7 +291,12 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     const publicRsvp = req.method === "POST" && req.path === "/api/rsvps";
     // The shared design library on the original wedding dashboard (December 2026).
     const designLibrary = /^\/api\/auth\/invite-design(?:\/photo)?$/.test(req.path) && ["GET", "PUT", "DELETE"].includes(req.method);
-    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary
+    // Original dashboard settings, the Slideshow of Memories and guest-link edits (19 December 2026).
+    const originalSettings =
+      (req.path === "/api/auth/me" && req.method === "PUT") ||
+      (req.path === "/api/auth/gallery-photo" && req.method === "DELETE") ||
+      (/^\/api\/invitations\/[a-f0-9]{24}$/.test(req.path) && ["PUT", "DELETE"].includes(req.method));
+    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings
       ? next()
       : res.sendStatus(404);
   });

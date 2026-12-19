@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const EventWorkspace = require("../models/EventWorkspace");
 const WorkspaceInvitation = require("../models/WorkspaceInvitation");
 const RSVP = require("../models/RSVP");
-const { parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic } = require("../utils/eventContent");
+const { parseSchedule, parseGifts, scheduleForOrganizer, schedulePublic, GALLERY_LAYOUTS, GALLERY_TEXT, galleryHeading } = require("../utils/eventContent");
 const { parseEventFaq, publicWeddingSite } = require("../utils/weddingSite");
 const { featureMap, requireFeature, galleryLimit } = require("../utils/workspaceFeatures");
 // Updated documents returned by atomic writes keep the entitlement already loaded.
@@ -21,13 +21,16 @@ const WISH_WALL_LIMIT = 100;
 const ready = (accountId, id) => require("./workspaceInvitations").ready(accountId, id);
 const currentResponses = (id, session) => require("./workspaceInvitations").currentResponses(id, session);
 
+// Section settings as guests and the organizer see them, with the event type's default heading.
+const gallerySettings = (event) => ({ visible: event.gallery?.hidden !== true, heading: event.gallery?.heading || "", subheading: event.gallery?.subheading || "",
+  layout: event.gallery?.layout || "slideshow", defaultHeading: galleryHeading(event.type) });
 function contentView(event) {
-  const photos = (event.gallery?.photos || []).map((photo) => ({ id: String(photo._id), url: photo.url, addedAt: photo.addedAt }));
+  const photos = (event.gallery?.photos || []).map((photo) => ({ id: String(photo._id), url: photo.url, caption: photo.caption || "", addedAt: photo.addedAt }));
   return {
     schedule: scheduleForOrganizer(event.schedule || []),
     faq: { enabled: Boolean(event.faq?.enabled), items: (event.faq?.items || []).map(({ question, answer }) => ({ question, answer })) },
     wishes: { enabled: Boolean(event.wishes?.enabled), requireApproval: event.wishes?.requireApproval !== false },
-    gallery: { photos, maxPhotos: galleryLimit(event) },
+    gallery: { photos, maxPhotos: galleryLimit(event), ...gallerySettings(event) },
     gifts: { enabled: Boolean(event.gifts?.enabled), note: event.gifts?.note || "", bankName: event.gifts?.bankName || "", accountName: event.gifts?.accountName || "", accountNumber: event.gifts?.accountNumber || "" },
     features: featureMap(event),
   };
@@ -121,7 +124,8 @@ async function publicContent(event) {
   return {
     schedule: schedulePublic(event.schedule || []),
     faq: faq ? { items: faq.items } : null,
-    gallery: features.gallery.available && event.gallery?.photos?.length ? event.gallery.photos.map((photo) => ({ url: photo.url })) : [],
+    gallery: features.gallery.available && event.gallery?.hidden !== true && event.gallery?.photos?.length ? event.gallery.photos.map((photo) => ({ url: photo.url, caption: photo.caption || "" })) : [],
+    gallerySection: (({ heading, subheading, layout, defaultHeading }) => ({ heading: heading || defaultHeading, subheading, layout }))(gallerySettings(event)),
     wishes: await publicWishes(event),
     // Bank details are guest-facing gift instructions the organizer chose to publish.
     gifts: event.gifts?.enabled ? { note: event.gifts.note || "", ...(event.gifts.accountNumber ? { bankName: event.gifts.bankName, accountName: event.gifts.accountName, accountNumber: event.gifts.accountNumber } : {}) } : null,
@@ -160,4 +164,60 @@ async function removePhoto(accountId, id, photoId) {
   return response(keepEntitlement(event, updated));
 }
 
-module.exports = { contentView, getContent, saveSchedule, saveFaq, saveGifts, saveWishSettings, listWishes, moderateWish, publicContent, addPhoto, removePhoto };
+// Section settings, photo order and captions in one revisioned save. The order must name
+// every current photo exactly once, so a stale tab cannot drop or duplicate one.
+async function saveGallery(accountId, id, input) {
+  only(input, ["revision", "visible", "heading", "subheading", "layout", "order", "captions"]); revision(input.revision);
+  const event = await ready(accountId, id);
+  requireFeature(event, "gallery");
+  const text = (value, field) => {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || value.trim().length > GALLERY_TEXT[field]) throw fail(400, `Keep the ${field} under ${GALLERY_TEXT[field]} characters.`);
+    return value.trim();
+  };
+  const photos = event.gallery?.photos || [];
+  const byId = new Map(photos.map((photo) => [String(photo._id), photo]));
+  let ordered = photos;
+  if (input.order !== undefined) {
+    if (!Array.isArray(input.order) || input.order.length !== photos.length || new Set(input.order).size !== photos.length || input.order.some((photoId) => !byId.has(String(photoId)))) throw fail(409, "The gallery changed in another tab. Reload before saving.");
+    ordered = input.order.map((photoId) => byId.get(String(photoId)));
+  }
+  if (input.captions !== undefined) {
+    if (!input.captions || typeof input.captions !== "object" || Array.isArray(input.captions)) throw fail(400, "Check the captions.");
+    for (const [photoId, caption] of Object.entries(input.captions)) {
+      if (!byId.has(photoId)) throw fail(409, "The gallery changed in another tab. Reload before saving.");
+      byId.get(photoId).caption = text(caption, "caption");
+    }
+  }
+  if (input.visible !== undefined && typeof input.visible !== "boolean") throw fail(400, "Choose whether guests see the gallery.");
+  if (input.layout !== undefined && !GALLERY_LAYOUTS.includes(input.layout)) throw fail(400, "Choose slideshow, grid or masonry.");
+  const settings = { heading: text(input.heading, "heading"), subheading: text(input.subheading, "subheading") };
+  event.gallery = {
+    photos: ordered.map((photo) => photo.toObject()),
+    ...(input.visible === false || (input.visible === undefined && event.gallery?.hidden) ? { hidden: true } : {}),
+    ...((settings.heading ?? event.gallery?.heading) ? { heading: settings.heading ?? event.gallery.heading } : {}),
+    ...((settings.subheading ?? event.gallery?.subheading) ? { subheading: settings.subheading ?? event.gallery.subheading } : {}),
+    ...((input.layout ?? event.gallery?.layout) ? { layout: input.layout ?? event.gallery.layout } : {}),
+  };
+  return saveRevisioned(event, input.revision);
+}
+// Replacing a photo keeps its place and caption; the old file is removed afterwards.
+async function replacePhoto(accountId, id, photoId, input) {
+  only(input, ["image"]);
+  const image = parseImageUpload(input.image);
+  const event = await ready(accountId, id);
+  requireFeature(event, "gallery");
+  const photo = mongoose.isValidObjectId(photoId) && event.gallery?.photos?.find((item) => String(item._id) === String(photoId));
+  if (!photo) throw fail(404, "Photo not found.");
+  const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/events/${id}` });
+  const updated = await EventWorkspace.findOneAndUpdate(
+    { _id: id, ownerUserId: accountId, dataSource: "workspace", "gallery.photos._id": photo._id, "gallery.photos.storageId": photo.storageId },
+    { $set: { "gallery.photos.$[item].url": stored.url, "gallery.photos.$[item].storageId": stored.storageId }, $inc: { __v: 1 } },
+    { arrayFilters: [{ "item._id": photo._id, "item.storageId": photo.storageId }], returnDocument: "after", runValidators: true },
+  );
+  if (!updated) { await mediaStorage().destroy(stored.storageId).catch(() => {}); throw fail(409, "The gallery changed in another tab. Reload before saving."); }
+  await mediaStorage().destroy(photo.storageId).catch((error) => console.warn("Event gallery storage cleanup failed:", error.message));
+  return response(keepEntitlement(event, updated));
+}
+
+module.exports = { contentView, getContent, saveSchedule, saveFaq, saveGifts, saveWishSettings, listWishes, moderateWish, publicContent, addPhoto, removePhoto, saveGallery, replacePhoto };

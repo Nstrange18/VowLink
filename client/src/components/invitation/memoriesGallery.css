@@ -1,0 +1,66 @@
+/* Gallery & Memories (shared by the original wedding page and event guest pages).
+   Colours come from variables so each page keeps its own look:
+   --mem-accent, --mem-surface, --mem-frame, --mem-border, --mem-muted. */
+.memories-section { --mem-accent-c: var(--mem-accent, var(--event-gold, #D8B76A)); display:flex; flex-direction:column; align-items:center; min-width:0; }
+.memories-kicker { margin:0 0 8px; color:var(--mem-accent-c); font-size:12px; letter-spacing:.35em; text-transform:uppercase; text-align:center; }
+.memories-heading { margin:0 0 8px; text-align:center; }
+.memories-subheading { margin:0 auto 8px; max-width:34rem; color:var(--mem-muted, inherit); opacity:.8; text-align:center; font-size:15px; line-height:1.6; }
+.memories-heading + .memories-card, .memories-subheading + .memories-card, .memories-heading + .memories-tiles, .memories-subheading + .memories-tiles { margin-top:24px; }
+
+.memories-card { width:100%; max-width:42rem; padding:12px; border:1px solid var(--mem-border, rgba(255,255,255,.1)); border-radius:24px; background:var(--mem-surface, #070A13); overflow:hidden; }
+@media (min-width:640px) { .memories-card { padding:16px; } }
+.memories-frame { position:relative; width:100%; aspect-ratio:4 / 5; border-radius:16px; overflow:hidden; background:var(--mem-frame, rgba(255,255,255,.05)); }
+@media (min-width:640px) { .memories-frame { aspect-ratio:16 / 11; } }
+/* The original crossfade: the next photo fades in while settling from a slight zoom. */
+.memories-slide { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.05); transition:opacity .7s ease, transform .7s ease; pointer-events:none; z-index:0; }
+.memories-slide.is-current { opacity:1; transform:scale(1); z-index:1; }
+.memories-shade { position:absolute; inset-inline:0; z-index:2; pointer-events:none; }
+.memories-shade.is-top { top:0; height:7rem; background:linear-gradient(to bottom, rgba(0,0,0,.5), transparent); }
+.memories-shade.is-bottom { bottom:0; height:9rem; background:linear-gradient(to top, rgba(0,0,0,.68), transparent); }
+.memories-counter { position:absolute; left:16px; top:16px; z-index:3; display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border:1px solid rgba(255,255,255,.15); border-radius:999px;
+  background:rgba(0,0,0,.45); color:rgba(255,255,255,.9); font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; backdrop-filter:blur(12px); }
+.memories-counter svg { width:14px; height:14px; color:var(--mem-accent-c); }
+.memories-control { position:absolute; top:50%; z-index:3; display:grid; place-items:center; width:44px; height:44px; border:1px solid rgba(255,255,255,.15); border-radius:999px; background:rgba(0,0,0,.6);
+  color:rgba(255,255,255,.75); cursor:pointer; transform:translateY(-50%); transition:background-color .2s, border-color .2s, color .2s, transform .2s; }
+.memories-control svg { width:20px; height:20px; }
+.memories-control:hover, .memories-control:focus-visible { color:var(--mem-accent-c); border-color:color-mix(in srgb, var(--mem-accent-c) 45%, transparent); background:color-mix(in srgb, var(--mem-accent-c) 20%, rgba(0,0,0,.6)); }
+.memories-control.is-prev { left:12px; } .memories-control.is-next { right:12px; }
+.memories-foot { position:absolute; left:16px; right:16px; bottom:16px; z-index:3; display:grid; gap:10px; }
+.memories-caption { margin:0; color:#fff; font:italic 500 17px/1.4 'Cormorant Garamond', Georgia, serif; text-shadow:0 1px 6px rgba(0,0,0,.55); animation:memories-rise .6s ease both; }
+.memories-progress { display:flex; gap:6px; }
+.memories-progress button { flex:1; height:6px; min-width:0; padding:0; border:0; border-radius:999px; background:rgba(255,255,255,.3); cursor:pointer; transition:background-color .3s; }
+.memories-progress button:hover { background:rgba(255,255,255,.55); }
+.memories-progress button.is-current { background:var(--mem-accent-c); }
+.memories-thumbs { display:flex; gap:10px; margin-top:16px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+@media (min-width:640px) { .memories-thumbs { justify-content:center; } }
+.memories-thumbs::-webkit-scrollbar { display:none; }
+.memories-thumbs button { flex:none; width:56px; height:56px; padding:0; border:1px solid var(--mem-border, rgba(255,255,255,.1)); border-radius:12px; overflow:hidden; background:rgba(255,255,255,.06); opacity:.55; cursor:pointer; transition:opacity .2s, border-color .2s, box-shadow .2s; }
+.memories-thumbs button:hover { opacity:.9; }
+.memories-thumbs button.is-current { opacity:1; border-color:var(--mem-accent-c); box-shadow:0 0 0 3px color-mix(in srgb, var(--mem-accent-c) 16%, transparent); }
+.memories-thumbs img { width:100%; height:100%; object-fit:cover; display:block; }
+
+/* Grid and masonry: photos rise in one after another as the section appears. */
+.memories-tiles { list-style:none; margin:0; padding:0; width:100%; max-width:56rem; }
+.memories-tiles.is-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+@media (min-width:720px) { .memories-tiles.is-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; } }
+.memories-tiles.is-masonry { columns:2; column-gap:10px; }
+@media (min-width:720px) { .memories-tiles.is-masonry { columns:3; column-gap:14px; } }
+.memories-tiles li { animation:memories-rise .7s ease both; animation-delay:calc(var(--i, 0) * 70ms); }
+.memories-tiles.is-masonry li { break-inside:avoid; margin-bottom:10px; }
+@media (min-width:720px) { .memories-tiles.is-masonry li { margin-bottom:14px; } }
+.memories-tiles figure { position:relative; margin:0; border-radius:14px; overflow:hidden; border:1px solid var(--mem-border, rgba(255,255,255,.1)); background:var(--mem-frame, rgba(255,255,255,.05)); }
+.memories-tiles img { display:block; width:100%; transition:transform .7s ease; }
+.memories-tiles.is-grid img { aspect-ratio:1; object-fit:cover; }
+.memories-tiles figure:hover img { transform:scale(1.04); }
+.memories-tiles figcaption { position:absolute; inset:auto 0 0; padding:26px 12px 10px; color:#fff; font:italic 500 15px/1.35 'Cormorant Garamond', Georgia, serif; background:linear-gradient(to top, rgba(0,0,0,.66), transparent); }
+@keyframes memories-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) {
+  .memories-slide, .memories-tiles img { transition:opacity .2s ease; transform:none !important; }
+  .memories-caption, .memories-tiles li { animation:none; }
+}
+
+/* Pages style every button (padding, minimum height, corners); keep the gallery's own shapes. */
+.memories-section button { min-height:0; min-width:0; margin:0; font:inherit; letter-spacing:normal; text-transform:none; box-shadow:none; }
+.memories-section .memories-control { width:44px; height:44px; padding:0; border-radius:999px; }
+.memories-section .memories-progress button { height:6px; padding:0; border-radius:999px; }
+.memories-section .memories-thumbs button { width:56px; height:56px; padding:0; border-radius:12px; }

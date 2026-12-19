@@ -136,6 +136,8 @@ router.patch("/:id/wishes/:wishId", handle(req => content.moderateWish(req.user.
 const uploadLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: { message: "Too many uploads. Please try again later." } });
 router.post("/:id/gallery", uploadLimit, handle(req => content.addPhoto(req.user.id, req.params.id, req.body), 201));
 router.delete("/:id/gallery/:photoId", handle(req => content.removePhoto(req.user.id, req.params.id, req.params.photoId)));
+router.put("/:id/gallery", handle(req => content.saveGallery(req.user.id, req.params.id, req.body)));
+router.put("/:id/gallery/:photoId/image", uploadLimit, handle(req => content.replacePhoto(req.user.id, req.params.id, req.params.photoId, req.body)));
 // Organizer photo or artwork on the invitation card (one per event).
 const invitationPhoto = require("../services/workspaceInvitationPhoto");
 router.put("/:id/invitation/photo", uploadLimit, handle(req => invitationPhoto.setInvitationPhoto(req.user.id, req.params.id, req.body)));

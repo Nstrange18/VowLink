@@ -88,7 +88,6 @@ const InvitePage = ({ setThemePreference }) => {
 
   // Premium state features
   const [showSpotifyPlayer, setShowSpotifyPlayer] = useState(false);
-  const [galleryIndex, setGalleryIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [audioReady, setAudioReady] = useState(false); // true once browser can start playing
@@ -333,16 +332,6 @@ const InvitePage = ({ setThemePreference }) => {
     };
   }, [isPlaying, isOpen]);
 
-  // Autoplay slideshow for the love story gallery
-  useEffect(() => {
-    if (galleryPhotos.length <= 1) return;
-    const interval = setInterval(() => {
-      setGalleryIndex((prev) =>
-        prev === galleryPhotos.length - 1 ? 0 : prev + 1,
-      );
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [galleryPhotos]);
 
   // Handle page scroll to show/hide the floating scroll down indicator
   // Pill persists until the user reaches the bottom of the page
@@ -2109,8 +2098,8 @@ const InvitePage = ({ setThemePreference }) => {
         {galleryPhotos.length > 0 && (
           <GallerySection
             galleryPhotos={galleryPhotos}
-            galleryIndex={galleryIndex}
-            setGalleryIndex={setGalleryIndex}
+            galleryCaptions={invitation.userId?.galleryCaptions}
+            settings={invitation.userId?.gallerySettings}
           />
         )}
 

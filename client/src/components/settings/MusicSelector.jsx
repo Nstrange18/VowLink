@@ -2,6 +2,7 @@ import React from "react";
 import { toast } from "../../utils/toast";
 import { useSettings } from "../../context/SettingsContext";
 import { Icon } from "@iconify/react";
+import MemoriesGallery, { GALLERY_LAYOUTS, legacyGalleryPhotos } from "../invitation/MemoriesGallery";
 
 const CURATED_SOUNDTRACKS = [
   {
@@ -45,6 +46,12 @@ const CURATED_SOUNDTRACKS = [
 const MusicSelector = () => {
   const {
     galleryPhotos,
+    gallerySettings,
+    setGallerySettings,
+    galleryCaptions,
+    replaceGalleryPhoto,
+    moveGalleryPhoto,
+    setGalleryCaption,
     musicUrl,
     setMusicUrl,
     localAudioUrl,
@@ -112,7 +119,7 @@ const MusicSelector = () => {
       {/* Photo Gallery */}
       <div className="p-5 rounded-2xl border border-white/10 bg-[#0D1220] space-y-6">
         <div className="flex justify-between items-center">
-          <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">5. Love Story Photo Gallery</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">5. Gallery &amp; Memories</h3>
           {isFree && (
             <span className="text-[9px] uppercase font-bold tracking-wider text-white/30 bg-white/5 px-2 py-0.5 rounded">
               Locked
@@ -137,22 +144,83 @@ const MusicSelector = () => {
             {isPro ? "Upload up to 15 high-res photos." : isPlus ? "Upload up to 5 photos." : "Gallery is locked. Upgrade to Plus/Pro."}
           </p>
 
-          {/* Photos grid */}
+          {/* Photos, in guest order, with captions */}
           {galleryPhotos.length > 0 && (
-            <div className="grid grid-cols-3 gap-3 mt-4">
-              {galleryPhotos.map((photo, index) => (
-                <div key={index} className="h-16 rounded-xl border border-white/10 overflow-hidden relative group">
-                  <img src={photo} alt={`Couple ${index + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removePhoto(index)}
-                    className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-black/70 text-red-200 hover:bg-red-300 flex items-center justify-center transition shadow-lg md:opacity-0 md:group-hover:opacity-100 cursor-pointer text-[10px] font-bold"
-                    title="Delete photo"
-                  >
-                    <Icon icon="lucide:trash-2" className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
+            <ol className="mt-4 space-y-3">
+              {galleryPhotos.map((photo, index) => {
+                const caption = galleryCaptions.find((item) => item.url === photo)?.caption || "";
+                return (
+                  <li key={`${photo}-${index}`} className="flex gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
+                    <img src={photo} alt={caption || `Gallery photo ${index + 1}`} className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <label className="block text-[10px] uppercase tracking-wider text-white/45">
+                        Caption for photo {index + 1} (optional)
+                        <input
+                          type="text"
+                          maxLength={140}
+                          disabled={isFree}
+                          value={caption}
+                          onChange={(e) => setGalleryCaption(photo, e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" disabled={isFree || index === 0} onClick={() => moveGalleryPhoto(index, -1)} aria-label={`Move photo ${index + 1} earlier`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-up" className="h-3.5 w-3.5" /></button>
+                        <button type="button" disabled={isFree || index === galleryPhotos.length - 1} onClick={() => moveGalleryPhoto(index, 1)} aria-label={`Move photo ${index + 1} later`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-down" className="h-3.5 w-3.5" /></button>
+                        <label className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] ${isFree ? "pointer-events-none opacity-30" : ""}`}>
+                          <Icon icon="lucide:replace" className="h-3.5 w-3.5" />Replace
+                          <input type="file" accept="image/*" className="sr-only" disabled={isFree} aria-label={`Replace photo ${index + 1}`} onChange={(e) => { replaceGalleryPhoto(index, e.target.files?.[0]); e.target.value = ""; }} />
+                        </label>
+                        <button type="button" onClick={() => removePhoto(index)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-red-200/80 transition hover:border-red-300/50 hover:text-red-200"><Icon icon="lucide:trash-2" className="h-3.5 w-3.5" />Remove</button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+
+        {/* Section heading, layout and visibility */}
+        <div className="space-y-4 border-t border-white/5 pt-4">
+          <label className="flex items-center justify-between gap-3 text-xs text-white/80">
+            <span>Show the gallery on the invitation</span>
+            <input type="checkbox" role="switch" disabled={isFree} checked={gallerySettings.visible} onChange={(e) => setGallerySettings((value) => ({ ...value, visible: e.target.checked }))} className="h-5 w-9 accent-[#D8B76A]" />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-[10px] uppercase tracking-wider text-white/45">
+              Section heading
+              <input type="text" maxLength={60} disabled={isFree} placeholder="Our Gallery" value={gallerySettings.heading}
+                onChange={(e) => setGallerySettings((value) => ({ ...value, heading: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
+              <span className="mt-1 block normal-case tracking-normal text-white/30">{gallerySettings.heading ? `${gallerySettings.heading.length} / 60` : "Guests see “Love Story · Our Gallery” until you write your own, such as Our Memories."}</span>
+            </label>
+            <label className="block text-[10px] uppercase tracking-wider text-white/45">
+              Line under the heading (optional)
+              <input type="text" maxLength={120} disabled={isFree} value={gallerySettings.subheading}
+                onChange={(e) => setGallerySettings((value) => ({ ...value, subheading: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
+            </label>
+          </div>
+          <div role="radiogroup" aria-label="Gallery layout" className="flex flex-wrap gap-2">
+            {GALLERY_LAYOUTS.map(([key, title, icon]) => (
+              <label key={key} className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs transition ${gallerySettings.layout === key ? "border-[#D8B76A] bg-[#D8B76A]/10 text-[#D8B76A]" : "border-white/10 text-white/70 hover:border-white/25"} ${isFree ? "pointer-events-none opacity-40" : ""}`}>
+                <input type="radio" name="legacy-gallery-layout" value={key} disabled={isFree} checked={gallerySettings.layout === key} onChange={() => setGallerySettings((value) => ({ ...value, layout: key }))} className="sr-only" />
+                <Icon icon={icon} className="h-3.5 w-3.5" />{title}
+              </label>
+            ))}
+          </div>
+          {galleryPhotos.length > 0 && (
+            <div className={`rounded-2xl border border-white/10 bg-[#090D19] px-3 py-8 ${gallerySettings.visible ? "" : "opacity-45"}`} aria-label="Guest preview">
+              <p className="mb-4 text-center text-[10px] uppercase tracking-widest text-white/35">{gallerySettings.visible ? "Guest preview" : "Hidden from guests"}</p>
+              <MemoriesGallery
+                photos={legacyGalleryPhotos(galleryPhotos, galleryCaptions)}
+                kicker={gallerySettings.heading ? "" : "Love Story"}
+                heading={gallerySettings.heading || "Our Gallery"}
+                subheading={gallerySettings.subheading}
+                layout={gallerySettings.layout}
+                headingClassName="font-serif text-2xl text-white"
+              />
             </div>
           )}
         </div>

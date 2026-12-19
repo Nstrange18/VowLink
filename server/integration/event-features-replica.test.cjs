@@ -47,7 +47,7 @@ async function owner(email) {
 }
 async function readyEvent(user, type, title = `Synthetic ${type}`, tier = "pro") {
   const event = await Workspace.create({ ownerUserId: user._id, type, setupState: "ready", shared: { title, eventDate: "2031-07-02", timezone: "Africa/Lagos", locationState: "to_be_announced" },
-    [type]: type === "wedding" ? { partner1Name: "Ada", partner2Name: "Tobi" } : { honoreeName: "Robin", organizerName: "Pat" },
+    ...(type === "wedding" ? { wedding: { partner1Name: "Ada", partner2Name: "Tobi" } } : type === "birthday" ? { birthday: { honoreeName: "Robin", organizerName: "Pat" } } : { host: { hostName: "Northline Labs", ...(type === "custom" ? { customCategory: "Book club" } : {}) } }),
     invitationSettings: { template: "minimalist", accent: "#96702e", message: "Celebrate with us.", published: true } });
   if (tier) await grant(event, tier);
   return event;
@@ -189,13 +189,60 @@ test("gallery stays gated without an entitlement and validates, limits and clean
     assert.equal(stored.length - destroyed.length - kept, 15, "over-limit uploads are removed from storage");
     const guest = await addGuest(user, event);
     const publicGallery = (await request(server).get(`/public-events/invitations/${guest.token}`)).body.content.gallery;
-    assert.equal(publicGallery.length, 15); assert.deepEqual(Object.keys(publicGallery[0]), ["url"]);
+    assert.equal(publicGallery.length, 15); assert.deepEqual(Object.keys(publicGallery[0]), ["url", "caption"]);
     const photo = saved.gallery.photos[0];
     assert.equal((await as(request(server).delete(`/events/${event._id}/gallery/${photo._id}`), other.token)).status, 404);
     response = await as(request(server).delete(`/events/${event._id}/gallery/${photo._id}`), token);
     assert.equal(response.status, 200); assert.equal(response.body.content.gallery.photos.length, 14);
     assert.equal(destroyed.at(-1), photo.storageId);
   }
+});
+
+test("Gallery & Memories: headings by event type, captions, order, layout, visibility and replacement", async () => {
+  const { user, token } = await owner("memories-owner@example.test");
+  const other = await owner("memories-other@example.test");
+  const headings = { wedding: "Our Memories", birthday: "Through the Years", conference: "Event Highlights", custom: "Gallery" };
+  for (const [type, heading] of Object.entries(headings)) {
+    const typed = await readyEvent(user, type, `${type} memories`, "plus");
+    const content = (await as(request(server).get(`/events/${typed._id}/content`), token)).body.content.gallery;
+    assert.equal(content.defaultHeading, heading, type); assert.equal(content.layout, "slideshow"); assert.equal(content.visible, true);
+  }
+  const event = await readyEvent(user, "birthday", "Memories", "pro");
+  for (let i = 0; i < 3; i += 1) assert.equal((await as(request(server).post(`/events/${event._id}/gallery`), token).send({ image: PNG })).status, 201);
+  let content = (await as(request(server).get(`/events/${event._id}/content`), token)).body;
+  const ids = content.content.gallery.photos.map((photo) => photo.id);
+  const save = (body, as2 = token) => as(request(server).put(`/events/${event._id}/gallery`), as2).send({ revision: content.event.revision, ...body });
+  // A stale order (missing or unknown photos) is refused; another account cannot save.
+  assert.equal((await save({ order: ids.slice(0, 2) })).status, 409);
+  assert.equal((await save({ order: [...ids.slice(0, 2), "64b000000000000000000000"] })).status, 409);
+  assert.equal((await save({ layout: "carousel" })).status, 400);
+  assert.equal((await save({ heading: "x".repeat(61) })).status, 400);
+  assert.equal((await save({ storageId: "evil" })).status, 400);
+  assert.equal((await save({ layout: "grid" }, other.token)).status, 404);
+  const saved = await save({ visible: true, heading: "Thirty years of Robin", subheading: "From the first steps", layout: "masonry", order: [ids[2], ids[0], ids[1]], captions: { [ids[2]]: "Lagos, 1996", [ids[0]]: "  " } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const gallery = saved.body.content.gallery;
+  assert.deepEqual(gallery.photos.map((photo) => photo.id), [ids[2], ids[0], ids[1]]);
+  assert.equal(gallery.photos[0].caption, "Lagos, 1996"); assert.equal(gallery.photos[1].caption, "");
+  assert.equal(gallery.heading, "Thirty years of Robin"); assert.equal(gallery.layout, "masonry");
+  const guest = await addGuest(user, event);
+  let guestView = (await request(server).get(`/public-events/invitations/${guest.token}`)).body.content;
+  assert.deepEqual(guestView.gallerySection, { heading: "Thirty years of Robin", subheading: "From the first steps", layout: "masonry" });
+  assert.equal(guestView.gallery[0].caption, "Lagos, 1996"); assert.equal(guestView.gallery.length, 3);
+  // Replacing keeps the place and caption and removes the old file; another account cannot.
+  const before = (await Workspace.findById(event._id)).gallery.photos[0];
+  assert.equal((await as(request(server).put(`/events/${event._id}/gallery/${before._id}/image`), other.token).send({ image: PNG })).status, 404);
+  const replaced = await as(request(server).put(`/events/${event._id}/gallery/${before._id}/image`), token).send({ image: PNG });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+  const after = (await Workspace.findById(event._id)).gallery.photos[0];
+  assert.equal(String(after._id), String(before._id)); assert.equal(after.caption, "Lagos, 1996"); assert.notEqual(after.storageId, before.storageId);
+  assert.equal(destroyed.at(-1), before.storageId);
+  // Hiding the section removes it from the guest page but keeps the photos.
+  content = (await as(request(server).get(`/events/${event._id}/content`), token)).body;
+  assert.equal((await save({ visible: false })).status, 200);
+  guestView = (await request(server).get(`/public-events/invitations/${guest.token}`)).body.content;
+  assert.deepEqual(guestView.gallery, []);
+  assert.equal((await Workspace.findById(event._id)).gallery.photos.length, 3);
 });
 
 test("event check-in enforces entitlement, RSVP eligibility, PIN authority and duplicate prevention", async () => {

@@ -386,3 +386,22 @@ html.vowlink-light .event-plan-badge { color:#fffdf7; }
 .event-lifecycle-notice svg { flex:none; width:18px; height:18px; margin-top:2px; color:var(--accent, #b8954a); }
 .event-lifecycle-notice.is-cancelled { border-color:color-mix(in srgb, #c0392b 45%, var(--event-border)); }
 .event-lifecycle-notice.is-cancelled svg { color:#c0392b; }
+
+/* Gallery & Memories editor */
+.event-gallery-fields { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+.event-gallery-layouts { display:flex; flex-wrap:wrap; gap:8px; }
+.event-gallery-layouts label { position:relative; display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border:1px solid var(--event-border); border-radius:999px; cursor:pointer; color:var(--event-text); }
+.event-gallery-layouts label.is-selected { border-color:var(--event-gold); background:color-mix(in srgb, var(--event-gold) 12%, transparent); }
+.event-gallery-layouts input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.event-gallery-layouts label:has(input:focus-visible) { outline:2px solid var(--event-gold); outline-offset:2px; }
+.event-gallery-list { list-style:none; margin:0; padding:0; display:grid; gap:12px; }
+.event-gallery-list li { display:grid; grid-template-columns:88px minmax(0, 1fr); gap:14px; align-items:center; padding:10px; border:1px solid var(--event-border); border-radius:12px; }
+.event-gallery-list img { width:88px; height:88px; object-fit:cover; border-radius:10px; display:block; }
+.event-gallery-item { display:grid; gap:8px; min-width:0; }
+.event-gallery-item label { display:grid; gap:6px; font-size:13px; }
+.event-gallery-item .event-inline-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.event-gallery-item .event-inline-actions button { display:inline-flex; align-items:center; gap:6px; }
+@media (max-width:520px) { .event-gallery-list li { grid-template-columns:64px minmax(0, 1fr); } .event-gallery-list img { width:64px; height:64px; } }
+.event-gallery-preview .is-muted { opacity:.45; filter:grayscale(.4); }
+.event-public-section.event-memories > .memories-heading { font:500 30px/1.2 'Cormorant Garamond',Georgia,serif; }
+.event-memories { --mem-surface:var(--event-tint, rgba(255,255,255,.04)); --mem-border:var(--event-border, rgba(255,255,255,.1)); --mem-frame:var(--event-tint, rgba(255,255,255,.05)); }

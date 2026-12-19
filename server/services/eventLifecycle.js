@@ -141,7 +141,7 @@ async function exportData(accountId, id) {
     format: "vowlink-event-export-v1",
     event: { id: String(event._id), type: event.type, title: event.shared?.title, details: event.shared, wedding: event.wedding, birthday: event.birthday, host: event.host,
       schedule: event.schedule || [], faq: event.faq || null, gifts: event.gifts || null, lifecycle: L.summary(event),
-      gallery: (event.gallery?.photos || []).map((p) => ({ url: p.url, addedAt: p.addedAt })), invitationPhoto: event.invitationSettings?.photo?.url || null },
+      gallery: (event.gallery?.photos || []).map((p) => ({ url: p.url, caption: p.caption || "", addedAt: p.addedAt })), invitationPhoto: event.invitationSettings?.photo?.url || null },
     guests: guests.map((g) => {
       const r = responseBy.get(String(g._id));
       return { name: g.guestName, phone: g.phoneNumber || "", email: g.email || "", group: g.group || "", category: g.category, allowedGuests: g.allowedGuests, source: g.source,

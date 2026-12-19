@@ -1,0 +1,153 @@
+// Real MongoDB (replica set) integration tests for the original wedding dashboard:
+// designs open on every plan, the Slideshow of Memories settings, the guest-link edit
+// allow-list and gallery photo ownership (19 December 2026).
+// Run from server/: node --test integration/original-dashboard-replica.test.cjs
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const net = require("node:net");
+const http = require("node:http");
+
+for (const key of Object.keys(process.env)) {
+  if (!/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOME|NODE_TEST_CONTEXT)$/i.test(key)) delete process.env[key];
+}
+Object.assign(process.env, { NODE_ENV: "test", JWT_SECRET: crypto.randomBytes(32).toString("hex"), JWT_REFRESH_SECRET: crypto.randomBytes(32).toString("hex"), PUBLIC_SITE_URL: "https://vowlink.example" });
+let externalAttempts = 0;
+const originalConnect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (...args) {
+  const options = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const host = typeof options === "object" ? options.host : args[1];
+  if (!["127.0.0.1", "localhost", "::1"].includes(host)) { externalAttempts++; throw new Error("Integration tests block external TCP."); }
+  return originalConnect.apply(this, args);
+};
+const originalFetch = globalThis.fetch;
+globalThis.fetch = () => { externalAttempts++; throw new Error("Integration tests block fetch."); };
+
+const mongoose = require("mongoose");
+const jwt = require("jsonwebtoken");
+const express = require("express");
+const request = require("supertest");
+const { startLocalReplica } = require("../scripts/local-replica.cjs");
+let replica, server, User, Invitation;
+// The photo delete route asks Cloudinary to remove the file; record the calls instead.
+const destroyedFiles = [];
+
+const token = (user) => jwt.sign({ id: user._id, email: user.email, role: "user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+const as = (req, user) => req.set("Authorization", `Bearer ${token(user)}`);
+const couple = (email, extra = {}) => User.create({ email, password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", weddingDate: new Date("2031-06-01T00:00:00Z"), ...extra });
+
+before(async () => {
+  replica = await startLocalReplica({ database: "vowlink_original_dashboard_integration" });
+  await mongoose.connect(replica.uri, { serverSelectionTimeoutMS: 10000 });
+  User = require("../models/User"); Invitation = require("../models/Invitation");
+  await Promise.all([User.init(), Invitation.init()]);
+  const cloudinary = require("cloudinary").v2;
+  cloudinary.uploader.destroy = async (publicId) => { destroyedFiles.push(publicId); return { result: "ok" }; };
+  const app = express();
+  app.use(express.json({ limit: "2mb" }));
+  app.use("/auth", require("../routes/authRoutes"));
+  app.use("/invitations", require("../routes/invitationRoutes"));
+  server = http.createServer(app);
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+}, { timeout: 60000 });
+after(async () => {
+  try {
+    if (server?.listening) await new Promise((resolve) => server.close(resolve));
+    await mongoose.disconnect(); await replica?.stop();
+    assert.equal(externalAttempts, 0, "No external service calls are permitted.");
+  } finally { net.Socket.prototype.connect = originalConnect; globalThis.fetch = originalFetch; }
+});
+
+test("every design, lettering and text colour is open on every plan, including free preparation", async () => {
+  const pro = "/Pro Plans Vowlink/ChatGPT Image Jun 25, 2026, 01_11_17 PM (1).webp";
+  for (const tier of ["unpaid", "free", "plus", "pro"]) {
+    const user = await couple(`designs-${tier}@example.test`, { tier });
+    for (const body of [{ cardTheme: "stardust" }, { cardTheme: "forest" }, { cardTheme: "navy" }, { cardTheme: "custom", customCardBg: pro }]) {
+      const response = await as(request(server).put("/auth/me"), user).send({ ...body, customFontFamily: "script", customTextColor: "#a8566a" });
+      assert.equal(response.status, 200, `${tier} ${JSON.stringify(body)}: ${JSON.stringify(response.body)}`);
+    }
+    const saved = await User.findById(user._id).lean();
+    assert.equal(saved.cardTheme, "custom"); assert.equal(saved.customCardBg, pro);
+    assert.equal(saved.customFontFamily, "script"); assert.equal(saved.customTextColor, "#a8566a");
+    assert.equal((await as(request(server).put("/auth/me"), user).send({ cardTheme: "not-a-theme" })).status, 400);
+  }
+  // Features other than design keep their plans: Classic still cannot add music or gallery photos.
+  const classic = await couple("designs-classic-features@example.test", { tier: "free" });
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ musicUrl: "https://media.example/song.mp3" })).status, 403);
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ galleryPhotos: ["https://media.example/a.webp"] })).status, 403);
+});
+
+test("Slideshow of Memories: Plus and Pro set heading, layout, visibility and captions; guests receive them; Classic keeps what it has", async () => {
+  const photos = ["https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/a.webp", "https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/b.webp"];
+  const plus = await couple("memories-plus@example.test", { tier: "plus", galleryPhotos: photos });
+  const response = await as(request(server).put("/auth/me"), plus).send({
+    galleryPhotos: [photos[1], photos[0]],
+    gallerySettings: { visible: true, heading: "Our Memories", subheading: "Ten years together", layout: "grid" },
+    galleryCaptions: [{ url: photos[0], caption: "First date" }, { url: "https://elsewhere.example/x.webp", caption: "not ours" }, { url: photos[1], caption: "  " }],
+  });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const saved = await User.findById(plus._id).lean();
+  assert.deepEqual(saved.galleryPhotos, [photos[1], photos[0]]);
+  assert.deepEqual(saved.gallerySettings, { heading: "Our Memories", subheading: "Ten years together", layout: "grid" });
+  assert.deepEqual(saved.galleryCaptions, [{ url: photos[0], caption: "First date" }]);
+  await Invitation.create({ userId: plus._id, guestName: "Memories guest", slug: "memories-guest", greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
+  const guestView = (await request(server).get("/invitations/slug/memories-guest")).body;
+  const host = guestView.data?.userId || guestView.userId || guestView.invitation?.userId;
+  assert.ok(host, JSON.stringify(Object.keys(guestView)));
+  assert.equal(host.gallerySettings.heading, "Our Memories"); assert.equal(host.galleryCaptions[0].caption, "First date");
+  // Hiding keeps the photos.
+  assert.equal((await as(request(server).put("/auth/me"), plus).send({ gallerySettings: { visible: false } })).status, 200);
+  const hidden = await User.findById(plus._id).lean();
+  assert.equal(hidden.gallerySettings.hidden, true); assert.equal(hidden.galleryPhotos.length, 2);
+  // Classic cannot change gallery settings, but saving unchanged settings is fine.
+  const classic = await couple("memories-classic@example.test", { tier: "free" });
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ gallerySettings: { visible: true, heading: "", layout: "slideshow" } })).status, 200);
+  assert.equal((await as(request(server).put("/auth/me"), classic).send({ gallerySettings: { heading: "Our Memories" } })).status, 403);
+});
+
+test("gallery photos can only be deleted by the couple whose gallery holds them", async () => {
+  const photo = "https://res.cloudinary.com/demo/image/upload/v1/vowlink/couples/victim.webp";
+  const owner = await couple("photo-owner@example.test", { tier: "pro", galleryPhotos: [photo], galleryCaptions: [{ url: photo, caption: "Ours" }] });
+  const intruder = await couple("photo-intruder@example.test", { tier: "pro" });
+  const attempt = await as(request(server).delete("/auth/gallery-photo"), intruder).send({ photoUrl: photo });
+  assert.equal(attempt.status, 404);
+  assert.equal(destroyedFiles.length, 0, "no file was deleted");
+  assert.deepEqual((await User.findById(owner._id).lean()).galleryPhotos, [photo]);
+  const own = await as(request(server).delete("/auth/gallery-photo"), owner).send({ photoUrl: photo });
+  assert.equal(own.status, 200);
+  assert.deepEqual(destroyedFiles, ["vowlink/couples/victim"]);
+  const after = await User.findById(owner._id).lean();
+  assert.deepEqual(after.galleryPhotos, []); assert.deepEqual(after.galleryCaptions, []);
+});
+
+test("editing a guest link changes only the allowed fields, and only on the couple's own links", async () => {
+  const owner = await couple("links-owner@example.test", { tier: "pro" });
+  const other = await couple("links-other@example.test", { tier: "pro" });
+  const link = await Invitation.create({ userId: owner._id, guestName: "Original guest", slug: "original-guest-link", greeting: "Dear", customMessage: "Join us", allowedGuests: 2,
+    checkInToken: "synthetic-check-in-token", hasRSVPed: false });
+  const before = await Invitation.findById(link._id).lean();
+  const response = await as(request(server).put(`/invitations/${link._id}`), owner).send({
+    guestName: "  Renamed guest ", greeting: "Hello", customMessage: "See you there", allowedGuests: 3, category: "Family", phoneNumber: "+2348000000002", senderGroup: "bride",
+    // None of these may change from the browser.
+    userId: String(other._id), slug: "stolen-slug", checkInToken: "attacker-token", hasRSVPed: true, rsvpRevision: 99, checkedIn: true, checkedInAt: new Date(),
+    whatsappStatus: "delivered", whatsappMessageId: "wamid.fake", createdBy: String(other._id), _id: String(new mongoose.Types.ObjectId()),
+  });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const saved = await Invitation.findById(link._id).lean();
+  assert.equal(saved.guestName, "Renamed guest"); assert.equal(saved.greeting, "Hello"); assert.equal(saved.customMessage, "See you there");
+  assert.equal(saved.allowedGuests, 3); assert.equal(saved.category, "Family"); assert.equal(saved.phoneNumber, "+2348000000002");
+  assert.equal(saved.senderGroup, "bride"); assert.equal(saved.createdByPartner, "bride");
+  for (const field of ["userId", "slug", "checkInToken", "hasRSVPed", "rsvpRevision", "checkedIn", "checkedInAt", "whatsappStatus", "whatsappMessageId", "createdBy"]) {
+    assert.deepEqual(saved[field], before[field], `${field} must not change`);
+  }
+  // Another couple cannot edit it; bad values are refused without changing anything.
+  assert.equal((await as(request(server).put(`/invitations/${link._id}`), other).send({ guestName: "Hijacked" })).status, 404);
+  for (const body of [{ senderGroup: "admin" }, { allowedGuests: 0 }, { allowedGuests: 2.5 }, { guestName: "" }, { guestName: { $gt: "" } }, { customMessage: "x".repeat(171) }]) {
+    assert.equal((await as(request(server).put(`/invitations/${link._id}`), owner).send(body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await Invitation.findById(link._id).lean()).guestName, "Renamed guest");
+  // An unpaid account still cannot edit links.
+  const unpaid = await couple("links-unpaid@example.test", { tier: "unpaid" });
+  const unpaidLink = await Invitation.create({ userId: unpaid._id, guestName: "Unpaid guest", slug: "unpaid-guest-link", greeting: "Dear", customMessage: "Join us" });
+  assert.equal((await as(request(server).put(`/invitations/${unpaidLink._id}`), unpaid).send({ guestName: "Changed" })).status, 403);
+});
