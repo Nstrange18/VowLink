@@ -5130,5 +5130,5 @@ html:not(.vowlink-light) .event-onboarding .text-button.is-danger {
 .music-track > span { flex:1; display:grid; gap:1px; min-width:0; }
 .music-track-play { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
 .music-track-play:hover, .music-track-play:focus-visible { border-color:var(--accent); }
-.music-upload { display:grid; gap:6px; justify-items:start; }
+.music-upload { position:relative; display:grid; gap:6px; justify-items:start; }
 .btn.is-danger-text { color:var(--danger); }

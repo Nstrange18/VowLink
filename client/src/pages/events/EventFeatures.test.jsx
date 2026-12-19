@@ -130,6 +130,16 @@ test('Gallery & Memories saves heading, layout, visibility, order and captions w
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/events/B1/gallery', { revision: 3, visible: false, heading: 'Thirty years of Robin', subheading: '', layout: 'masonry', order: ['p2', 'p1'], captions: { p1: 'First steps', p2: 'Lagos' } }))
 })
 
+test('Gallery & Memories opens for an event that has no photos yet', async () => {
+  premium = true
+  const gallery = { photos: [], maxPhotos: 25, visible: true, heading: '', subheading: '', layout: 'slideshow', defaultHeading: 'Gallery' }
+  const base = api.get.getMockImplementation()
+  api.get.mockImplementation(async path => path.endsWith('/content') ? { data: { event: birthday, content: content(true, { gallery }) } } : base(path))
+  mount('/events/B1/gallery')
+  expect(await screen.findByLabelText(/^Section heading/)).toBeTruthy()
+  expect(screen.getByText(/No photos yet/)).toBeTruthy()
+})
+
 test('wish moderation approves a wish through the event-scoped endpoint', async () => {
   const user = userEvent.setup()
   api.patch.mockResolvedValue({ data: { id: 'r1', status: 'approved' } })

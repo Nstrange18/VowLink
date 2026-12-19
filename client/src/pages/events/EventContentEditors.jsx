@@ -217,7 +217,8 @@ export function GalleryManager({ id }) {
   const replaceInput = useRef(null)
   const replacing = useRef(null)
   const gallery = state?.content.gallery
-  const photoIds = gallery ? gallery.photos.map(photo => `${photo.id}:${photo.url}`).join('|') : ''
+  // Prefixed so an empty gallery still differs from "not loaded yet" and the draft gets built.
+  const photoIds = gallery ? `loaded|${gallery.photos.map(photo => `${photo.id}:${photo.url}`).join('|')}` : ''
   useEffect(() => {
     if (!gallery) return
     setDraft(current => current ? mergeGallery(current, gallery) : galleryDraft(gallery))

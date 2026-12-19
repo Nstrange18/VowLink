@@ -42,6 +42,13 @@ function Choices({ name, label, options, value, onChange, render, visual = false
   </label>)}</div>
 }
 
+// A saved photo whose file can no longer be fetched shows a clear placeholder, not its alt text.
+function PhotoThumb({ src }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span className="photo-field-thumb is-empty is-missing" role="img" aria-label="Photo could not be loaded. Replace it to fix." title="This photo could not be loaded. Replace it to fix."><Icon icon="lucide:image-off" /></span>
+  return <img className="photo-field-thumb" src={src} alt="Current invitation photo" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+}
+
 export default function EventInvitationBuilder({ initial }) {
   const isCurrent = useEventScope()
   const [event, setEvent] = useState(initial.event)
@@ -165,7 +172,7 @@ export default function EventInvitationBuilder({ initial }) {
             {!front && <div className="design-group"><p className="design-label">Imagery</p><Choices visual name="imagery" label="Imagery" options={IMAGERY} value={values.imagery} onChange={imagery => change({ imagery })} render={(key, title) => <><StyleThumb kind="imagery" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}
             <div className="design-group"><p className="design-label" id="b-photo">{ownArtwork ? 'Your artwork' : 'Your photo'}</p>
               <div className="photo-field" aria-labelledby="b-photo" aria-busy={photoBusy}>
-                {savedValues.photo?.url ? <img className="photo-field-thumb" src={savedValues.photo.url} alt="Current invitation photo" referrerPolicy="no-referrer" /> : <span className="photo-field-thumb is-empty" aria-hidden="true"><Icon icon="lucide:image" /></span>}
+                {savedValues.photo?.url ? <PhotoThumb key={savedValues.photo.url} src={savedValues.photo.url} /> : <span className="photo-field-thumb is-empty" aria-hidden="true"><Icon icon="lucide:image" /></span>}
                 <div className="photo-field-actions">
                   <label className={`btn event-upload${photoBusy ? ' is-disabled' : ''}`}><Icon icon="lucide:image-up" aria-hidden="true" />{photoBusy ? 'Working…' : savedValues.photo ? `Replace ${ownArtwork ? 'artwork' : 'photo'}` : `Upload ${ownArtwork ? 'artwork' : 'photo'}`}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={e => uploadPhoto(e.target.files?.[0])} /></label>
                   {savedValues.photo && <button type="button" className="text-button is-danger" disabled={photoBusy} onClick={removePhoto}>Remove</button>}
