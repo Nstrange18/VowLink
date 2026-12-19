@@ -121,7 +121,7 @@ describe('gallery', () => {
   it('previews this event, filters by mood and keeps the rest of the invitation when a design is chosen', () => {
     render(<Gallery />)
     expect(screen.getByRole('radio', { name: 'Neon Grid template' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /See all 40 designs and 48 originals/ }))
+    fireEvent.click(screen.getByRole('button', { name: /See all 88 designs/ }))
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'All' }))
     expect(within(dialog).getAllByRole('radio')).toHaveLength(88)

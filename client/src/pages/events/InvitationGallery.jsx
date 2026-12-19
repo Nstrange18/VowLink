@@ -55,7 +55,7 @@ export default function InvitationGallery({ event, values, onChoose, onMood, onA
   const [open, setOpen] = useState(false)
   const artwork = useRef(null)
   const ranked = useMemo(() => recommendTemplates(event, { mood: values.mood, hasPhoto: Boolean(values.photo) }).filter(({ template }) => library.includes(template)), [event, values.mood, values.photo, library])
-  const designs = library.filter(template => !template.own && !template.original).length, originals = library.filter(template => template.original).length
+  const designs = library.filter(template => !template.own).length
   // The design in use stays first and the shortlist keeps its order, so nothing jumps while choosing.
   const [pinned] = useState(values.template)
   const pin = INVITATION_TEMPLATES.find(template => template.id === pinned)
@@ -65,7 +65,7 @@ export default function InvitationGallery({ event, values, onChoose, onMood, onA
   return <>
     {event.type === 'custom' && <MoodPicker mood={values.mood} onMood={onMood} />}
     <div className="template-picker" role="radiogroup" aria-labelledby="b-template">{shown.map(({ template, reason }) => <Option key={template.id} name="template" template={template} reason={reason} event={event} values={values} onChoose={onChoose} />)}</div>
-    <button type="button" className="btn gallery-open" onClick={() => setOpen(true)}><Icon icon="lucide:layout-grid" aria-hidden="true" />See all {designs} designs{originals ? ` and ${originals} originals` : ''}</button>
+    <button type="button" className="btn gallery-open" onClick={() => setOpen(true)}><Icon icon="lucide:layout-grid" aria-hidden="true" />See all {designs} designs</button>
     {!hideArtwork && <div className="own-artwork"><span aria-hidden="true"><Icon icon="lucide:image-up" /></span>
       <p><strong>Already have a flyer or invitation?</strong><small>Upload it and guests see it whole, with your event details and RSVP underneath.</small></p>
       <label className={`btn event-upload${artworkBusy ? ' is-disabled' : ''}`}>{artworkBusy ? 'Working…' : 'Upload artwork'}<input ref={artwork} type="file" accept="image/jpeg,image/png,image/webp" disabled={artworkBusy} onChange={change => { const file = change.target.files?.[0]; artwork.current.value = ''; onArtwork(file) }} /></label></div>}
