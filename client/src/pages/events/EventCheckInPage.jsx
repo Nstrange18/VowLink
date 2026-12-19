@@ -1,5 +1,5 @@
 import Wordmark from '../../components/Wordmark'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
@@ -7,6 +7,8 @@ import './eventSetup.css'
 import './eventStudio.css'
 import { initials, LoadFailed } from './EventUi'
 import useErrorToast from '../../utils/useErrorToast'
+import useQrScanner, { tokenFrom } from '../../utils/useQrScanner'
+import '../../components/checkin/checkInMode.css'
 
 // Event-day entry for new Wedding/Birthday events. Legacy /check-in pages are untouched.
 const ACCESS_KEY = 'vowlink_event_checkin_access'
@@ -70,10 +72,40 @@ export function EventCheckInScanPage() {
   </Frame>
 }
 
+// In-page camera for ushers: scans a guest's entry QR and checks it in with the usher's PIN
+// access, without leaving the list. The same scanner as the organizer's check-in mode.
+function UsherScanner({ access, eventId, onResult }) {
+  const videoRef = useRef(null)
+  const [busy, setBusy] = useState(false)
+  async function onCode(raw) {
+    const token = tokenFrom(raw, 'event-check-in')
+    if (!token) { onResult({ error: 'That QR code is not a VowLink entry pass.' }); return }
+    if (busy) return
+    setBusy(true)
+    try {
+      const response = await api.post(`/public-events/check-in/${token}`, { accessToken: access, event: eventId || undefined }, { skipAuth: true })
+      onResult({ message: `${response.data.guest?.guestName || 'Guest'}: ${response.data.duplicate ? 'already checked in.' : 'checked in.'}` })
+    } catch (err) { onResult({ error: err.response?.data?.message || 'Check-in failed. Please retry.' }) }
+    finally { setBusy(false) }
+  }
+  const scanner = useQrScanner(onCode, { videoRef })
+  useEffect(() => () => scanner.stop(), []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <section className="checkin-scanner usher-scanner" aria-label="Scan entry passes">
+    <div className={`checkin-video${scanner.scanning ? ' is-live' : ''}`}>
+      <video ref={videoRef} muted playsInline aria-label="Camera preview" />
+      {!scanner.scanning && <Icon icon="lucide:scan-qr-code" className="checkin-video-icon" aria-hidden="true" />}
+    </div>
+    {scanner.message && <p className="event-muted" role="status">{scanner.message}</p>}
+    {scanner.scanning ? <button type="button" className="event-secondary" onClick={scanner.stop}><Icon icon="lucide:camera-off" aria-hidden="true" />Stop camera</button>
+      : <button type="button" className="event-primary" onClick={scanner.start}><Icon icon="lucide:camera" aria-hidden="true" />{scanner.state === 'denied' ? 'Try the camera again' : 'Scan entry passes'}</button>}
+  </section>
+}
+
 export function EventCheckInStaffPage() {
   const [params] = useSearchParams()
   const [access, setAccess] = useState(storedAccess)
   const [eventTitle, setEventTitle] = useState('')
+  const [scannedEvent, setScannedEvent] = useState('')
   const [query, setQuery] = useState('')
   const [guests, setGuests] = useState(null)
   const [error, setError] = useState('')
@@ -85,7 +117,7 @@ export function EventCheckInStaffPage() {
     if (!token) return
     try {
       const response = await api.post('/public-events/check-in-staff/search', { accessToken: token, query: text }, { skipAuth: true })
-      setGuests(response.data.guests); setEventTitle(response.data.event.title); setError('')
+      setGuests(response.data.guests); setEventTitle(response.data.event.title); setScannedEvent(response.data.event.id || ''); setError('')
     } catch (err) { if (err.response?.status === 403) { sessionStorage.removeItem(ACCESS_KEY); setAccess('') } setError(err.response?.data?.message || 'Could not search guests.') }
   }, [access, query])
   useEffect(() => { search() }, [access]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -105,11 +137,12 @@ export function EventCheckInStaffPage() {
     {eventId ? <PinForm busy={busy} onSubmit={unlock} /> : <p className="event-notice">Open the usher link shared by the organizer, or scan a guest’s entry QR to start.</p>}</Frame>
   return <Frame title={eventTitle || 'Usher check-in'}>
     {notice && <p role="status" className="event-notice">{notice}</p>}
-    <form className="filter-row" role="search" onSubmit={event => { event.preventDefault(); search() }}><input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a guest by name" /><button type="submit">Search</button></form>
+    <UsherScanner access={access} eventId={scannedEvent} onResult={({ message, error: problem }) => { if (problem) { setNotice(''); setError(problem) } else { setError(''); setNotice(message); search() } }} />
+    <form className="usher-search" role="search" onSubmit={event => { event.preventDefault(); search() }}><input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a guest by name" /><button type="submit" className="event-secondary"><Icon icon="lucide:search" aria-hidden="true" />Search</button></form>
     {!guests && <p role="status">Loading guests…</p>}
     {guests?.length === 0 && <p className="event-muted">No guests match.</p>}
     {guests?.length > 0 && <ul className="event-guest-list">{guests.map(guest => <li className="event-panel guest-row" key={guest.id}><span className="avatar" aria-hidden="true">{initials(guest.guestName)}</span><div className="guest-copy"><h3>{guest.guestName}</h3><p className="event-muted">{guest.response === 'Yes' ? `${guest.confirmedGuests} confirmed` : guest.response === 'No' ? 'Declined' : 'No reply yet'} · {guest.checkedIn ? `In at ${timeOf(guest.checkedInAt)}` : 'Not checked in'}</p></div>
       <div className="event-guest-actions">{guest.checkedIn ? <button type="button" disabled={busy} onClick={() => change(guest, true)}>Undo</button> : guest.response === 'Yes' && guest.confirmedGuests > 0 ? <button type="button" className="event-primary" disabled={busy} onClick={() => change(guest, false)}>Check in</button> : null}</div></li>)}</ul>}
-    <button type="button" className="text-button" onClick={() => { sessionStorage.removeItem(ACCESS_KEY); setAccess(''); setGuests(null) }}>End usher session</button>
+    <button type="button" className="event-secondary usher-end" onClick={() => { sessionStorage.removeItem(ACCESS_KEY); setAccess(''); setGuests(null) }}><Icon icon="lucide:log-out" aria-hidden="true" />End usher session</button>
   </Frame>
 }

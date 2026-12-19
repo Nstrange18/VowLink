@@ -37,3 +37,18 @@
 .checkin-launch-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px 24px; margin-bottom:16px; }
 .checkin-launch-panel h2 { margin:0 0 4px; font-size:20px; }
 .checkin-launch-panel p { margin:0; }
+/* Guest rows: avatar, name and party on one readable line, action on the right. */
+.checkin-search .event-guest-list > .guest-row { grid-template-columns:40px minmax(0, 1fr) auto; gap:4px 14px; padding:14px 16px; }
+.checkin-search .guest-row .guest-copy h3 { margin:0; font-size:16px; line-height:1.3; overflow-wrap:anywhere; }
+.checkin-search .guest-row .guest-copy p { margin:2px 0 0; font-size:13px; line-height:1.4; }
+.checkin-search .guest-row .event-guest-actions button { min-width:104px; padding:0 18px; }
+/* Usher check-in page (Your events): a shorter camera box, an even search row and spacing. */
+.event-checkin .usher-scanner { margin:4px 0 20px; }
+.event-checkin .usher-scanner .checkin-video { aspect-ratio:4 / 3; max-height:44vh; }
+.event-checkin .usher-search { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px; margin:0 0 14px; }
+.event-checkin .usher-search .search-field { width:100%; min-height:48px; }
+.event-checkin .usher-search button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 20px; border-radius:999px; }
+.event-checkin .event-guest-list + .usher-end, .event-checkin .usher-end { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin-top:18px; min-height:44px; padding:0 18px; border-radius:999px; text-decoration:none; }
+.event-checkin .event-guest-list > .guest-row .guest-copy h3 { margin:0; font-size:16px; }
+.event-checkin .event-guest-list > .guest-row .guest-copy p { margin:2px 0 0; font-size:13px; }
+.event-checkin .event-guest-list > .guest-row .event-guest-actions button { min-width:104px; min-height:44px; padding:0 18px; }
