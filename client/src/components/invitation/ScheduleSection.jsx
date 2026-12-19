@@ -43,16 +43,19 @@ const ScheduleSection = ({
 
       <div className="space-y-8 text-left">
         {invitation.userId.timeline.map((event, index) => {
-          let displayTime = event.time;
-          try {
-            const [hourStr, minStr] = event.time.split(":");
+          const clock = (value) => {
+            if (!/^\d{1,2}:\d{2}$/.test(value || "")) return value;
+            const [hourStr, minStr] = value.split(":");
             const hour = parseInt(hourStr);
             const period = hour >= 12 ? "PM" : "AM";
             const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-            displayTime = `${displayHour}:${minStr} ${period}`;
-          } catch (e) {
-            // Fallback
-          }
+            return `${displayHour}:${minStr} ${period}`;
+          };
+          // End times and after-midnight moments (December 2026); older items show as before.
+          let displayTime = clock(event.time);
+          if (event.endTime) displayTime += ` – ${clock(event.endTime)}`;
+          if (event.nextDay) displayTime += " · after midnight";
+          else if (event.endsNextDay) displayTime += " · ends next day";
 
           return (
             <div

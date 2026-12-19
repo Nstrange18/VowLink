@@ -716,7 +716,9 @@ router.post("/", protect, async (req, res) => {
 // Bulk Create invitations (Plus & Pro)
 router.post("/bulk", protect, async (req, res) => {
   try {
-    const { guests, defaultGreeting, defaultCustomMessage } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (Object.keys(body).some((key) => !["guests", "defaultGreeting", "defaultCustomMessage", "dryRun"].includes(key))) return res.status(400).json({ message: "Unexpected request fields." });
+    const { guests, defaultGreeting, defaultCustomMessage } = body;
     if (!Array.isArray(guests) || guests.length === 0) {
       return res.status(400).json({ message: "An array of guests is required." });
     }
@@ -730,70 +732,55 @@ router.post("/bulk", protect, async (req, res) => {
       });
     }
 
-    const bulkLimit = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(),
-      guests.filter((g) => g?.guestName?.trim()).map((g) => ({ allowedGuests: Number(g.allowedGuests) || 1 })));
-    if (bulkLimit) return res.status(403).json({ message: bulkLimit });
+    // Every row is checked here (December 2026): validation, duplicates and capacity, the
+    // same rules as the event CSV import. dryRun returns the review without saving.
+    const { analyseLegacy } = require("../utils/legacyGuestImport");
+    const existing = await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").lean();
+    const review = analyseLegacy(guests, existing, { cleanPhone: cleanWhatsAppNumber, normalizeCategory: normalizeGuestCategory, defaultGreeting, defaultCustomMessage });
+    const bulkLimit = review.ready.length ? checkNewInvitations(user, existing, review.ready.map((row) => ({ allowedGuests: row.allowedGuests }))) : null;
+    const summary = { ...review.summary, fits: !bulkLimit, limitMessage: bulkLimit || "" };
+    const rows = review.rows.map(({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }) => ({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }));
+    if (body.dryRun === true) return res.status(200).json({ rows, summary });
+    if (!review.ready.length) return res.status(400).json({ message: "Nothing to import. Every row has a problem or is already on your guest list.", rows, summary });
+    if (bulkLimit) return res.status(403).json({ message: bulkLimit, rows, summary });
 
     const createdInvitations = [];
     const now = Date.now();
-
-    for (let i = 0; i < guests.length; i++) {
-      const g = guests[i];
-      const guestName = g.guestName?.trim();
-      if (!guestName) continue;
-
-      const greeting = g.greeting?.trim() || defaultGreeting?.replace("{name}", guestName) || `Dear ${guestName},`;
-      let customMessage = g.customMessage?.trim() || defaultCustomMessage || "We request the pleasure of your company on our wedding day.";
-      if (customMessage.length > 170) {
-        customMessage = customMessage.substring(0, 170);
-      }
-      const allowedGuests = Number(g.allowedGuests) || 1;
-      const category = normalizeGuestCategory(g.category);
-
-      let slug = createSlug(guestName);
+    for (const [i, row] of review.ready.entries()) {
+      let slug = createSlug(row.guestName);
       // To prevent bulk collisions, append unique timestamps for duplicates
-      const existing = await Invitation.findOne({ slug });
-      if (existing || createdInvitations.some(ci => ci.slug === slug)) {
+      const taken = await Invitation.findOne({ slug });
+      if (taken || createdInvitations.some(ci => ci.slug === slug)) {
         slug = `${slug}-${now}-${i}`;
       }
-
-      const rawPhone = g.phoneNumber || g.phone || g.whatsappPhone || "";
-      const cleanedPhone = cleanWhatsAppNumber(String(rawPhone).trim());
-      const whatsappStatus = cleanedPhone ? "not_sent" : "missing_number";
-      const senderGroup = ["bride", "groom", "both", "general"].includes(String(g.senderGroup || "").trim().toLowerCase())
-        ? String(g.senderGroup).trim().toLowerCase()
-        : "general";
-
       createdInvitations.push({
         userId: req.user.id,
         createdBy: req.user.id,
-        guestName,
+        guestName: row.guestName,
         slug,
-        greeting,
-        customMessage,
-        allowedGuests,
-        category,
-        phoneNumber: cleanedPhone,
-        whatsappStatus,
-        senderGroup,
-        createdByPartner: senderGroup,
+        greeting: row.greeting,
+        customMessage: row.customMessage,
+        allowedGuests: row.allowedGuests,
+        category: row.category,
+        phoneNumber: row.phoneNumber,
+        whatsappStatus: row.phoneNumber ? "not_sent" : "missing_number",
+        senderGroup: row.senderGroup,
+        createdByPartner: row.senderGroup,
         checkInToken: createCheckInToken(),
       });
     }
 
-    if (createdInvitations.length === 0) {
-      return res.status(400).json({ message: "No valid guests to import." });
-    }
-
     const result = await Invitation.insertMany(createdInvitations);
-
+    const skipped = rows.filter((row) => row.status !== "ready");
     res.status(201).json({
-      message: `Successfully imported ${result.length} invitations!`,
+      message: `Imported ${result.length} invitation${result.length === 1 ? "" : "s"}${skipped.length ? `. ${skipped.length} row${skipped.length === 1 ? " was" : "s were"} skipped` : ""}.`,
       count: result.length,
+      skipped: skipped.map(({ row, guestName, status, issues }) => ({ row, guestName, status, issues })),
       data: result,
     });
   } catch (error) {
-    res.status(500).json({ message: "Bulk import failed", error: error.message });
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: "Bulk import failed. Please try again." });
   }
 });
 

@@ -125,6 +125,23 @@ const AdminBulkInvitationPage = () => {
     setParsedGuests(guestsList);
   }, [inputText, defaultGreeting, defaultMessage, defaultPhoneCountryIso]);
 
+  // The server reviews every row (validation, duplicates, plan capacity) before anything is
+  // saved; the same rules as the event CSV import. Only rows marked ready are imported.
+  const [review, setReview] = useState(null);
+  const [reviewError, setReviewError] = useState("");
+  useEffect(() => {
+    if (parsedGuests.length === 0) { setReview(null); setReviewError(""); return undefined; }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.post("/invitations/bulk", { guests: parsedGuests, defaultGreeting, defaultCustomMessage: defaultMessage, dryRun: true });
+        if (active) { setReview(res.data); setReviewError(""); }
+      } catch (err) { if (active) { setReview(null); setReviewError(err.response?.data?.message || "Could not check these rows."); } }
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [parsedGuests, defaultGreeting, defaultMessage]);
+  const readyCount = review?.summary?.ready ?? 0;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (parsedGuests.length === 0) {
@@ -140,7 +157,8 @@ const AdminBulkInvitationPage = () => {
         defaultCustomMessage: defaultMessage,
       });
 
-      toast.success(res.data.message || `Successfully imported ${res.data.count} guests!`);
+      if (res.data.skipped?.length) toast.warning(res.data.message, { description: "Skipped rows were already on your list, repeated, or had a problem." });
+      else toast.success(res.data.message || `Successfully imported ${res.data.count} guests!`);
       navigate("/admin/invitations");
     } catch (err) {
       toast.error(err.response?.data?.message || "Bulk import failed. Please verify details.");
@@ -349,10 +367,10 @@ Example:
           <div className="flex gap-3 pt-3">
             <button
               type="submit"
-              disabled={isSubmitting || parsedGuests.length === 0}
+              disabled={isSubmitting || parsedGuests.length === 0 || !review || readyCount === 0 || !review.summary.fits}
               className="flex-1 rounded-full bg-linear-to-r from-[#D8B76A] to-[#F2D894] py-3 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:-translate-y-0.5 disabled:opacity-50"
             >
-              {isSubmitting ? "Importing Guests..." : `Import ${parsedGuests.length} Guests`}
+              {isSubmitting ? "Importing Guests..." : review ? `Import ${readyCount} ready guest${readyCount === 1 ? "" : "s"}` : parsedGuests.length ? "Checking rows…" : "Import Guests"}
             </button>
             <button
               type="button"
@@ -367,6 +385,13 @@ Example:
         {/* Right Preview Panel */}
         <div className="lg:col-span-5 space-y-4">
           <label className="block text-xs uppercase tracking-widest text-[#D8B76A]">Import Preview ({parsedGuests.length})</label>
+          {reviewError && <p role="alert" className="rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-xs text-red-300">{reviewError}</p>}
+          {review && <div role="status" className="flex flex-wrap gap-2 text-[11px]" data-testid="bulk-review-summary">
+            <span className="rounded-full border border-emerald-400/40 px-3 py-1 text-emerald-300">{review.summary.ready} ready · {review.summary.people} people</span>
+            {review.summary.duplicate > 0 && <span className="rounded-full border border-[#D8B76A]/50 px-3 py-1 text-[#D8B76A]">{review.summary.duplicate} already on your list or repeated</span>}
+            {review.summary.invalid > 0 && <span className="rounded-full border border-red-400/40 px-3 py-1 text-red-300">{review.summary.invalid} need fixing</span>}
+            {!review.summary.fits && <span className="w-full rounded-xl border border-red-400/30 bg-red-400/10 px-3 py-2 text-red-300">{review.summary.limitMessage}</span>}
+          </div>}
           <div className="rounded-2xl border border-white/10 overflow-hidden bg-white/3 max-h-120 overflow-y-auto">
             {parsedGuests.length === 0 ? (
               <div className="p-8 text-center text-white/30 text-xs">
@@ -382,10 +407,12 @@ Example:
                   </tr>
                 </thead>
                 <tbody>
-                  {parsedGuests.map((guest, i) => (
-                    <tr key={i} className="border-b border-white/5 hover:bg-white/3">
-                      <td className="px-4 py-3 font-medium text-white max-w-[120px] truncate">
-                        {guest.guestName}
+                  {parsedGuests.map((guest, i) => { const checked = review?.rows?.[i]; return (
+                    <tr key={i} className={`border-b border-white/5 hover:bg-white/3 ${checked && checked.status !== "ready" ? "opacity-70" : ""}`}>
+                      <td className="px-4 py-3 font-medium text-white max-w-[140px]">
+                        <span className="block truncate">{guest.guestName}</span>
+                        {checked && <span className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${checked.status === "ready" ? "border-emerald-400/40 text-emerald-300" : checked.status === "duplicate" ? "border-[#D8B76A]/50 text-[#D8B76A]" : "border-red-400/40 text-red-300"}`}>{checked.status === "ready" ? "Ready" : checked.status === "duplicate" ? "Skipped" : "Fix"}</span>}
+                        {checked && [...checked.issues, ...checked.warnings].map((note) => <span key={note} className={`mt-1 block whitespace-normal text-[10px] font-normal ${checked.issues.includes(note) ? "text-red-300" : "text-white/40"}`}>{note}</span>)}
                       </td>
                       <td className="px-4 py-3 text-white/50">
                         <span className="text-[10px] bg-white/5 px-2 py-0.5 rounded-full block w-fit mb-1">
@@ -410,7 +437,7 @@ Example:
                         <div className="text-white/40 text-[10px] leading-tight line-clamp-2">{guest.customMessage}</div>
                       </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             )}

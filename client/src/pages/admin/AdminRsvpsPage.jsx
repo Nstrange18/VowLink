@@ -5,6 +5,7 @@ import Skeleton from '../../components/common/Skeleton'
 import { Icon } from '@iconify/react'
 import PageMiniTour from '../../components/PageMiniTour'
 import WeddingWishesPanel from '../../components/admin/WeddingWishesPanel'
+import { csvFile } from '../../utils/csv'
 
 const RSVPS_TOUR_STEPS = [
   {
@@ -109,9 +110,8 @@ const AdminRsvpsPage = () => {
       rsvp?.createdAt ? new Date(rsvp.createdAt).toLocaleDateString('en-GB') : '',
     ])
 
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n')
+    // Guest-typed text (names, messages) can never run as a spreadsheet formula.
+    const csvContent = csvFile([headers, ...rows])
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)

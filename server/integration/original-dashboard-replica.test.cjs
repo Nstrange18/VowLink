@@ -487,3 +487,79 @@ test("wedding postpone and cancel: guest notices, cancelled weddings stop replie
   assert.equal(guest.lifecycle.state, "active"); assert.equal(guest.userId.registryBankName, "Synthetic Bank");
   assert.equal((await reply()).status, 201);
 });
+
+test("wedding bulk import is checked on the server: preview, validation, duplicates, capacity, and the original CSV fields", async () => {
+  const owner = await couple("bulk-owner@example.test", { tier: "plus" });
+  await Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: "Existing Guest", slug: `bulk-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 2, phoneNumber: "2348011111111" });
+  const bulk = (body, user = owner) => as(request(server).post("/invitations/bulk"), user).send(body);
+  // The shape the wedding CSV page sends (Guest Name, Category, Allowed Guests, Greeting, Message, Phone, Sender Group).
+  const guests = [
+    { guestName: "Chidera Okonkwo", category: "Friend", rawCategory: "Friend", allowedGuests: 2, greeting: "Dear Chidera,", customMessage: "Dance with us!", phoneNumber: "09012345678", senderGroup: "bride" },
+    { guestName: "existing  guest", category: "Guest", allowedGuests: 1, greeting: "", customMessage: "", phoneNumber: "", senderGroup: "general" },
+    { guestName: "Chidera Okonkwo", category: "Friend", allowedGuests: 1, greeting: "", customMessage: "", phoneNumber: "", senderGroup: "groom" },
+    { guestName: "", category: "Guest", allowedGuests: 1 },
+    { guestName: "Big Family", category: "Family", allowedGuests: 40 },
+    { guestName: "Bad Phone", category: "Guest", allowedGuests: 1, phoneNumber: "12" },
+    { guestName: "Senator Marcus", category: "Dignitary", rawCategory: "Dignitary", allowedGuests: 1, customMessage: "x".repeat(200), senderGroup: "uncle" },
+  ];
+  const preview = await bulk({ guests, defaultGreeting: "Dear {name},", defaultCustomMessage: "Celebrate with us.", dryRun: true });
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.deepEqual(preview.body.rows.map((row) => row.status), ["ready", "duplicate", "duplicate", "invalid", "invalid", "invalid", "ready"]);
+  assert.deepEqual(preview.body.summary, { rows: 7, ready: 2, invalid: 3, duplicate: 2, people: 3, fits: true, limitMessage: "" });
+  const marcus = preview.body.rows[6];
+  assert.equal(marcus.category, "Guest"); assert.equal(marcus.senderGroup, "general");
+  assert.ok(marcus.warnings.some((note) => /170/.test(note)) && marcus.warnings.some((note) => /Dignitary/.test(note)));
+  assert.equal(await Invitation.countDocuments({ userId: owner._id }), 1, "a preview saves nothing");
+  // Import: only the ready rows; skipped rows are listed.
+  const saved = await bulk({ guests, defaultGreeting: "Dear {name},", defaultCustomMessage: "Celebrate with us." });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.equal(saved.body.count, 2); assert.equal(saved.body.skipped.length, 5);
+  const chidera = await Invitation.findOne({ userId: owner._id, guestName: "Chidera Okonkwo" }).lean();
+  assert.equal(chidera.phoneNumber, "2349012345678"); assert.equal(chidera.senderGroup, "bride"); assert.equal(chidera.allowedGuests, 2);
+  const senator = await Invitation.findOne({ userId: owner._id, guestName: "Senator Marcus" }).lean();
+  assert.equal(senator.greeting, "Dear Senator Marcus,"); assert.equal(senator.customMessage.length, 170);
+  // Importing the same file again adds nothing.
+  const again = await bulk({ guests });
+  assert.equal(again.status, 400); assert.equal(again.body.summary.ready, 0);
+  // Capacity: the plan's limit is checked on the server.
+  const many = Array.from({ length: 120 }, (_, index) => ({ guestName: `Capacity Guest ${index}`, allowedGuests: 1 }));
+  const full = await bulk({ guests: many, dryRun: true });
+  assert.equal(full.body.summary.fits, false); assert.ok(full.body.summary.limitMessage);
+  assert.equal((await bulk({ guests: many })).status, 403);
+  // Plans and limits.
+  assert.equal((await bulk({ guests: guests.slice(0, 1) }, await couple("bulk-classic@example.test", { tier: "free" }))).status, 403);
+  assert.equal((await bulk({ guests: Array.from({ length: 501 }, (_, index) => ({ guestName: `G${index}` })), dryRun: true })).status, 400);
+  assert.equal((await bulk({ guests, extra: true })).status, 400);
+});
+
+test("wedding timeline uses the event schedule rules: start and end, after midnight, time order, older timelines untouched", async () => {
+  const owner = await couple("timeline-owner@example.test", { tier: "plus", timeline: [{ time: "Morning", title: "Old free-text time", description: "", icon: "ring" }] });
+  const save = (timeline) => as(request(server).put("/auth/me"), owner).send({ timeline });
+  // A timeline saved before the rules is never blocked when other settings are saved.
+  const stored = (await User.findById(owner._id).lean()).timeline;
+  assert.equal((await save(stored.map((item) => ({ ...item, _id: String(item._id) })))).status, 200);
+  assert.equal((await User.findById(owner._id).lean()).timeline[0].time, "Morning");
+  // New timelines are checked and stored in time order, with overnight moments last.
+  let response = await save([
+    { time: "22:00", title: "After party", icon: "mdi:party-popper", endTime: "02:00", endsNextDay: true },
+    { time: "01:30", title: "Send-off", nextDay: true },
+    { time: "14:00", title: "Ceremony", description: "St. Mary's", endTime: "15:30" },
+  ]);
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const timeline = (await User.findById(owner._id).lean()).timeline;
+  assert.deepEqual(timeline.map((item) => item.title), ["Ceremony", "After party", "Send-off"]);
+  assert.equal(timeline[1].endsNextDay, true); assert.equal(timeline[1].icon, "mdi:party-popper"); assert.equal(timeline[2].nextDay, true);
+  for (const bad of [
+    [{ time: "16:00", title: "Backwards", endTime: "15:00" }],
+    [{ time: "16:00", title: "Same", endTime: "16:00" }],
+    [{ time: "25:00", title: "Bad time" }],
+    [{ time: "10:00", title: "" }],
+    [{ time: "10:00", title: "Icon", icon: "<script>" }],
+    [{ time: "10:00", title: "Extra", onclick: "x" }],
+    Array.from({ length: 21 }, (_, index) => ({ time: "10:00", title: `Moment ${index}` })),
+  ]) assert.equal((await save(bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  // The guest page receives end times and overnight flags.
+  const invitation = await Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: "Timeline Guest", slug: `tl-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
+  const page = (await request(server).get(`/invitations/slug/${invitation.slug}`)).body;
+  assert.equal(page.userId.timeline[1].endTime, "02:00");
+});

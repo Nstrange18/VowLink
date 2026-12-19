@@ -339,6 +339,10 @@ const userSchema = new mongoose.Schema(
         title: { type: String, required: true },
         description: { type: String, default: "" },
         icon: { type: String, default: "ring" },
+        // December 2026: optional end time and overnight flags (utils/weddingTimeline.js).
+        endTime: { type: String },
+        nextDay: { type: Boolean },
+        endsNextDay: { type: Boolean },
       }
     ],
     // AI text generation credit tracking (lifetime usage per plan)

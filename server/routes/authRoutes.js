@@ -673,8 +673,12 @@ router.put("/me", protect, async (req, res) => {
     }
 
     // Update timeline if provided
-    if (timeline !== undefined && Array.isArray(timeline)) {
-      user.timeline = timeline;
+    if (timeline !== undefined) {
+      // Validated and put in time order; an unchanged timeline is left exactly as saved.
+      let parsed;
+      try { parsed = require("../utils/weddingTimeline").parseWeddingTimeline(timeline, user.timeline?.map((item) => item.toObject?.() || item)); }
+      catch (error) { return res.status(400).json({ message: error.message }); }
+      if (parsed) user.timeline = parsed;
     }
 
     // Validate honeymoon fund target vs current
