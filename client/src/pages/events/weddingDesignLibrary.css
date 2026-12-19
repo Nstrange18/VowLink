@@ -53,3 +53,17 @@
 .wedding-library .wl-font-sample { display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:color-mix(in srgb, var(--event-gold, #D8B76A) 12%, transparent); color:var(--event-gold, #D8B76A); font-size:19px; line-height:1; }
 .wedding-library .wl-colour.event-form { display:grid; gap:8px; }
 .wedding-library .wl-colour .field-hint { margin:0; }
+/* Panel spacing. The embedded-onboarding rule above removes padding with a two-class selector,
+   so the panel's own padding is restated at a higher specificity. */
+.event-onboarding.event-embedded.wedding-library { padding:32px 32px 28px; border-radius:20px; }
+.wedding-library .wedding-library-head { margin-bottom:26px; padding-bottom:22px; border-bottom:1px solid var(--event-border); }
+.wedding-library .wedding-library-head .field-hint { margin-top:6px; line-height:1.55; }
+.wedding-library .wedding-library-body { gap:36px; }
+.wedding-library .wedding-library-controls { gap:26px; }
+.wedding-library .template-picker { gap:20px 18px; }
+.wedding-library .template-option strong { margin-top:4px; }
+.wedding-library .design-group { gap:12px; }
+.wedding-library .design-label { margin:0; }
+.wedding-library .wedding-library-stage { gap:16px; }
+@media (max-width:900px) { .event-onboarding.event-embedded.wedding-library { padding:22px 18px; } .wedding-library .wedding-library-body { gap:28px; } }
+@media (max-width:560px) { .event-onboarding.event-embedded.wedding-library { padding:18px 14px; border-radius:16px; } .wedding-library .wedding-library-head { margin-bottom:20px; padding-bottom:18px; } }
