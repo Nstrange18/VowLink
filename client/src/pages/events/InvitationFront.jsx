@@ -100,7 +100,7 @@ export default function InvitationFront({ event, settings, lifecycle }) {
   const { template } = settings
   const facts = factsOf(event, lifecycle)
   // Original wedding designs show their original artwork; the photo appears on the guest page.
-  if (templateOf(template).original) return <OriginalFront template={template} facts={facts} size={sizeOf(template, facts)} lifecycle={lifecycle} />
+  if (templateOf(template).original) return <OriginalFront template={template} facts={facts} size={sizeOf(template, facts)} lifecycle={lifecycle} accent={settings?.accent} />
   // no-referrer keeps private guest links out of image requests.
   const picture = photo && <img src={photo} alt={template === 'artwork' ? `Invitation artwork for ${event.shared.title}` : ''} referrerPolicy="no-referrer" decoding="async" onError={() => setBroken(photo)} />
   if (template === 'artwork' && photo) return <div className="invite-front is-artwork">{picture}</div>

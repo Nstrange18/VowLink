@@ -2,13 +2,20 @@
 // the words in its own safe area and text colours, as on the original dashboard.
 import { getTemplateLayout } from '../../utils/templateLayouts'
 import { templateOf } from './invitationTemplates'
+import ThemeOrnaments from '../../components/invitation/ThemeOrnaments'
+import FrameBorder from '../../components/invitation/FrameBorder'
 import './originalFronts.css'
 
 // The original card is 608 pixels wide; this face is measured in 540ths.
 const toU = px => `calc(${(px * 540 / 608).toFixed(1)} * var(--u))`
 
 // Stars and leaves are drawn as plain shapes, so the downloaded image matches the screen.
-function ThemeArt({ theme }) {
+function ThemeArt({ theme, colour, own, frame }) {
+  // The original Floral and Minimalist cards: their corner ornaments, in the couple's colour
+  // when one is picked and in the original colours otherwise.
+  if (theme === 'floral' || theme === 'minimalist') return <div className="orig-theme is-paper" aria-hidden="true">
+    {frame && <FrameBorder frameBorder={frame} />}<ThemeOrnaments theme={theme} pri={colour} sec={colour} ter={colour} isFreeUser={own} />
+  </div>
   if (theme === 'stardust') return <div className="orig-theme is-stardust" aria-hidden="true">
     <span className="orig-glow is-a" /><span className="orig-glow is-b" />
     {[[9, 8, 1], [78, 30, 0.8], [18, 64, 1.2], [84, 80, 1], [50, 12, 0.6], [30, 40, 0.7], [66, 58, 0.9], [12, 90, 0.6], [92, 52, 0.7]].map(([x, y, s], i) => <i key={i} className="orig-star" style={{ left: `${x}%`, top: `${y}%`, '--s': s, '--d': `${-i * 0.7}s` }} />)}
@@ -23,16 +30,21 @@ function ThemeArt({ theme }) {
   return null
 }
 
-export default function OriginalFront({ template, facts, size, lifecycle }) {
-  const { theme, background, dark, colours, shadow } = templateOf(template).original
+export default function OriginalFront({ template, facts, size, lifecycle, accent }) {
+  const entry = templateOf(template)
+  const { theme, background, dark, colours, shadow } = entry.original
   const layout = getTemplateLayout(theme, background)
+  // An accent the organizer picked colours the rules; left as it came, the original colours stay.
+  const rule = accent && accent.toLowerCase() !== entry.preset.accent ? accent : colours.divider
+  // Each original sets its words in its own alignment (some sit to the left of their flowers).
+  const align = layout.layoutConfig?.blocks?.coupleNames?.align || layout.align || 'center'
   const style = {
     '--o-title': colours.title, '--o-sub': colours.subtitle, '--o-names': colours.coupleNames, '--o-details': colours.details,
-    '--name': size, '--o-rule': colours.divider, '--o-shadow': shadow,
+    '--name': size, '--o-rule': rule, textAlign: align, alignItems: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center', '--o-shadow': shadow,
     paddingTop: toU(layout.pt), paddingBottom: toU(layout.pb), paddingLeft: toU(layout.pl), paddingRight: toU(layout.pr),
   }
   return <div className="invite-front"><div className={`front-face is-original theme-${theme}${dark ? ' is-dark' : ''}`} style={style}>
-    <div className="front-art">{background ? <img className="art-painted" src={encodeURI(background)} alt="" decoding="async" /> : <ThemeArt theme={theme} />}</div>
+    <div className="front-art">{background ? <img className="art-painted" src={encodeURI(background)} alt="" decoding="async" /> : <ThemeArt theme={theme} colour={rule} own={rule === colours.divider} frame={layout.frameBorder} />}</div>
     <p className="f-kind"><span>{facts.eyebrow}</span></p>
     <span className="orig-rule" aria-hidden="true" />
     <div className="f-title">

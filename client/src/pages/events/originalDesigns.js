@@ -32,19 +32,21 @@ const readable = (layout, dark) => {
 
 function entry({ id, name, tier, theme, background, note }) {
   const layout = getTemplateLayout(theme, background)
-  const dark = background ? DARK_ART.some(part => background.includes(part)) : true
+  const dark = background ? DARK_ART.some(part => background.includes(part)) : ['stardust', 'forest'].includes(theme)
   const { colours, shadow } = readable(layout, dark)
   // The guest page's accent (buttons, opening seal): the design's gold or ink, never white.
   const accent = [colours.divider, colours.title, '#96702e'].find(hex => /^#[0-9a-f]{6}$/i.test(hex) && luma(hex) <= 215).toLowerCase()
   return { id, category: 'original', name, note, tier, original: { theme, background, dark, colours, shadow }, fits: FITS,
     moods: dark ? ['elegant', 'traditional', 'bold'] : ['romantic', 'elegant', 'traditional'],
     preset: { font: 'signature', layout: 'centered', imagery: 'motif', accent, tone: dark ? 'dark' : 'light' },
-    front: { palettes: [], fit, photo: 'This design shows the original artwork, so your photo appears on the guest page instead', tones: [dark ? 'dark' : 'light'], fixedColours: true } }
+    front: { palettes: [['Its own colour', accent], ...[['Antique gold', '#96702e'], ['Champagne', '#b8963a'], ['Rose', '#a8566a'], ['Navy', '#1f3a5f'], ['Sage', '#5f7d63']].filter(([, hex]) => hex !== accent)], fit, photo: 'This design shows the original artwork, so your photo appears on the guest page instead', tones: [dark ? 'dark' : 'light'], fixedColours: true } }
 }
 
 export const ORIGINAL_DESIGNS = [
   entry({ id: 'original-stardust', name: 'Stardust', tier: 'pro', theme: 'stardust', note: 'Twinkling stars on a midnight sky' }),
   entry({ id: 'original-forest', name: 'Whimsical Forest', tier: 'pro', theme: 'forest', note: 'A garland of drifting leaves at dusk' }),
+  entry({ id: 'original-floral', name: 'Original Floral', tier: 'free', theme: 'floral', note: 'Painted roses and leaves in the corners of a cream card' }),
+  entry({ id: 'original-minimalist', name: 'Original Minimalist', tier: 'free', theme: 'minimalist', note: 'Fine corner lines on a quiet cream card' }),
   ...PREMADE_TEMPLATES.map(item => entry({ id: `original-${slug(item.name)}`, name: item.name, tier: item.tier, theme: 'custom', background: item.url, note: `Original ${TIER_NAMES[item.tier]} background` })),
 ]
 export const isOriginal = id => String(id || '').startsWith('original-')

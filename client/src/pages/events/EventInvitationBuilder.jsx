@@ -153,11 +153,11 @@ export default function EventInvitationBuilder({ initial }) {
               <input type="checkbox" role="switch" checked={values.artwork !== 'classic'} onChange={e => change({ artwork: e.target.checked ? 'refreshed' : 'classic' })} /></label>}
           </section>
           <section className="builder-section surface event-form style-section" aria-labelledby="b-style" style={{ '--thumb-accent': values.accent }}><h3 id="b-style"><span>2</span>Style</h3>
-            {front?.fixedColours ? <p className="field-hint">This original design keeps its own colours and lettering, exactly as on the original wedding dashboard.</p> : <div className="design-group"><p className="design-label" id="b-colour">Accent colour</p>
+            {front?.fixedColours && <p className="field-hint">This original design keeps its own artwork and text colours. The accent colours its dividing lines; the first swatch is its own colour.</p>}<div className="design-group"><p className="design-label" id="b-colour">{front?.fixedColours ? 'Line colour' : 'Accent colour'}</p>
               <div className="swatches" role="radiogroup" aria-labelledby="b-colour">{swatches.map(([name, hex]) => <label key={hex} className="swatch" title={name} style={{ '--swatch': hex }}>
                 <input type="radio" name="accent" value={hex} checked={values.accent.toLowerCase() === hex} onChange={() => change({ accent: hex })} aria-label={name} /><span />
               </label>)}
-                <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>}
+                <label className="swatch-custom"><input type="color" value={values.accent} onChange={e => change({ accent: e.target.value })} aria-label="Custom accent colour" />Custom</label></div></div>
             <div className="design-group"><p className="design-label">Typography</p>
               <Choices name="font" label="Typography" options={front ? [SIGNATURE, ...FONTS] : FONTS} value={values.font} onChange={font => change({ font })} render={(key, title, sample, note) => <><span className={`font-sample font-${key}${key === 'signature' ? ` is-${values.template}` : ''}`} aria-hidden="true">{sample}</span><span><strong>{title}</strong><small>{note}</small></span></>} /></div>
             {!front && <div className="design-group"><p className="design-label">Layout</p><Choices visual name="layout" label="Layout" options={LAYOUTS} value={values.layout} onChange={layout => change({ layout })} render={(key, title) => <><StyleThumb kind="layout" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}

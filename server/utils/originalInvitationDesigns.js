@@ -5,6 +5,8 @@
 const ORIGINAL_DESIGN_TIERS = Object.freeze(Object.fromEntries([
   ["original-stardust", "pro"],
   ["original-forest", "pro"],
+  ["original-floral", "free"],
+  ["original-minimalist", "free"],
   ["original-classic-floral", "free"],
   ["original-modern-minimalist", "free"],
   ["original-classic-gallery-orchid-breeze", "free"],

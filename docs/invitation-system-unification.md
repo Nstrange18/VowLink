@@ -28,15 +28,28 @@ library and their guests get the same experience.
 
 Original to universal:
 
-- **All 44 painted backgrounds and the two animated themes (Stardust, Whimsical Forest)** are now
-  in the shared registry as the "Original collection" (46 designs). Any event can use them.
-  They are drawn from the original artwork and the original text colours and safe areas
-  (`getTemplateLayout`), so each looks as it does on the original dashboard. Each keeps the
-  plan it needs there: anyone can preview and save one; guests see it once the event's plan
-  covers it (Classic, Plus or Pro). The server enforces this when publishing.
-- **Floral, Minimalist and Navy themes** were already in the library: the event Floral and
-  Minimalist designs keep the original theme artwork for invitations published before the
-  refresh ("classic artwork"), and Navy is the "Royal Navy Gold Frame" background.
+- **Counts (19 December).** The original dashboard has 49 templates: 44 painted backgrounds
+  and 5 themes (Floral, Minimalist, Navy, Stardust, Whimsical Forest), plus a plain option that
+  has no design. One is a true duplicate: the Navy theme shows the same picture as the "Royal
+  Navy Gold Frame" background. A picture comparison of all 44 backgrounds found no other
+  duplicates, and none of the originals repeats one of the 40. That leaves **48 recovered
+  originals**, so the combined library has **88 designs** (40 + 48), plus "Your own artwork".
+  None of the 40 was removed or changed.
+- **The Original collection** (48 designs) is in the shared registry, and any event can use it.
+  Designs are drawn from the original artwork, text colours, safe areas and alignment
+  (`getTemplateLayout`), so each looks as it does on the original dashboard. Stardust and
+  Whimsical Forest keep their animation (still under reduced motion). Floral and Minimalist
+  use the original corner ornaments. Wedding wording follows the event: "A wedding
+  celebration" becomes "A birthday celebration", "Join us at" and so on, with the event's own
+  names and line. Organizers can change the lettering and the colour of the dividing lines (the
+  first swatch is the design's own colour, so nothing changes unless they pick another). On the
+  original dashboard, couples keep the full fine-tuning they had before.
+- **Plans.** Each original keeps the plan it needs on the original dashboard. Anyone can preview
+  and save one, and guests see it once the event's plan covers it (Classic, Plus or Pro). The
+  server enforces this when publishing.
+- **Floral and Minimalist in the 40** are the refreshed versions. Their earlier artwork stays only
+  on invitations published before the refresh, which is why the original themes were added
+  again as "Original Floral" and "Original Minimalist".
 - **The sliding envelope** stays with original designs on the original dashboard. Library
   designs use the four shared openings instead, on both dashboards. The Classic Envelope is
   the shared equivalent, so we did not add a fifth opening.
@@ -65,7 +78,7 @@ Universal to original:
 ## 3. The shared registry and renderer
 
 - `client/src/pages/events/invitationTemplates.js` is the one registry: 40 library designs,
-  "Your own artwork" and the 46 originals (`originalDesigns.js`, built from
+  "Your own artwork" and the 48 originals (`originalDesigns.js`, built from
   `utils/templateLayouts.js` so the backgrounds are listed once).
 - `EventInvitationCard` and `InvitationFront` render every design. Originals go through
   `OriginalFront.jsx`, which reads the original colours and safe areas.

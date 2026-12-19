@@ -14,7 +14,7 @@ const design = require("../services/legacyInviteDesign");
 
 describe("original designs in the shared registry", () => {
   test("every original design is a valid event template with the plan it needs", () => {
-    expect(ORIGINAL_DESIGNS).toHaveLength(46);
+    expect(ORIGINAL_DESIGNS).toHaveLength(48);
     for (const id of ORIGINAL_DESIGNS) expect(INVITATION_TEMPLATES).toContain(id);
     expect(LIBRARY_TEMPLATES).toHaveLength(41); // 40 designs and "Your own artwork"
     expect(originalTier("original-classic-floral")).toBe("free");

@@ -36,7 +36,7 @@ describe('design library', () => {
     expect(INVITATION_TEMPLATES.filter(template => !template.original).map(template => template.id).sort()).toEqual(listed('LIBRARY_TEMPLATES').sort())
     const originals = Object.fromEntries([...originalsFile.matchAll(/\["(original-[\w-]+)", "(free|plus|pro)"\]/g)].map(match => [match[1], match[2]]))
     expect(Object.fromEntries(INVITATION_TEMPLATES.filter(template => template.original).map(template => [template.id, template.tier]))).toEqual(originals)
-    expect(Object.keys(originals)).toHaveLength(46)
+    expect(Object.keys(originals)).toHaveLength(48)
     expect(MOODS.map(([id]) => id).sort()).toEqual(listed('INVITATION_MOODS').sort())
     for (const { preset, moods } of INVITATION_TEMPLATES) {
       expect(listed('INVITATION_FONTS')).toContain(preset.font); expect(listed('INVITATION_LAYOUTS')).toContain(preset.layout)
@@ -48,7 +48,7 @@ describe('design library', () => {
     const keys = CATEGORIES.map(([key]) => key)
     for (const template of INVITATION_TEMPLATES) expect(keys).toContain(template.category)
     const count = key => INVITATION_TEMPLATES.filter(template => template.category === key && !template.own).length
-    expect(count('original')).toBe(46)
+    expect(count('original')).toBe(48)
     expect(count('universal')).toBeGreaterThanOrEqual(8); expect(count('technology')).toBeGreaterThanOrEqual(8)
     // The finished library: 40 designs across six shelves.
     expect(['universal', 'technology', 'wedding', 'birthday', 'heritage', 'graduation'].map(count)).toEqual([11, 8, 8, 6, 4, 3])
@@ -121,11 +121,11 @@ describe('gallery', () => {
   it('previews this event, filters by mood and keeps the rest of the invitation when a design is chosen', () => {
     render(<Gallery />)
     expect(screen.getByRole('radio', { name: 'Neon Grid template' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /See all 40 designs and 46 originals/ }))
+    fireEvent.click(screen.getByRole('button', { name: /See all 40 designs and 48 originals/ }))
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'All' }))
-    expect(within(dialog).getAllByRole('radio')).toHaveLength(86)
-    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(86)
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(88)
+    expect(within(dialog).getAllByText('DevMeet Techies', { selector: '.card-names, .card-names *' }).length).toBeGreaterThanOrEqual(88)
     // Universal sits beside Recommended, and a category narrows without locking any design away.
     const sections = within(dialog).getByRole('group', { name: 'Browse designs' })
     expect([...sections.querySelectorAll('button')].slice(0, 3).map(button => button.firstChild.textContent)).toEqual(['Recommended', 'Universal', 'All'])

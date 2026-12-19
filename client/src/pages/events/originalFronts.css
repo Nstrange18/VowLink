@@ -6,6 +6,7 @@
 .is-designed .front-face.is-original { align-items:center; justify-content:center; text-align:center; gap:calc(10 * var(--u)); color:var(--o-details); text-shadow:var(--o-shadow); font-family:var(--f2); }
 .front-face.is-original .front-art { background:#fffdf9; }
 .front-face.is-original.theme-stardust .front-art { background:radial-gradient(circle, #0d0b1c 0%, #05040b 100%); }
+.front-face.is-original .orig-theme.is-paper { position:absolute; inset:0; background:radial-gradient(circle, #FFFDF9 60%, #FAF6F0 100%); }
 .front-face.is-original.theme-forest .front-art { background:radial-gradient(circle, #071c11 0%, #030c07 100%); }
 .front-face.is-original .f-kind { color:var(--o-title); font-size:max(11px, calc(15 * var(--u))); font-weight:600; letter-spacing:.24em; }
 .event-onboarding .is-designed .front-face.is-original h2.card-names.f-names.f-names { color:var(--o-names) !important; font-size:calc(var(--name) * var(--u)) !important; line-height:1.08 !important; }
