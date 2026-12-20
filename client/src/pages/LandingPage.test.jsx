@@ -51,3 +51,11 @@ test('nothing outdated or switched off is advertised', () => {
   // Every design image has a description.
   expect(screen.getAllByRole('img').filter(img => img.closest('.vl-design-rail'))).toHaveLength(DESIGNS.length)
 })
+
+test('signed-in links go to Your events, also for an original wedding account', async () => {
+  const { getStoredSession } = await import('../components/landing/getLandingSession')
+  localStorage.setItem('token', 'x')
+  localStorage.setItem('user', JSON.stringify({ _id: '1', email: 'a@example.test', partner1Name: 'A', partner2Name: 'B' }))
+  expect(getStoredSession().dashboardPath).toBe('/events')
+  localStorage.clear()
+})

@@ -20,7 +20,8 @@ export const getStoredSession = () => {
     const isSuperAdmin = hasAdminConsole(user);
 
     return {
-      dashboardPath: isSuperAdmin ? "/super-admin" : user.accountMode === "events" ? "/events" : "/admin/dashboard",
+      // Everyone lands on Your events, which also links to an original wedding dashboard.
+      dashboardPath: isSuperAdmin ? "/super-admin" : "/events",
       displayName:
         partner1 && partner2
           ? `${partner1} & ${partner2}`
