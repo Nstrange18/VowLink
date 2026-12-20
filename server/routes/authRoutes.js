@@ -234,6 +234,7 @@ const userPayload = (user) => user.accountMode === "events" ? require("../utils/
   plusOnePolicy: user.plusOnePolicy || "invitation_only",
   kidsAllowed: typeof user.kidsAllowed === "boolean" ? user.kidsAllowed : true,
   tier: user.tier || "unpaid",
+  planLimitModel: user.planLimitModel === "people" ? "people" : undefined,
   cardTheme: user.cardTheme || "floral",
   defaultGuestTheme: ["dark", "light", "system"].includes(user.defaultGuestTheme) ? user.defaultGuestTheme : "dark",
   customTextColor: user.customTextColor || "#1A2E4A",
@@ -299,6 +300,7 @@ const userPublic = (user) => user.accountMode === "events" ? require("../utils/a
   plusOnePolicy: user.plusOnePolicy || "invitation_only",
   kidsAllowed: typeof user.kidsAllowed === "boolean" ? user.kidsAllowed : true,
   tier: user.tier || "unpaid",
+  planLimitModel: user.planLimitModel === "people" ? "people" : undefined,
   // NOTE: galleryPhotos, customCardBg, couplePhotoUrl are intentionally excluded here.
   // They can be large base64 strings (MBs) that crash localStorage.setItem() with QuotaExceededError.
   // These are fetched separately by the settings page via GET /api/auth/me.

@@ -405,13 +405,15 @@ test("I: send history and statuses survive a refresh, and interrupted batches re
   assert.equal(dispatched.length, 1);
 });
 
-test("J: an original Classic wedding keeps its one invitation link and its complimentary-free wallet; Pro keeps 100 complimentary sends for the wedding", async () => {
+test("J: an original Classic wedding keeps the bigger of one link or 20 guests, and its complimentary-free wallet; Pro keeps 100 complimentary sends for the wedding", async () => {
   const legacyToken = (user) => jwt.sign({ id: user._id, email: user.email, role: "user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
   const classic = await User.create({ email: "legacy-classic-j@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free" });
   const create = (user, guestName) => as(request(server).post("/invitations"), legacyToken(user)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
   assert.equal((await create(classic, "Everyone")).status, 201, "the one Classic link");
-  const second = await create(classic, "Second link");
-  assert.equal(second.status, 403); assert.match(second.body.message, /1 invitation link for the Classic plan/);
+  // Whichever is bigger (D3): more links are fine while the guests stay within 20 people.
+  assert.equal((await create(classic, "Second link")).status, 201, "a second link within 20 guests");
+  const big = await as(request(server).post("/invitations"), legacyToken(classic)).send({ guestName: "Big family", greeting: "Dear", customMessage: "Join us", allowedGuests: 19 });
+  assert.equal(big.status, 403); assert.match(big.body.message, /1 invitation link, or up to 20 guests/);
   assert.equal(credits.getWhatsAppWallet(await User.findById(classic._id).lean()).complimentary, 0, "Classic has no complimentary sends");
   const pro = await User.create({ email: "legacy-pro-j@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "pro" });
   const reserved = await credits.reserveWhatsAppSendCredit(pro._id);
@@ -432,9 +434,13 @@ test("K: an original wedding bought after unified limits launch counts people ac
   const link = await mongoose.model("Invitation").findOne({ userId: classic._id, guestName: "Friend" });
   const grow = await as(request(server).put(`/invitations/${link._id}`), token).send({ allowedGuests: 3 });
   assert.equal(grow.status, 403, "a larger party on an existing link is limited too");
-  // A grandfathered Classic keeps its single link.
+  // A grandfathered Classic keeps whichever is bigger: its single link, or 20 guests over several links.
   const older = await User.create({ email: "legacy-links-k@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free" });
-  const olderCreate = (guestName) => as(request(server).post("/invitations"), legacyToken(older)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests: 8 });
-  assert.equal((await olderCreate("Everyone")).status, 201);
-  assert.equal((await olderCreate("Second")).status, 403);
+  const olderCreate = (guestName, allowedGuests = 8) => as(request(server).post("/invitations"), legacyToken(older)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests });
+  assert.equal((await olderCreate("Everyone", 30)).status, 201, "one link of any party size, as before");
+  const bigger = await User.create({ email: "legacy-bigger-k@example.test", password: "synthetic-hash", partner1Name: "Ada", partner2Name: "Tobi", tier: "free" });
+  const biggerCreate = (guestName) => as(request(server).post("/invitations"), legacyToken(bigger)).send({ guestName, greeting: "Dear", customMessage: "Join us", allowedGuests: 8 });
+  assert.equal((await biggerCreate("Everyone")).status, 201);
+  assert.equal((await biggerCreate("Second")).status, 201, "16 guests over two links");
+  assert.equal((await biggerCreate("Third")).status, 403, "24 guests is past both allowances");
 });

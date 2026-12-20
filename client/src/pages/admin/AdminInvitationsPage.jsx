@@ -12,7 +12,8 @@ import {
   canBulkImport,
   canUseGuestCheckIn,
   canUseStaffMode,
-  getInvitationLimit,
+  getInvitationAllowance,
+  describeAllowance,
   getPlanLabel,
 } from "../../utils/planLimits";
 
@@ -360,13 +361,14 @@ const AdminInvitationsPage = () => {
   const tier = user.tier || "unpaid";
   const isUnpaid = tier === "unpaid";
   const planLabel = getPlanLabel(tier);
-  const limit = getInvitationLimit(tier);
+  const allowance = getInvitationAllowance(user, invitations);
+  const limit = allowance.limit;
   const canUseCheckIn = canUseGuestCheckIn(tier);
   const canUseAdvancedCheckIn = canUseStaffMode(tier);
   const count = invitations.length;
-  const progressPercent = limit > 0 ? Math.min((count / limit) * 100, 100) : 0;
-  const isAtPlanLimit = limit > 0 && count >= limit;
-  const isOverPlanLimit = limit > 0 && count > limit;
+  const progressPercent = allowance.percent;
+  const isAtPlanLimit = allowance.atLimit;
+  const isOverPlanLimit = allowance.overLimit;
   const checkedInCount = invitations.filter((inv) => inv.checkedIn).length;
   const notCheckedInCount = Math.max(count - checkedInCount, 0);
   const checkInPercent =
@@ -544,7 +546,7 @@ const AdminInvitationsPage = () => {
               />
             </div>
             <span className="text-[10px] text-white/40 uppercase tracking-wider">
-              {count} / {limit} invitations
+              {allowance.used} / {limit} {allowance.unit}
             </span>
           </div>
         </div>
@@ -660,7 +662,7 @@ const AdminInvitationsPage = () => {
                   toast.info("Choose Classic, Plus, or Pro to activate live invitations.", { toastId: "activate-plan-new" });
                 } else {
                   toast.warning(
-                    `${planLabel} allows ${limit} invitation${limit === 1 ? "" : "s"}. Existing guests stay saved, but creating more requires a higher plan.`,
+                    `${describeAllowance(tier)} Existing guests stay saved, but creating more requires a higher plan.`,
                     { toastId: "limit-reached-new" },
                   );
                 }
@@ -696,7 +698,7 @@ const AdminInvitationsPage = () => {
                   Existing guests are preserved
                 </h3>
                 <p className="mt-1 max-w-3xl text-sm leading-relaxed text-white/60">
-                  This workspace has {count} invitations, while {planLabel} allows {limit}. Nothing has been deleted, but new guest links and bulk imports stay locked until the plan supports this guest count.
+                  This workspace has {count} invitations for {allowance.people} guests. {describeAllowance(tier)} Nothing has been deleted, but new guest links and bulk imports stay locked until the plan supports this guest count.
                 </p>
               </div>
             </div>

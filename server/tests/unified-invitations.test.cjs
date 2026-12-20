@@ -34,10 +34,16 @@ describe("unified plan limits for the original wedding dashboard (D3)", () => {
     expect(limits.modelForFirstPurchase("2026-12-31T23:59:59Z", env)).toBeUndefined();
     expect(limits.modelForFirstPurchase("2027-01-01T00:00:00Z", env)).toBe("people");
   });
-  test("grandfathered plans keep counting links, whatever the party sizes", () => {
+  test("grandfathered plans keep whichever is bigger: their link limit or the people limit", () => {
     const classic = { tier: "free" };
+    // The original allowance: one link, whatever its party size.
     expect(limits.checkNewInvitations(classic, [], links(1, 8))).toBeNull();
-    expect(limits.checkNewInvitations(classic, links(1), links(1))).toMatch(/1 invitation link for the Classic plan/);
+    // Or the people limit across several links (20 for Classic).
+    expect(limits.checkNewInvitations(classic, links(1), links(1))).toBeNull();
+    expect(limits.checkNewInvitations(classic, links(9, 2), links(1, 2))).toBeNull();
+    expect(limits.checkNewInvitations(classic, links(10, 2), links(1, 1))).toMatch(/1 invitation link, or up to 20 guests/);
+    // A large party on the one original link still works, as before.
+    expect(limits.checkNewInvitations(classic, [], links(1, 30))).toBeNull();
     expect(limits.checkNewInvitations({ tier: "plus" }, links(99, 10), links(1, 10))).toBeNull();
     expect(limits.checkNewInvitations({ tier: "plus" }, links(99), links(2))).toMatch(/exceed your Plus plan limit of 100/);
     expect(limits.checkPartyChange(classic, links(1), "x", 10)).toBeNull();

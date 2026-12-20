@@ -143,7 +143,12 @@ On the local QA database: 3 original wedding accounts, 2 fit the unified limits,
 plan, 0 historical event sends on the wedding counter. Production needs the same run with a
 read-only database user before P2 or P3 are decided.
 
-## Decisions that need your approval
+## Decisions (approved 19 Dec 2026)
+
+D1: keep used sends spent. D2: back-fill from Paystack later, not blocking launch. D3: original
+weddings keep whichever allowance is bigger (built). D4: the same upgrade difference for
+everyone. The people-based cutover date is still unset.
+
 
 - **D1. Past event sends by original Pro accounts.** They used the 100 complimentary sends. Keep
   them consumed (current, recommended), or re-attribute them to purchased credits, which would

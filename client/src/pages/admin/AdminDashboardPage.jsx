@@ -82,7 +82,7 @@ const getUpgradeTourSteps = (tier) => {
       {
         target: '[data-tour="dashboard-checkin"]',
         title: "Classic plan limits",
-        body: "Classic gives you one invitation link and up to 20 RSVPs. QR check-in and staff tools stay locked until Plus or Pro.",
+        body: "Classic gives you one invitation link, or up to 20 guests across several links. QR check-in and staff tools stay locked until Plus or Pro.",
       },
     ];
   }

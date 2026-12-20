@@ -109,14 +109,21 @@ original guest page show the guest's own greeting and note on the card.
 
 ## 6. Plan decisions (D1 to D4)
 
+Approved on 19 Dec 2026: D1 keep used sends spent; D2 back-fill later; D3 whichever is bigger;
+D4 same difference for everyone.
+
 - **D1** Consumed WhatsApp credits stay spent. No retroactive deductions. Already the case:
   nothing re-counts past sends.
 - **D2** Historical payment backfill is deferred until a controlled, read-only Paystack
   reconciliation. Nothing was backfilled; `scripts/assess-legacy-plan-alignment.cjs` stays
   read-only.
 - **D3** Grandfathering and unified limits, prepared locally:
-  - Plans bought before launch keep the original rule (Classic 1 link, Plus 100, Pro 500
-    links, replies counted per link), including later upgrades.
+  - Plans bought before launch keep whichever is bigger: the original rule (Classic 1 link,
+    Plus 100, Pro 500 links, replies counted per link) or the people limit (Classic 20, Plus
+    100, Pro 500 people over any number of links), including later upgrades. In practice a
+    Classic couple can keep one link of any party size, or spread up to 20 guests over
+    several links. The original dashboard's limit meter and messages show the same rule
+    (`client/src/utils/planLimits.js`, mirroring `server/utils/legacyPlanLimits.js`).
   - An account whose first plan is paid on or after `UNIFIED_PLAN_LIMITS_FROM` is stamped
     `planLimitModel: "people"` when the payment is applied, and counts people like every event:
     Classic 20, Plus 100, Pro 500, including party sizes and plus-ones, across any number of
