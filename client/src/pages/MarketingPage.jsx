@@ -5,44 +5,44 @@ import { Icon } from '@iconify/react'
 const pages = {
   features: {
     eyebrow: 'Features',
-    title: 'Digital wedding invitation tools for couples who need beauty and control',
-    description: 'VowLink helps couples create personalized invitation links, track RSVPs, manage guest categories, send WhatsApp messages, and keep wedding details organized in one private dashboard.',
-    primary: 'Create Your Wedding Portal',
-    secondary: 'See Pricing',
+    title: 'Everything between “You’re invited” and “Welcome in”',
+    description: 'VowLink brings together beautiful invitations, personal guest links, RSVPs, WhatsApp sharing and check-in for weddings, birthdays, conferences and every occasion.',
+    primary: 'Create your event',
+    secondary: 'See pricing',
     secondaryTo: '/pricing',
     sections: [
-      ['Personal guest links', 'Give each guest a private invitation page with their name, custom message, RSVP limit, category, and sender group.'],
-      ['RSVP and response tracking', 'Monitor who is attending, who declined, and who has not responded yet, with dashboard totals that stay easy to read.'],
-      ['WhatsApp sharing workflow', 'Prepare personalized messages and open WhatsApp for each guest without manually rebuilding invite links.'],
-      ['Wedding design controls', 'Customize templates, couple photos, color themes, music, galleries, dress code, venue details, and invitation downloads.'],
-      ['Planning dashboard', 'Keep invitations, RSVPs, seating plans, venue suggestions, billing, and settings connected to the same wedding workspace.'],
-      ['Guest experience', 'Give guests a polished invite page with RSVP forms, wish wall, schedule details, registry information, and cash gifting options.'],
+      ['Personal guest links', 'Every guest gets their own invitation page with their name, your message and the number of people they may bring.'],
+      ['RSVPs as they happen', 'See who is attending, who declined and who has not replied yet, with a live count of people against your plan.'],
+      ['WhatsApp sharing', 'VowLink writes each guest’s message with their link, ready to send from your own WhatsApp. Pro events can send every invitation in one go with One-Send credits.'],
+      ['Designs and openings', 'Choose from 88 designs, make them yours with colours, lettering, photos or your own artwork, and open them with an envelope or a digital reveal.'],
+      ['The guest page', 'Agenda, FAQs, gallery, gift details and a wishes wall sit on the same page as the invitation. Plus and Pro add background music.'],
+      ['Check-in on the day', 'QR passes for every guest. On Plus and Pro, check guests in from your phone or give ushers a PIN to scan from theirs. Pro adds usher guest search and seating.'],
     ],
   },
   pricing: {
     eyebrow: 'Pricing',
-    title: 'Start with Classic, then upgrade when your guest list needs more room',
-    description: 'VowLink has simple wedding invitation plans for small celebrations, growing guest lists, and full planning workflows with premium templates.',
-    primary: 'Start with Classic',
-    secondary: 'View Features',
+    title: 'One payment per event, chosen by the size of your guest list',
+    description: 'Classic ₦1,500 for up to 20 people, Plus ₦2,000 for up to 100, and Pro ₦5,000 for up to 500. Every plan includes all 88 designs, invitation openings, RSVPs, guest CSV import and export, and manual WhatsApp sharing.',
+    primary: 'Create your event',
+    secondary: 'See features',
     secondaryTo: '/features',
     sections: [
-      ['Classic', 'Create one invite link, collect up to 20 RSVPs, and use the Classic Floral and Modern Minimalist templates for intimate celebrations.'],
-      ['Plus', 'Unlock more guest links, premium templates, music, gallery, venue details, and richer invitation personalization.'],
-      ['Pro', 'Use larger guest limits, seating chart tools, WhatsApp queues, custom designs, and more advanced planning controls.'],
+      ['Classic · ₦1,500', 'Up to 20 people and 3 gallery photos, with every design, opening and guest tool included on all plans.'],
+      ['Plus · ₦2,000', 'Up to 100 people and 10 gallery photos, background music, organizer check-in with guest search, manual check-in and usher QR scanning with a PIN.'],
+      ['Pro · ₦5,000', 'Up to 500 people and 25 gallery photos, everything in Plus, usher guest search, seating plans and WhatsApp One-Send (credits sold separately).'],
     ],
   },
   templates: {
-    eyebrow: 'Templates',
-    title: 'Wedding invitation templates made for elegant digital sharing',
-    description: 'Choose a VowLink invitation style, add your couple photo or themed background, and adjust colors, text, music, and wedding details for your guests.',
-    primary: 'Create an Invitation',
-    secondary: 'See Features',
+    eyebrow: 'Designs',
+    title: '88 invitation designs, every one on every plan',
+    description: 'Romantic, playful, formal or bold designs for weddings, birthdays, graduations, dinners, conferences and anything else you are planning. Every design works for every kind of event.',
+    primary: 'Create your event',
+    secondary: 'See features',
     secondaryTo: '/features',
     sections: [
-      ['Formal wedding styles', 'Use refined layouts for traditional ceremonies, black-tie weddings, church weddings, and reception-first celebrations.'],
-      ['Photo-led invitations', 'Make your couple photo the main visual moment while keeping names, date, RSVP, and venue details readable.'],
-      ['Color and theme control', 'Set wedding colors, card backgrounds, typography feel, music, gallery images, and guest-facing message tone.'],
+      ['Made for the occasion', 'Designs for celebrations, gatherings, faith and community events, and professional occasions, with recommendations for the event you are planning.'],
+      ['Yours in a few minutes', 'Change the colours and lettering, add a photo, or upload your own finished artwork instead.'],
+      ['A memorable opening', 'Guests open your invitation from a classic or modern envelope, a digital reveal, or straight to the card.'],
     ],
   },
 }
@@ -96,12 +96,12 @@ const MarketingPage = ({ page }) => {
         </section>
 
         <section className="px-6 py-20 text-center">
-          <h2 className="font-serif text-3xl text-white sm:text-4xl">Build a guest-ready wedding portal</h2>
+          <h2 className="font-serif text-3xl text-white sm:text-4xl">Ready when your guests are</h2>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-white/50">
-            Create your first invitation, preview the guest experience, and start collecting RSVPs from one organized workspace.
+            Set up your event, preview exactly what guests will see, and pay only when you are ready to share it.
           </p>
           <Link to="/signup" className="mt-8 inline-block rounded-full bg-[#D8B76A] px-10 py-4 text-xs font-bold uppercase tracking-widest text-[#070A13]">
-            Get Started
+            Create your event
           </Link>
         </section>
       </main>

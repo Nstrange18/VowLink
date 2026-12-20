@@ -22,14 +22,13 @@ export default function LandingFooter({ session }) {
                 <Wordmark className="text-2xl text-white" />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-white/50">
-                Digital wedding invitations, RSVP tracking, guest planning, and
-                sharing tools for modern celebrations.
+                Digital invitations, guest lists, RSVPs and check-in for weddings, birthdays, conferences and every occasion.
               </p>
               <Link
                 to={session ? session.dashboardPath : "/signup"}
                 className="mt-6 inline-flex rounded-full bg-[#D8B76A] px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:-translate-y-0.5 hover:bg-[#F2D894]"
               >
-                {session ? session.dashboardLabel : "Start with Classic"}
+                {session ? session.dashboardLabel : "Create your event"}
               </Link>
             </div>
 
@@ -71,7 +70,7 @@ export default function LandingFooter({ session }) {
                   to={session ? session.dashboardPath : "/admin/login"}
                   className="transition hover:text-[#D8B76A]"
                 >
-                  {session ? "Open workspace" : "Couple login"}
+                  {session ? "Open workspace" : "Log in"}
                 </Link>
               </div>
             </div>

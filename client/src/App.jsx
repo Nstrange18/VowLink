@@ -61,28 +61,28 @@ const GUEST_THEME_PREFIX = 'vowlink_guest_theme_'
 
 const PUBLIC_ROUTE_META = {
   '/': {
-    title: 'VowLink | Digital Invitations, RSVPs and Guest Management for Every Occasion',
-    description: 'Create elegant digital wedding invitations, send personalized guest links, collect RSVPs, manage WhatsApp sharing, and organize wedding details in one VowLink portal.',
+    title: 'VowLink | Digital Invitations, Guest Management and Check-in for Every Occasion',
+    description: 'Big moments deserve more than an invitation. Create beautiful digital invitations, manage guests and RSVPs, share on WhatsApp and check guests in, for weddings, birthdays, conferences and every occasion.',
   },
   '/features': {
-    title: 'VowLink Features | Wedding Invitations, RSVPs and Guest Planning',
-    description: 'Explore VowLink features for personalized wedding invite links, RSVP tracking, WhatsApp sharing, guest categories, seating tools, and templates.',
+    title: 'VowLink Features | Invitations, RSVPs, WhatsApp Sharing and Check-in',
+    description: 'Personal guest links, live RSVPs, WhatsApp sharing, 88 invitation designs, envelope openings, galleries, QR passes and usher check-in for every kind of event.',
   },
   '/pricing': {
-    title: 'VowLink Pricing | Digital Wedding Invitation Plans',
-    description: 'Compare VowLink wedding invitation plans for couples, from the Classic starter invite to premium RSVP tracking, templates, guest import and export, and planning tools.',
+    title: 'VowLink Pricing | Classic ₦1,500, Plus ₦2,000, Pro ₦5,000 per Event',
+    description: 'One payment per event. Classic for up to 20 people, Plus for up to 100 with check-in, Pro for up to 500 with seating and WhatsApp One-Send. Every plan includes all 88 designs.',
   },
   '/templates': {
-    title: 'VowLink Templates | Elegant Digital Wedding Invitation Designs',
-    description: 'Browse VowLink digital wedding invitation template options for formal weddings, photo-led invite cards, custom colors, music, galleries, and guest details.',
+    title: 'VowLink Designs | 88 Digital Invitation Designs for Every Occasion',
+    description: 'Browse 88 digital invitation designs for weddings, birthdays, graduations, dinners, conferences and more. Every design is included on every plan.',
   },
   '/privacy': {
     title: 'VowLink Privacy Policy',
-    description: 'Read the VowLink Privacy Policy for digital wedding invitations, RSVP tools, guest data, WhatsApp invitations, and account information.',
+    description: 'Read the VowLink Privacy Policy for digital invitations, RSVPs, guest data, WhatsApp sharing and account information.',
   },
   '/terms': {
     title: 'VowLink Terms of Service',
-    description: 'Read the VowLink Terms of Service for digital wedding invitations, RSVP tools, guest management, and WhatsApp invitation workflows.',
+    description: 'Read the VowLink Terms of Service for digital invitations, RSVPs, guest management and WhatsApp sharing.',
   },
 }
 
