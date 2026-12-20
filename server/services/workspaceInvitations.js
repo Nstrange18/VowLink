@@ -9,7 +9,7 @@ const { editableEvent, workspacePublic } = require("./eventSetup");
 const { runRsvpTransaction } = require("../utils/rsvpTransactions");
 const { currentSort } = require("../utils/rsvpState");
 const { ensureIndexes } = require("../utils/ensureIndexes");
-const { invitationsEnabled, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening } = require("../utils/eventInvitationContracts");
+const { invitationsEnabled, GUEST_THEMES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening } = require("../utils/eventInvitationContracts");
 const { featureMap, featureAccess, attachEntitlement, entitlementOf } = require("../utils/workspaceFeatures");
 const { detailKey } = require("../utils/eventContracts");
 const { planFor, guestLimit, PREPARATION_GUEST_LIMIT } = require("../utils/eventPlans");
@@ -68,7 +68,7 @@ const settings = event => {
   const artwork = saved.artwork || (saved.published || event.firstPublishedAt ? "classic" : "refreshed");
   // The footer: new invitations show it; anything published before it existed stays without it.
   const footer = saved.footer || (saved.published || event.firstPublishedAt ? "hidden" : "shown");
-  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, opening, artwork, footer, photo, music, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
+  return { template: "minimalist", accent: "#96702e", message: "You are warmly invited to celebrate with us.", published: false, ...DESIGN_DEFAULTS, ...saved, guestTheme: saved.guestTheme || null, opening, artwork, footer, photo, music, registration, rsvpDeadline: event.shared?.rsvpDeadline || null };
 };
 // Stored when the organizer leaves them blank (the legacy schema requires both).
 // Never shown as a personal greeting or note.
@@ -199,7 +199,7 @@ async function editGuest(accountId, id, guestId, input, revoke = false) {
   });
 }
 async function saveSettings(accountId, id, input) {
-  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "mood", "showDescription", "photoPlacement", "opening", "artwork", "footer", "registration"]);
+  only(input, ["revision", "template", "accent", "message", "published", "rsvpDeadline", "font", "layout", "imagery", "tone", "mood", "showDescription", "photoPlacement", "opening", "artwork", "footer", "guestTheme", "registration"]);
   revision(input.revision);
   const event = await ready(accountId, id);
   if (event.__v !== input.revision) throw fail(409, "This event changed in another tab. Reload before saving.");
@@ -212,6 +212,7 @@ async function saveSettings(accountId, id, input) {
     return input[key];
   };
   const design = { font: choose("font", INVITATION_FONTS), layout: choose("layout", INVITATION_LAYOUTS), imagery: choose("imagery", INVITATION_IMAGERY), tone: choose("tone", INVITATION_TONES), mood: choose("mood", [...INVITATION_MOODS, null]), showDescription: choose("showDescription", [true, false]), photoPlacement: choose("photoPlacement", INVITATION_PHOTO_PLACEMENTS), opening: choose("opening", INVITATION_OPENINGS), artwork: choose("artwork", INVITATION_ARTWORK), footer: choose("footer", INVITATION_FOOTERS) };
+  const guestTheme = choose("guestTheme", [...GUEST_THEMES, null]);
   // Hiding the footer is for paying organizers on any plan. A footer already hidden (an
   // invitation published before the footer existed) stays as it is.
   if (design.footer === "hidden" && current.footer !== "hidden" && !entitlementOf(event)) throw Object.assign(fail(402, "Activate a plan for this event to hide the Made with VowLink footer."), { code: "PLAN_REQUIRED" });
@@ -229,7 +230,7 @@ async function saveSettings(accountId, id, input) {
   // Every design, original or new, is open on every plan (decided 19 December 2026).
   const deadline = input.rsvpDeadline === null ? null : new Date(input.rsvpDeadline);
   if (deadline && (!Number.isFinite(deadline.getTime()) || typeof input.rsvpDeadline !== "string")) throw fail(400, "Check the RSVP deadline.");
-  event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), ...design, published: input.published, ...(registration ? { registration } : {}),
+  event.invitationSettings = { template: input.template, accent: input.accent, message: text(input.message, "invitation message", 2000), ...design, ...(guestTheme ? { guestTheme } : {}), published: input.published, ...(registration ? { registration } : {}),
     // The photo changes only through its upload route; a design save keeps it.
     ...(event.invitationSettings?.photo ? { photo: event.invitationSettings.photo.toObject() } : {}),
     // Music too changes only through its own route.

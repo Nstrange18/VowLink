@@ -214,7 +214,7 @@ function AppContent() {
 
         {/* Guest routes */}
         <Route path="/invite/:slug" element={<InvitePage setThemePreference={setThemePreference} />} />
-        <Route path="/event-invite/:token" element={<PublicEventInvitationPage />} />
+        <Route path="/event-invite/:token" element={<PublicEventInvitationPage setThemePreference={setThemePreference} />} />
         <Route path="/event-register/:slug" element={<PublicEventRegistrationPage />} />
         <Route path="/event-check-in/staff" element={<EventCheckInStaffPage />} />
         <Route path="/event-check-in/:token" element={<EventCheckInScanPage />} />

@@ -220,6 +220,10 @@ export default function EventInvitationBuilder({ initial }) {
             {initial.publicationEnabled && !initial.plan && !savedValues.published && <Link className="btn" to={`/events/${event.id}/plan`}><Icon icon="lucide:sparkles" aria-hidden="true" />Compare plans</Link>}
             <label className="publish-row is-switch"><span><strong>Show “Made with VowLink” at the foot of the page</strong><small>{initial.plan || savedValues.footer === 'hidden' ? 'A small, quiet line under the invitation. Your plan lets you hide it.' : 'A small, quiet line under the invitation. Any paid plan lets you hide it.'}</small></span>
               <input type="checkbox" role="switch" checked={values.footer !== 'hidden'} disabled={!initial.plan && savedValues.footer !== 'hidden'} onChange={e => change({ footer: e.target.checked ? 'shown' : 'hidden' })} /></label>
+            <div className="guest-theme-choice"><p className="design-sublabel">Guests' starting theme</p>
+              <p className="field-hint">The light or dark look guests see first. Your design's colours and artwork stay the same, and guests can still switch; their own choice is remembered on their device.</p>
+              <Choices name="guestTheme" label="Guests' starting theme" value={values.guestTheme || 'auto'} onChange={key => change({ guestTheme: key === 'auto' ? null : key })}
+                options={[['auto', "Guest's own setting", 'lucide:user'], ['dark', 'Dark', 'lucide:moon'], ['light', 'Light', 'lucide:sun'], ['system', 'Match their device', 'lucide:monitor']]} /></div>
           </section>
         </fieldset>
       </form>

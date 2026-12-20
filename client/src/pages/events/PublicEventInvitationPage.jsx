@@ -1,3 +1,4 @@
+import { resolveGuestTheme, savedGuestTheme } from '../../utils/guestTheme'
 import Wordmark from '../../components/Wordmark'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -16,11 +17,11 @@ import useErrorToast from '../../utils/useErrorToast'
 import MadeWithVowLink from '../../components/invitation/MadeWithVowLink'
 import { DialogAlert } from './EventUi'
 
-export default function PublicEventInvitationPage() {
+export default function PublicEventInvitationPage({ setThemePreference }) {
   const { token } = useParams()
-  return <PublicInvitation key={token} token={token} />
+  return <PublicInvitation key={token} token={token} setThemePreference={setThemePreference} />
 }
-function PublicInvitation({ token }) {
+function PublicInvitation({ token, setThemePreference }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
@@ -29,6 +30,9 @@ function PublicInvitation({ token }) {
   useErrorToast(data && !show ? error : '', { title: 'Something went wrong' })
   const mounted = useRef(false)
   const pending = useRef(false)
+  // Read inside the load effect without making the invitation load again.
+  const applyTheme = useRef(setThemePreference)
+  useEffect(() => { applyTheme.current = setThemePreference }, [setThemePreference])
   const dialog = useRef(null)
   const [celebrate, setCelebrate] = useState(false)
   const endCelebration = useCallback(() => setCelebrate(false), [])
@@ -38,6 +42,9 @@ function PublicInvitation({ token }) {
     api.get(`/public-events/invitations/${token}`, { skipAuth: true }).then(response => {
       if (mounted.current) {
         setData(response.data); form.setValue('guestName', response.data.guest.guestName)
+        // The organizer's default theme, unless this guest already chose one on this device.
+        const start = savedGuestTheme(token) ? null : resolveGuestTheme(response.data.settings?.guestTheme)
+        if (start) applyTheme.current?.(start, { savePreference: false })
         if (response.data.response) {
           form.setValue('attending', response.data.response.attending)
           form.setValue('numberOfGuests', response.data.response.numberOfGuests || 1)

@@ -53,6 +53,7 @@ const registrationSchema = new mongoose.Schema({
   // People one registration may bring, including the registrant.
   partyMax: { type: Number, min: 1, max: 10, default: 1 },
 }, { _id: false, strict: "throw" });
+const GUEST_THEMES = Object.freeze(["dark", "light", "system"]);
 const invitationSettingsSchema = new mongoose.Schema({
   template: { type: String, enum: INVITATION_TEMPLATES, default: "minimalist" },
   accent: { type: String, match: /^#[0-9a-f]{6}$/i, default: "#96702e" },
@@ -74,10 +75,14 @@ const invitationSettingsSchema = new mongoose.Schema({
   // No default: blank means "decide from history" (see settings()), so invitations published
   // before the footer existed keep looking exactly as they did.
   footer: { type: String, enum: INVITATION_FOOTERS },
+  // The guests' starting light or dark theme, as on original weddings. No default: blank
+  // keeps each guest's own preference, which is how every invitation behaved before.
+  // A guest who switches keeps their own choice on that device.
+  guestTheme: { type: String, enum: GUEST_THEMES },
   published: { type: Boolean, default: false },
   registration: { type: registrationSchema, default: undefined },
 }, { _id: false, strict: "throw" });
 // A release gate, not a purchased entitlement. Default closed until commercial
 // publication policy is approved. Local synthetic QA explicitly enables it.
 const invitationsEnabled = () => process.env.EVENT_WORKSPACE_INVITATIONS_ENABLED === "true";
-module.exports = { invitationSettingsSchema, invitationsEnabled, LIBRARY_TEMPLATES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening };
+module.exports = { GUEST_THEMES, invitationSettingsSchema, invitationsEnabled, LIBRARY_TEMPLATES, INVITATION_TEMPLATES, INVITATION_FONTS, INVITATION_LAYOUTS, INVITATION_IMAGERY, INVITATION_TONES, INVITATION_MOODS, INVITATION_PHOTO_PLACEMENTS, INVITATION_OPENINGS, INVITATION_ARTWORK, INVITATION_FOOTERS, suggestedOpening };

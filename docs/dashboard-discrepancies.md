@@ -1,6 +1,6 @@
 # Parity review: original wedding dashboard and Your events
 
-Updated 19 December 2026 (evening), after the check-in, media security and parity round, plus the follow-up that closed Plus check-in search, the usher scanner and the one-screen card fit.
+Updated 20 December 2026 (check-in plans and guest theme), first written 19 December 2026 (evening), after the check-in, media security and parity round, plus the follow-up that closed Plus check-in search, the usher scanner and the one-screen card fit.
 Nothing below was built automatically; each open item is for your decision.
 
 ## Closed in the evening round
@@ -20,6 +20,9 @@ Nothing below was built automatically; each open item is for your decision.
   option, guest-started, with pause and mute.
 - **Guest light and dark switch:** the existing switch works on every event guest page
   after the opening, including schedule, gallery, wishes and RSVP; card colours stay.
+- **Guests' starting theme (20 Dec):** event organizers can choose dark, light or match the
+  device, as couples can on original weddings. Left blank, guests keep their own theme, so
+  published invitations look the same. A guest's own saved choice always wins.
 - **Wishes moderation:** original weddings can approve, hide, remove and restore wishes,
   and optionally approve before they show. Published wishes stay as they were. Events
   gained remove and restore.
@@ -72,7 +75,7 @@ Nothing below was built automatically; each open item is for your decision.
 | WhatsApp | Pro bulk reminders with 100 complimentary sends | One-Send with purchased credits; manual share with a 24-hour cooldown | Kept separate as decided on 18 December |
 | Gifts | Bank details plus a honeymoon fund paid through Paystack | Bank details only; gift payments off | Online gift payments need their own review |
 | Music | Plus and Pro | Plus and Pro | Same plans now |
-| Check-in search on Plus | Search, manual check-in and undo in check-in mode | Same | Closed 19 Dec evening; seating and usher access stay Pro on both |
+| Check-in (final, 20 Dec) | Classic: none. Plus: check-in mode with QR scanning, guest search, manual check-in and undo, plus usher PIN access with QR scanning. Pro: everything in Plus, advanced usher guest search and seating | Same | Enforced on the server and shown the same way on both dashboards, pricing pages and tours |
 | Unpaid preparation | Gallery read-only; footer cannot be hidden | Gallery locked until a plan; footer cannot be hidden | Same rule, different screens |
 
 ### 4. Security or reliability issues

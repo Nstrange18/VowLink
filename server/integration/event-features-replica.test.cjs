@@ -469,6 +469,45 @@ test("Made with VowLink footer: shown on new invitations, kept off published one
   await assert.rejects(invitations.saveSettings(String(user._id), String(draft._id), { ...base, published: false, footer: "maybe", revision: await revisionOf(draft) }), { status: 400 });
 });
 
+test("Plus ushers: the PIN opens the usher page and scans passes; guest search on it is Pro", async () => {
+  const { user, token } = await owner("plus-usher@example.test");
+  const event = await readyEvent(user, "birthday", "Plus party", "plus");
+  const guest = await addGuest(user, event, "Plus Guest", 2); await rsvp(guest, "Yes", 2);
+  assert.equal((await as(request(server).put(`/events/${event._id}/check-in/pin`), token).send({ pin: "246810" })).status, 200);
+  const access = await request(server).post("/public-events/check-in-staff/access").send({ event: String(event._id), pin: "246810" });
+  assert.equal(access.status, 200); assert.equal(access.body.search, false);
+  const search = await request(server).post("/public-events/check-in-staff/search").send({ accessToken: access.body.accessToken });
+  assert.equal(search.status, 403); assert.equal(search.body.code, "USHER_SEARCH_PRO");
+  const entry = (await request(server).get(`/public-events/invitations/${guest.token}`)).body.entry;
+  const scan = await request(server).post(`/public-events/check-in/${entry.token}`).send({ accessToken: access.body.accessToken, event: String(event._id) });
+  assert.equal(scan.status, 200); assert.equal(scan.body.guest.checkedIn, true);
+  // Pro keeps usher search; Classic has no usher access at all.
+  const pro = await readyEvent(user, "birthday", "Pro party", "pro");
+  await as(request(server).put(`/events/${pro._id}/check-in/pin`), token).send({ pin: "135790" });
+  const proAccess = await request(server).post("/public-events/check-in-staff/access").send({ event: String(pro._id), pin: "135790" });
+  assert.equal(proAccess.body.search, true);
+  assert.equal((await request(server).post("/public-events/check-in-staff/search").send({ accessToken: proAccess.body.accessToken })).status, 200);
+  const classic = await readyEvent(user, "birthday", "Classic party", "free");
+  assert.equal((await request(server).post("/public-events/check-in-staff/access").send({ event: String(classic._id), pin: "246810" })).status, 403);
+});
+
+test("guests' starting theme: optional, validated, kept on design saves and shown to guests", async () => {
+  const { user } = await owner("theme-owner@example.test");
+  const base = { template: "minimalist", accent: "#96702e", message: "Celebrate with us.", rsvpDeadline: null, published: true };
+  const event = await readyEvent(user, "birthday", "Theme party", "plus");
+  const guest = await addGuest(user, event);
+  // Nothing chosen: guests keep their own theme, as before.
+  assert.equal(invitations.settings(event).guestTheme, null);
+  assert.equal((await request(server).get(`/public-events/invitations/${guest.token}`)).body.settings.guestTheme, null);
+  const light = await invitations.saveSettings(String(user._id), String(event._id), { ...base, guestTheme: "light", revision: await revisionOf(event) });
+  assert.equal(light.settings.guestTheme, "light");
+  // A save that leaves it out keeps it.
+  assert.equal((await invitations.saveSettings(String(user._id), String(event._id), { ...base, revision: await revisionOf(event) })).settings.guestTheme, "light");
+  assert.equal((await request(server).get(`/public-events/invitations/${guest.token}`)).body.settings.guestTheme, "light");
+  await assert.rejects(invitations.saveSettings(String(user._id), String(event._id), { ...base, guestTheme: "neon", revision: await revisionOf(event) }), { status: 400 });
+  assert.equal((await invitations.saveSettings(String(user._id), String(event._id), { ...base, guestTheme: null, revision: await revisionOf(event) })).settings.guestTheme, null);
+});
+
 test("event background music: Plus and Pro, real audio or a listed soundtrack, guest-started, replaced cleanly", async () => {
   const { user, token } = await owner("music-owner@example.test");
   const { token: stranger } = await owner("music-stranger@example.test");
