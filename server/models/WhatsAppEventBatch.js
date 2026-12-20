@@ -14,7 +14,7 @@ const schema = new mongoose.Schema({
   // Which counter the credits came from: "purchased" since 18 Dec 2026; absent on older
   // batches, whose credits came from the account counter (see utils/whatsappCredits.js).
   creditPool: { type: String, enum: ["purchased"] },
-  transport: { type: String, enum: ["simulated", "live"], required: true },
+  transport: { type: String, enum: ["simulated", "live", "live_test"], required: true },
   templateName: { type: String, default: "" },
   consentConfirmedAt: { type: Date, required: true },
   heartbeatAt: { type: Date },

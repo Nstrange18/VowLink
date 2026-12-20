@@ -72,3 +72,32 @@ test("strict phone validation", () => {
   expect(checkPhone("")).toEqual({ reason: "no_phone" });
   for (const bad of ["0123", "08221234567", "abc", "+234 803 123"]) expect(checkPhone(bad)).toEqual({ reason: "invalid_phone" });
 });
+
+describe("local live test", () => {
+  const on = { NODE_ENV: "development", WHATSAPP_LIVE_TEST: "true", WHATSAPP_LIVE_TEST_NUMBERS: "0803 123 4567, +44 7700 900123" };
+  test("needs the switch, at least one number and credentials", () => {
+    Object.assign(process.env, live, on, { WHATSAPP_LIVE_TEST_NUMBERS: "" });
+    expect(load().transportMode()).toBe("simulated");
+    jest.resetModules(); Object.assign(process.env, on); delete process.env.WHATSAPP_ACCESS_TOKEN;
+    expect(load().transportMode()).toBe("simulated");
+    jest.resetModules(); Object.assign(process.env, live, on, { WHATSAPP_LIVE_TEST: "false" });
+    expect(load().transportMode()).toBe("simulated");
+  });
+  test("sends only to the listed numbers", async () => {
+    Object.assign(process.env, live, on);
+    const cloud = require("../utils/whatsappCloud");
+    const post = jest.spyOn(cloud, "postCloudMessage").mockResolvedValue({ messageId: "wamid.x" });
+    const { transportMode, eventTransport, liveTestNumbers } = load();
+    expect(transportMode()).toBe("live_test");
+    expect(liveTestNumbers()).toEqual(["2348031234567", "447700900123"]);
+    await expect(eventTransport().send({ to: "2348039999999" }, [])).rejects.toMatchObject({ providerRejected: true });
+    expect(post).not.toHaveBeenCalled();
+    await expect(eventTransport().send({ to: "2348031234567" }, [])).resolves.toMatchObject({ messageId: "wamid.x" });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+  test("production ignores the live test switch", () => {
+    Object.assign(process.env, live, on, { NODE_ENV: "production" });
+    delete process.env.WHATSAPP_EVENT_TEMPLATE_APPROVED;
+    expect(load().transportMode()).toBe("unavailable");
+  });
+});

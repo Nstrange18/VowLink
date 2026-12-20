@@ -67,17 +67,40 @@ Object.assign(process.env, {
   JWT_REFRESH_SECRET: qaSecrets.refresh,
   PUBLIC_SITE_URL: origin,
 });
+// Optional local WhatsApp live test. Off unless server/.env sets WHATSAPP_LIVE_TEST=true
+// and WHATSAPP_LIVE_TEST_NUMBERS. Only the WhatsApp settings are copied from that file,
+// and the only outside address allowed is Meta's Graph API.
+const liveTest = (() => {
+  if (args.includes("--check") || args.includes("--ephemeral")) return false;
+  let saved = {};
+  try { saved = require("dotenv").parse(require("node:fs").readFileSync(path.join(__dirname, "..", ".env"))); } catch { return false; }
+  if (!/^(true|1|yes|on)$/i.test(String(saved.WHATSAPP_LIVE_TEST || "").trim()) || !String(saved.WHATSAPP_LIVE_TEST_NUMBERS || "").trim()) return false;
+  for (const [key, value] of Object.entries(saved)) if (/^WHATSAPP_/.test(key)) process.env[key] = value;
+  return true;
+})();
+const GRAPH_HOST = "graph.facebook.com";
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   const options = Array.isArray(args[0]) ? args[0][0] : args[0];
   const host = typeof options === "object" ? options.host : args[1];
-  if (!["127.0.0.1", "localhost", "::1"].includes(host))
+  if (!["127.0.0.1", "localhost", "::1"].includes(host) && !(liveTest && host === GRAPH_HOST))
     throw new Error("Onboarding QA blocks external connections.");
   return connect.apply(this, args);
 };
-globalThis.fetch = () => {
+const realFetch = globalThis.fetch;
+globalThis.fetch = (url, ...rest) => {
+  if (liveTest && new URL(String(url)).hostname === GRAPH_HOST) {
+    // Second guard for every sender (weddings and reminders too): only listed numbers.
+    const { normalizeWhatsAppPhone } = require("../utils/whatsappCloud");
+    const allowed = String(process.env.WHATSAPP_LIVE_TEST_NUMBERS).split(/[,;]+/).map(normalizeWhatsAppPhone).filter(Boolean);
+    let to = "";
+    try { to = normalizeWhatsAppPhone(JSON.parse(rest[0]?.body || "{}").to); } catch { /* not a message */ }
+    if (!to || !allowed.includes(to)) return Promise.reject(new Error("Live test sends only to WHATSAPP_LIVE_TEST_NUMBERS."));
+    return realFetch(url, ...rest);
+  }
   throw new Error("Onboarding QA blocks external fetch.");
 };
+if (liveTest) console.log("WhatsApp live test is ON: One-Send sends real messages, only to WHATSAPP_LIVE_TEST_NUMBERS.");
 let replica,
   server,
   vite,

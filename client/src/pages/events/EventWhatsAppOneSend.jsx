@@ -113,6 +113,7 @@ export default function EventWhatsAppOneSend({ id }) {
   }
 
   return <div className="one-send">
+    {data.transport === 'live_test' && <p className="one-send-sim" role="note"><Icon icon="lucide:flask-conical" aria-hidden="true" /><span><strong>Live test.</strong> Real WhatsApp messages are sent, but only to the test numbers listed on this computer. Every other guest is refused and their credit returned.</span></p>}
     {data.transport === 'simulated' && <p className="one-send-sim" role="note"><Icon icon="lucide:flask-conical" aria-hidden="true" /><span><strong>Simulated sending.</strong> This is a test environment, so no real WhatsApp messages leave VowLink. Statuses below come from a simulator.</span></p>}
 
     <section className="event-panel one-send-wallet" aria-labelledby="wallet-title">

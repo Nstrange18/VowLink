@@ -87,7 +87,8 @@ Before live sending:
 
 | Variable | Effect |
 | --- | --- |
-| `NODE_ENV !== "production"` | Always simulated, even if real WhatsApp credentials are present. No call can reach Meta from local, test or staging builds. |
+| `NODE_ENV !== "production"` | Simulated, even if real WhatsApp credentials are present, unless a local live test is on (next row). |
+| `WHATSAPP_LIVE_TEST`, `WHATSAPP_LIVE_TEST_NUMBERS` | Local only, ignored in production. With `WHATSAPP_LIVE_TEST=true` and a comma-separated list of numbers in `server/.env`, the local QA site sends real messages through the approved template, only to those numbers. Any other guest is refused and the credit returned. The QA site copies only `WHATSAPP_*` settings from `.env` and allows no outside address except graph.facebook.com. Delivery ticks stay at "accepted" locally because Meta cannot reach the local webhook, and the message button opens vowlink.co, where a local guest token does not exist. |
 | `WHATSAPP_EVENT_TEMPLATE_APPROVED` | Production only. Until it is `true`, event One-Send returns 503 "not switched on yet", nothing is charged, and the page explains that manual sharing still works. |
 | `WHATSAPP_EVENT_TEMPLATE_NAME`, `WHATSAPP_EVENT_TEMPLATE_LANGUAGE` | Optional overrides. Leave unset to use `vowlink_invitation` in `en`. |
 | Existing `WHATSAPP_CLOUD_*` credentials, Paystack keys | Reused as they are; nothing new to configure. |

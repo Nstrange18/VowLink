@@ -1,10 +1,10 @@
 // Delivery for event One-Send. Decides, in one place, whether a message may
 // reach Meta at all:
 //
-// - Outside production (NODE_ENV !== "production") sends are ALWAYS simulated,
-//   even when real WhatsApp credentials are present in the environment. No code
-//   path here can call graph.facebook.com on a laptop, in CI or in the QA
-//   harness.
+// - Outside production (NODE_ENV !== "production") sends are simulated, even when
+//   real WhatsApp credentials are present, unless the organizer turns on a local
+//   live test (WHATSAPP_LIVE_TEST=true plus WHATSAPP_LIVE_TEST_NUMBERS). A live
+//   test only ever sends to the listed numbers.
 // - In production, live sends need the Cloud API credentials AND an operator
 //   switching events on (WHATSAPP_EVENT_TEMPLATE_APPROVED=true). Until then
 //   One-Send for events is unavailable and nothing is sent or charged.
@@ -13,7 +13,7 @@
 // fixed text names no occasion: the event's own wording goes in invite_message.
 const crypto = require("node:crypto");
 const { isProduction } = require("./runtimeSafety");
-const { DEFAULT_TEMPLATE_NAME, getInvitationHeaderImageUrl, getWhatsAppConfigStatus, postCloudMessage } = require("./whatsappCloud");
+const { DEFAULT_TEMPLATE_NAME, getInvitationHeaderImageUrl, getWhatsAppConfigStatus, normalizeWhatsAppPhone, postCloudMessage } = require("./whatsappCloud");
 
 const DEFAULT_EVENT_TEMPLATE = DEFAULT_TEMPLATE_NAME;
 const flag = (value) => ["true", "1", "yes", "on"].includes(String(value ?? "").trim().toLowerCase());
@@ -100,15 +100,33 @@ const liveTransport = {
   },
 };
 
+// Local live test: outside production, real messages go out only when the organizer
+// turns WHATSAPP_LIVE_TEST on and lists the numbers that may receive them. Any other
+// guest is refused before anything is sent, and their credit is returned.
+const liveTestNumbers = () => String(process.env.WHATSAPP_LIVE_TEST_NUMBERS || "").split(/[,;]+/)
+  .map((value) => normalizeWhatsAppPhone(value)).filter(Boolean);
+// It uses the template already approved for weddings, so the production-only
+// WHATSAPP_EVENT_TEMPLATE_APPROVED switch is not needed here.
+const liveTestReady = () => flag(process.env.WHATSAPP_LIVE_TEST) && liveTestNumbers().length > 0
+  && getWhatsAppConfigStatus().configured;
+const liveTestTransport = {
+  mode: "live_test",
+  async send(payload, sensitiveValues) {
+    if (!liveTestNumbers().includes(normalizeWhatsAppPhone(payload.to)))
+      throw Object.assign(new Error("Live test sends only to the numbers in WHATSAPP_LIVE_TEST_NUMBERS."), { providerRejected: true });
+    return liveTransport.send(payload, sensitiveValues);
+  },
+};
+
 let override = null;
 // Tests replace the transport; passing null restores the default.
 const setEventWhatsAppTransport = (transport) => { override = transport || null; };
 function eventTransport() {
   if (override) return override;
-  if (!isProduction()) return simulatedTransport;
+  if (!isProduction()) return liveTestReady() ? liveTestTransport : simulatedTransport;
   return getWhatsAppConfigStatus().configured && eventTemplateStatus().approved ? liveTransport : null;
 }
 const transportMode = () => eventTransport()?.mode || "unavailable";
 
-module.exports = { DEFAULT_EVENT_TEMPLATE, eventTemplateStatus, templateText, TEMPLATE_FOOTER, TEMPLATE_BUTTON, buildEventTemplatePayload, simulatedTransport, simulatedOutcome,
+module.exports = { DEFAULT_EVENT_TEMPLATE, eventTemplateStatus, templateText, TEMPLATE_FOOTER, TEMPLATE_BUTTON, buildEventTemplatePayload, simulatedTransport, simulatedOutcome, liveTestNumbers, liveTestReady,
   setEventWhatsAppTransport, eventTransport, transportMode };
