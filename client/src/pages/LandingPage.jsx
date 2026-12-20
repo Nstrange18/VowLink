@@ -137,7 +137,7 @@ function Personal() {
 const STEPS = [
   ['Choose your occasion and design', 'Tell us what you are planning, pick a design and add the date, place and your words.'],
   ['Add your guests', 'One by one or from a spreadsheet. Each guest gets their own invitation link.'],
-  ['Share on WhatsApp', 'Send each personal link from your own WhatsApp, with the message already written.'],
+  ['Share on WhatsApp', 'Send each personal invitation from your own WhatsApp with the message already written, or let One-Send deliver them for you on Pro.'],
   ['Follow replies and welcome guests', 'Watch RSVPs arrive, then check guests in at the door with their QR pass.'],
 ]
 
@@ -178,7 +178,7 @@ function Pricing({ session }) {
         <ul>{EVERY_PLAN.map(line => <li key={line}><Icon icon="lucide:check" aria-hidden="true" />{line}</li>)}</ul>
       </div>
       <div className="vl-pricing-foot">
-        <p>Guest limits count people, including those coming with a guest. Prices are in Naira and paid once through Paystack. WhatsApp One-Send credits are bought separately.</p>
+        <p>Guest limits count people, including those coming with a guest. Prices are in Naira and paid once through Paystack. WhatsApp One-Send, where VowLink delivers invitations from its official WhatsApp Business number, needs Pro and credits bought separately.</p>
         <StartLink session={session} />
       </div>
     </div>
@@ -225,9 +225,9 @@ export default function LandingPage() {
         text="Each guest gets a personal link that knows who they are and how many people they may bring. Replies arrive as they happen, so you always know who is coming."
         points={[['lucide:users-round', 'Groups, categories and party sizes'], ['lucide:file-spreadsheet', 'Import and export your list as a spreadsheet'], ['lucide:gauge', 'A live count against your plan’s limit']]}
         image="/landing/screens/guests.webp" alt="The VowLink guest list showing replies, party sizes and a people count against the plan limit" />
-      <Showcase flip eyebrow="WhatsApp sharing" title={<>Invite people where they <em>already are.</em></>}
-        text="On every plan, VowLink writes each guest’s message with their personal link, and you send it from your own WhatsApp. Pro events can send every invitation in one go with One-Send."
-        points={[['ri:whatsapp-line', 'Manual sharing is included on every plan'], ['lucide:send', 'One-Send on Pro, with credits bought separately'], ['lucide:badge-check', 'Credits are only used when WhatsApp accepts a message']]}
+      <Showcase flip eyebrow="WhatsApp invitations" title={<>Invite people where they <em>already are.</em></>}
+        text="Two ways to send. On every plan, VowLink prepares each guest’s personalised message and link for you to share through your own WhatsApp. With Pro and WhatsApp credits, One-Send delivers them to the guests you select from VowLink’s official WhatsApp Business number, with no need to message anyone yourself."
+        points={[['ri:whatsapp-line', 'Manual sharing: from your own WhatsApp, on every plan'], ['lucide:send', 'One-Send: sent by VowLink’s WhatsApp Business number, on Pro with credits bought separately'], ['lucide:badge-check', 'One-Send credits are only used when WhatsApp accepts a message']]}
         image="/landing/screens/whatsapp.webp" alt="The WhatsApp invitations page explaining One-Send and manual sharing" />
       <Showcase id="event-day" phone eyebrow="On the day" title={<>A calm welcome <em>at the door.</em></>}
         text="Every confirmed guest gets a QR pass. Scan it from your phone in check-in mode, or give your ushers a PIN so they can scan from theirs. Attendance updates for everyone as guests arrive."

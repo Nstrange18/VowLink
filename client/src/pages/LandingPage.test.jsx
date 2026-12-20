@@ -35,10 +35,10 @@ test('the hero speaks to every occasion and its calls to action work', () => {
 test('pricing shows the approved plans, per event, with One-Send sold separately', () => {
   renderPage()
   const pricing = document.getElementById('pricing')
-  for (const text of ['₦1,500', '₦2,000', '₦5,000', 'Up to 20 people', 'Up to 100 people', 'Up to 500 people', 'All 88 invitation designs', 'Guest CSV import and export', 'Manual WhatsApp sharing'])
+  for (const text of ['₦1,500', '₦2,000', '₦5,000', 'Up to 20 people', 'Up to 100 people', 'Up to 500 people', 'All 88 invitation designs', 'Guest CSV import and export', 'Manual WhatsApp sharing from your own WhatsApp'])
     expect(within(pricing).getAllByText(text).length).toBeGreaterThan(0)
   expect(within(pricing).getAllByText('per event')).toHaveLength(3)
-  expect(pricing.textContent).toMatch(/One-Send credits are bought separately/)
+  expect(pricing.textContent).toMatch(/One-Send.*needs Pro and credits bought separately/)
 })
 
 test('nothing outdated or switched off is advertised', () => {

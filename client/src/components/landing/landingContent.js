@@ -16,7 +16,7 @@ export const PLANS = [
   {
     tier: 'pro', name: 'Pro', price: 5000, people: 500, gallery: 25,
     blurb: 'For large events with a team at the door.',
-    adds: ['Up to 500 people', '25 gallery photos', 'Everything in Plus', 'Ushers can search the guest list', 'Seating plan and tables', 'WhatsApp One-Send (credits sold separately)'],
+    adds: ['Up to 500 people', '25 gallery photos', 'Everything in Plus', 'Ushers can search the guest list', 'Seating plan and tables', 'WhatsApp One-Send: VowLink sends your invitations for you (credits sold separately)'],
   },
 ]
 
@@ -26,7 +26,7 @@ export const EVERY_PLAN = [
   'Envelope and digital openings',
   'Personal guest links and RSVP',
   'Guest CSV import and export',
-  'Manual WhatsApp sharing',
+  'Manual WhatsApp sharing from your own WhatsApp',
 ]
 
 export const OCCASIONS = [
@@ -61,6 +61,7 @@ export const FAQ = [
   ['Do my guests need an app?', 'No. Each guest gets a personal link that opens in their phone’s browser, where they see the invitation and reply.'],
   ['What counts towards my guest limit?', 'People, not links. A guest coming with two others counts as three. Imports and new guests that would go over your plan’s limit are stopped before anything is saved, and you can upgrade at any time.'],
   ['How do I pay?', 'Once per event, in Naira, through Paystack. Upgrading later only costs the difference between the two plans.'],
-  ['How does WhatsApp sharing work?', 'On every plan, VowLink prepares each guest’s message and link so you can send it from your own WhatsApp. Pro events can also send every invitation in one go with WhatsApp One-Send, using credits you buy separately.'],
+  ['How does WhatsApp sharing work?', 'On every plan, VowLink prepares personalised invitation messages and links that you share through your own WhatsApp.'],
+  ['What is WhatsApp One-Send?', 'With Pro and purchased WhatsApp credits, One-Send delivers personalised invitations to the guests you select directly from VowLink’s official WhatsApp Business number, so you don’t have to message each guest yourself.'],
   ['I already have a wedding on VowLink. What changes?', 'Nothing you need to do. Your wedding dashboard, guest links and published invitations stay exactly as they are.'],
 ]

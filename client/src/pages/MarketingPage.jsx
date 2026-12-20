@@ -13,7 +13,7 @@ const pages = {
     sections: [
       ['Personal guest links', 'Every guest gets their own invitation page with their name, your message and the number of people they may bring.'],
       ['RSVPs as they happen', 'See who is attending, who declined and who has not replied yet, with a live count of people against your plan.'],
-      ['WhatsApp sharing', 'VowLink writes each guest’s message with their link, ready to send from your own WhatsApp. Pro events can send every invitation in one go with One-Send credits.'],
+      ['WhatsApp sharing and One-Send', 'On every plan, VowLink prepares each guest’s personalised message and link for you to share through your own WhatsApp. With Pro and purchased credits, One-Send delivers invitations to the guests you select from VowLink’s official WhatsApp Business number.'],
       ['Designs and openings', 'Choose from 88 designs, make them yours with colours, lettering, photos or your own artwork, and open them with an envelope or a digital reveal.'],
       ['The guest page', 'Agenda, FAQs, gallery, gift details and a wishes wall sit on the same page as the invitation. Plus and Pro add background music.'],
       ['Check-in on the day', 'QR passes for every guest. On Plus and Pro, check guests in from your phone or give ushers a PIN to scan from theirs. Pro adds usher guest search and seating.'],
@@ -22,14 +22,14 @@ const pages = {
   pricing: {
     eyebrow: 'Pricing',
     title: 'One payment per event, chosen by the size of your guest list',
-    description: 'Classic ₦1,500 for up to 20 people, Plus ₦2,000 for up to 100, and Pro ₦5,000 for up to 500. Every plan includes all 88 designs, invitation openings, RSVPs, guest CSV import and export, and manual WhatsApp sharing.',
+    description: 'Classic ₦1,500 for up to 20 people, Plus ₦2,000 for up to 100, and Pro ₦5,000 for up to 500. Every plan includes all 88 designs, invitation openings, RSVPs, guest CSV import and export, and manual WhatsApp sharing from your own WhatsApp. One-Send, where VowLink delivers invitations for you, needs Pro and credits bought separately.',
     primary: 'Create your event',
     secondary: 'See features',
     secondaryTo: '/features',
     sections: [
       ['Classic · ₦1,500', 'Up to 20 people and 3 gallery photos, with every design, opening and guest tool included on all plans.'],
       ['Plus · ₦2,000', 'Up to 100 people and 10 gallery photos, background music, organizer check-in with guest search, manual check-in and usher QR scanning with a PIN.'],
-      ['Pro · ₦5,000', 'Up to 500 people and 25 gallery photos, everything in Plus, usher guest search, seating plans and WhatsApp One-Send (credits sold separately).'],
+      ['Pro · ₦5,000', 'Up to 500 people and 25 gallery photos, everything in Plus, usher guest search, seating plans and WhatsApp One-Send, which delivers invitations from VowLink’s official WhatsApp Business number (credits sold separately).'],
     ],
   },
   templates: {
