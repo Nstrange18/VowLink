@@ -78,7 +78,7 @@ Link privacy: the token is removed from the address before analytics loads, link
 The template does not mention replying STOP. STOP replies are still recorded as opt-outs.
 
 Before live sending:
-1. Button address: `https://vowlink.co/invite/` + `{{1}}`, seen on 17 December 2026 in the template's edit form, whose button text, body and footer match the approved `vowlink_invitation`. An earlier screenshot that day showed different button text and no footer. No message has been sent to prove it, so check the button with one authorized test message first.
+1. Button address: `https://vowlink.co/invite/` + `{{1}}`, seen on 17 December 2026 in the template's edit form, whose button text, body and footer match the approved `vowlink_invitation`. An earlier screenshot that day showed different button text and no footer. On 20 December 2026 one authorized live test message for an event reached the organizer's own phone, and they confirmed the image, wording and button text were right. The button's link was not opened, because it points to vowlink.co, where that local guest does not exist; open it once after deploying.
 2. Confirm the phone number's messaging tier and quality rating can handle the batch sizes (One-Send caps a batch at 100 guests).
 3. Confirm the status webhook subscription covers `messages`.
 4. Deploy, then set `WHATSAPP_EVENT_TEMPLATE_APPROVED=true` in production.
