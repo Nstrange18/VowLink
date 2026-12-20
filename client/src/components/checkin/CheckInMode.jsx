@@ -145,7 +145,7 @@ export default function CheckInMode({ adapter }) {
           : guest.response === 'Yes' && guest.confirmedGuests > 0 ? <button type="button" className="event-primary" disabled={Boolean(busy)} onClick={() => check(guest)}>{busy === guest.id ? 'Checking in…' : 'Check in'}</button>
           : <span className="chip is-quiet">{guest.response === 'No' ? 'Declined' : 'No RSVP'}</span>}</div>
       </li>)}</ul>}
-      {!data.staffMode && <p className="event-muted checkin-plan-note">Seating and usher access are included in Pro.</p>}
+      {!data.staffMode && <p className="event-muted checkin-plan-note">Seating and usher guest search are included in Pro.</p>}
     </section> : data && <p className="event-muted checkin-plan-note">Guest check-in is included in Plus and Pro.</p>}
   </main>
 }

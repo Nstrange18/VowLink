@@ -465,6 +465,7 @@ router.post("/check-in/:token/access", async (req, res) => {
       message: "Check-in access granted.",
       accessToken: createCheckInAccessToken(invitation.userId._id, invitation.userId.checkInPinUpdatedAt),
       expiresIn: "18h",
+      search: canUseAdvancedCheckIn(invitation.userId),
     });
   } catch (error) {
     res.status(500).json({ message: "Failed to validate check-in PIN", error: error.message });
@@ -558,7 +559,7 @@ router.post("/check-in/staff/search", async (req, res) => {
     const eventOwner = await User.findById(eventId).select("tier");
     const hasCheckInAccess = await getStaffAuthority(req, eventId);
     if (!canUseStaffTools(eventOwner, hasCheckInAccess)) {
-      return res.status(403).json({ message: hasCheckInAccess?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in search mode is available on the Pro plan." });
+      return res.status(403).json(hasCheckInAccess?.via === "couple" ? { message: "Guest check-in is available on Plus and Pro plans." } : { message: "Usher guest search is included in Pro.", code: "USHER_SEARCH_PRO" });
     }
     if (!hasCheckInAccess) {
       return res.status(403).json({ message: "Enter the event check-in PIN before searching guests." });

@@ -26,7 +26,7 @@ test('renders all three approved package prices', () => {
   expect(within(card('Pro Plan')).getByText('NGN 5,000')).not.toBeNull()
   expect(within(card('Classic Plan')).getByText('NGN 1,500')).not.toBeNull()
   expect(within(card('Plus Plan')).getByText('NGN 2,000')).not.toBeNull()
-  expect(screen.getByText(/NGN 5,000\. Staff mode/)).not.toBeNull()
+  expect(screen.getByText(/NGN 5,000\. Everything in Plus, advanced usher search/)).not.toBeNull()
   expect(screen.queryByText(/120,000/)).toBeNull()
 })
 test.each([['Pro Plan', 500000, 'pro'], ['Plus Plan', 200000, 'plus'], ['Classic Plan', 150000, 'free']])('initializes %s with the correct raw kobo amount and no hosted plan', async (name, amount, tier) => {

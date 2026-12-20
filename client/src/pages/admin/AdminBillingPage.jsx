@@ -42,14 +42,14 @@ const PLANS = [
     description: "A polished starter invitation package for intimate weddings.",
     color: "border-white/10 bg-white/5",
     features: [
-      { text: "1 generic invitation link", enabled: true },
-      { text: "Up to 20 RSVP responses", enabled: true },
+      { text: "1 invitation link, or up to 20 guests across several links", enabled: true },
+      { text: "Up to 20 RSVP responses on a single link", enabled: true },
       { text: "Basic invitation dashboard", enabled: true },
       { text: "All 88 invitation designs, colours, lettering and custom artwork", enabled: true },
       { text: "Basic event details section", enabled: true },
       { text: "Your colours, maps and guest directions", enabled: true },
       { text: "Option to hide the Made with VowLink footer", enabled: true },
-      { text: "Guest entry QR and check-in tools", enabled: false },
+      { text: "QR check-in and usher access", enabled: false },
       { text: "Personalized guest links", enabled: false },
       { text: "Bulk guest import", enabled: false },
       { text: "Photo gallery up to 3 images", enabled: true },
@@ -72,13 +72,15 @@ const PLANS = [
       { text: "Guest categories and sender groups", enabled: true },
       { text: "Option to hide the Made with VowLink footer", enabled: true },
       { text: "Individual guest entry QR codes", enabled: true },
-      { text: "Event PIN check-in from each QR", enabled: true },
+      { text: "Check-in mode: scan QR passes, search guests, check in by hand and undo", enabled: true },
+      { text: "Usher PIN access with QR scanning", enabled: true },
       { text: "All 88 invitation designs and page backgrounds", enabled: true },
       { text: "Couple photo overlay and background music", enabled: true },
       { text: "Photo gallery up to 10 images", enabled: true },
       { text: "Full venue contacts and pricing", enabled: true },
-      { text: "Staff check-in search mode", enabled: false },
-      { text: "Printable QR sheet and check-in reset", enabled: false },
+      { text: "Advanced usher guest search", enabled: false },
+      { text: "Seating chart and table management", enabled: false },
+      { text: "Printable guest QR sheets", enabled: false },
       { text: "RSVP CSV export", enabled: false },
       { text: "Bulk WhatsApp invite sender", enabled: false },
     ],
@@ -95,9 +97,8 @@ const PLANS = [
       { text: "Up to 500 personalized guest links", enabled: true },
       { text: "Up to 500 RSVP responses", enabled: true },
       { text: "Everything in Plus", enabled: true },
-      { text: "Staff mode for ushers with event PIN", enabled: true },
+      { text: "Advanced usher guest search", enabled: true },
       { text: "Printable guest QR sheets", enabled: true },
-      { text: "Check-in history and reset controls", enabled: true },
       { text: "RSVP CSV export", enabled: true },
       { text: "Seating chart and table management", enabled: true },
       { text: `${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp invite sends`, enabled: true },
@@ -146,11 +147,11 @@ const ACTIVATION_COPY = {
   },
   plus: {
     title: "Plus activated",
-    body: "You can now use personalized guest links, guest QR codes, event PIN check-in, gallery photos, music, and full venue details.",
+    body: "You can now use personalized guest links, guest QR codes, check-in mode with guest search, manual check-in and undo, usher PIN access, gallery photos, music, and full venue details.",
   },
   pro: {
     title: "Pro activated",
-    body: "You can now use staff mode, printable QR sheets, RSVP export, seating, and bulk WhatsApp. AI tools are coming soon.",
+    body: "You can now use advanced usher guest search, seating, printable QR sheets, RSVP export, and bulk WhatsApp. AI tools are coming soon.",
   },
 };
 
@@ -510,7 +511,7 @@ const AdminBillingPage = () => {
               {[
                 ["Classic", "Best for one beautiful invite and a small RSVP list."],
                 ["Plus", "Best when every guest needs their own link and QR code."],
-                ["Pro", "Best for larger weddings with staff, seating, exports, and WhatsApp sending."],
+                ["Pro", "Best for larger weddings with usher guest search, seating, exports, and WhatsApp sending."],
               ].map(([label, copy]) => (
                 <div key={label} className="rounded-2xl border border-white/10 bg-white/4 p-4">
                   <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-white/35">{label}</p>
@@ -548,9 +549,9 @@ const AdminBillingPage = () => {
       <div className="mb-6 grid gap-3 md:grid-cols-4">
         {[
           ["Trial", "Account preview. Compare plans and activate billing."],
-          ["Classic", "NGN 1,500. 1 invite, 20 RSVPs, every design, no check-in."],
-          ["Plus", "NGN 2,000. 100 guests, personalized links, QR codes, event PIN check-in."],
-          ["Pro", `NGN 5,000. Staff mode, seating, exports, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
+          ["Classic", "NGN 1,500. 1 invitation link or up to 20 guests, every design, no check-in."],
+          ["Plus", "NGN 2,000. 100 guests, personalized links, check-in mode with search, manual check-in and usher PIN access."],
+          ["Pro", `NGN 5,000. Everything in Plus, advanced usher search, seating, exports, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
         ].map(([label, copy]) => (
           <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#D8B76A]">{label}</p>

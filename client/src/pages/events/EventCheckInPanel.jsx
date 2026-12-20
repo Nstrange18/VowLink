@@ -75,7 +75,7 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
   const staffLink = `${window.location.origin}/event-check-in/staff?event=${encodeURIComponent(id)}`
   return <>
     <section className="event-panel checkin-launch-panel">
-      <div><h2>Check guests in yourself</h2><p className="event-muted">Open check-in mode on your phone to scan entry passes with your own account. No PIN needed.{data?.staffMode ? ' Guest search and seating are included.' : ''}</p></div>
+      <div><h2>Check guests in yourself</h2><p className="event-muted">Open check-in mode on your phone to scan entry passes with your own account. No PIN needed. Search guests, check them in by hand and undo.{data?.staffMode ? ' Seating is shown too.' : ''}</p></div>
       <Link to={`/events/${id}/check-in-mode`} className="event-primary checkin-launch"><Icon icon="lucide:scan-qr-code" aria-hidden="true" />Open check-in mode</Link>
     </section>
     {data && <div className="door-grid">
@@ -89,8 +89,7 @@ export default function EventCheckInPanel({ id, features, onCountsChange }) {
           <p className="event-muted">Ushers scan a guest’s entry QR and enter this PIN once per device. Changing the PIN signs every usher out.</p>
           <label>{data.pinEnabled ? 'New PIN' : 'Event PIN'}<input inputMode="numeric" autoComplete="off" pattern="\d{4,8}" title="4 to 8 digits" placeholder="4 to 8 digits" required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))} /></label>
           <div className="sheet-actions"><button type="submit" className="event-primary" disabled={busy === 'pin'}>{data.pinEnabled ? 'Change PIN' : 'Set PIN'}</button>{data.pinEnabled && <button type="button" disabled={busy === 'pin'} onClick={() => savePin(null)}>Turn off PIN</button>}</div>
-          {data.pinEnabled && (data.staffMode ? <p className="event-muted">Usher search link: <a href={staffLink} target="_blank" rel="noreferrer">open staff check-in</a>. It still requires the PIN.</p>
-            : <p className="event-muted">Ushers scan each guest’s entry QR. Usher search mode (find guests by name) is included in Pro.</p>)}
+          {data.pinEnabled && <p className="event-muted">Usher page: <a href={staffLink} target="_blank" rel="noreferrer">open usher check-in</a>. Ushers enter the PIN, then scan passes{data.staffMode ? ' or find guests by name' : '. Finding guests by name there is included in Pro'}.</p>}
         </form>
       </details>
     </div>}

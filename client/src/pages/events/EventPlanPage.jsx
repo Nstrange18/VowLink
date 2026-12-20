@@ -17,8 +17,9 @@ const featureList = plan => [
   'Schedule, FAQ, wish wall and gift details',
   'Manual WhatsApp invites and reminders',
   plan.galleryPhotos ? `Photo gallery (${plan.galleryPhotos} photos)` : null,
-  plan.checkIn ? 'QR entry passes and usher PIN check-in' : null,
-  plan.staffCheckIn ? 'Usher search mode' : null,
+  plan.checkIn ? 'QR entry passes and check-in mode: scan, search guests, check in by hand and undo' : null,
+  plan.checkIn ? 'Usher PIN access with QR scanning' : null,
+  plan.staffCheckIn ? 'Advanced usher guest search' : null,
   plan.seating ? 'Seating chart' : null,
 ].filter(Boolean)
 // Paystack may add its processing fee for the customer; the final amount is set on its checkout page.

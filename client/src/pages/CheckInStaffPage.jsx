@@ -48,6 +48,8 @@ const CheckInStaffPage = () => {
   const [eventId, setEventId] = useState(initialEventId);
   const [accessToken, setAccessToken] = useState(() => (initialEventId ? sessionStorage.getItem(getAccessKey(initialEventId)) || "" : ""));
   const [unlockLink, setUnlockLink] = useState(initialCheckInToken);
+  // Plus: the PIN unlocks scanning; finding guests by name on this page is Pro.
+  const [canSearch, setCanSearch] = useState(() => !initialEventId || sessionStorage.getItem(`${getAccessKey(initialEventId)}:search`) !== "false");
   const [pin, setPin] = useState("");
   const [unlocking, setUnlocking] = useState(false);
   const [query, setQuery] = useState("");
@@ -76,7 +78,7 @@ const CheckInStaffPage = () => {
   }, [searchParams]);
 
   const searchGuests = useCallback(async () => {
-    if (!eventId || !accessToken) return;
+    if (!eventId || !accessToken || !canSearch) return;
     setLoading(true);
     try {
       const res = await api.post("/invitations/check-in/staff/search", {
@@ -87,12 +89,18 @@ const CheckInStaffPage = () => {
       });
       setGuests(res.data?.invitations || []);
     } catch (err) {
+      if (err.response?.data?.code === "USHER_SEARCH_PRO") {
+        sessionStorage.setItem(`${getAccessKey(eventId)}:search`, "false");
+        setCanSearch(false);
+        setGuests([]);
+        return;
+      }
       toast.error(err.response?.data?.message || "Unable to search guests.");
       setGuests([]);
     } finally {
       setLoading(false);
     }
-  }, [accessToken, eventId, query, status]);
+  }, [accessToken, eventId, query, status, canSearch]);
 
   useEffect(() => {
     if (isUnlocked) searchGuests();
@@ -123,14 +131,16 @@ const CheckInStaffPage = () => {
       if (!nextAccessToken) throw new Error("Missing access token");
 
       sessionStorage.setItem(getAccessKey(nextEventId), nextAccessToken);
+      sessionStorage.setItem(`${getAccessKey(nextEventId)}:search`, accessRes.data?.search === false ? "false" : "true");
+      setCanSearch(accessRes.data?.search !== false);
       setEventId(nextEventId);
       setAccessToken(nextAccessToken);
       setSearchParams({ event: nextEventId });
       setUnlockLink("");
       setPin("");
-      toast.success("Staff check-in mode unlocked for this wedding.");
+      toast.success("Usher check-in unlocked for this wedding.");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Unable to unlock staff mode.");
+      toast.error(err.response?.data?.message || "Unable to unlock usher check-in.");
     } finally {
       setUnlocking(false);
     }
@@ -250,10 +260,10 @@ const CheckInStaffPage = () => {
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#D8B76A]">VowLink Staff Mode</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#D8B76A]">VowLink usher check-in</p>
             <h1 className="mt-2 font-serif text-3xl sm:text-4xl">Entrance Check-in</h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/50">
-              Search guests by name, phone, invite slug, or category after unlocking this device with the event PIN.
+              Unlock this device with the event PIN, then scan guests' entry passes. On Pro you can also search guests by name, phone, invite slug or category.
             </p>
           </div>
           <Link to={homeTarget.to} className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white/65 transition hover:bg-white/10 hover:text-white">
@@ -269,7 +279,7 @@ const CheckInStaffPage = () => {
                 <Icon icon="lucide:key-round" className="h-5 w-5" />
               </span>
               <div>
-                <h2 className="font-serif text-2xl">Unlock Staff Check-in</h2>
+                <h2 className="font-serif text-2xl">Unlock usher check-in</h2>
                 <p className="mt-1 text-xs leading-relaxed text-white/50">
                   Paste any guest check-in QR link for this wedding, then enter the event PIN from the couple.
                 </p>
@@ -298,7 +308,7 @@ const CheckInStaffPage = () => {
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#D8B76A] px-5 py-3 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:bg-[#F2D894] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               <Icon icon={unlocking ? "lucide:loader-2" : "lucide:unlock"} className={`h-4 w-4 ${unlocking ? "animate-spin" : ""}`} />
-              {unlocking ? "Unlocking..." : "Unlock Staff Mode"}
+              {unlocking ? "Unlocking..." : "Unlock"}
             </button>
           </section>
         ) : (
@@ -327,7 +337,7 @@ const CheckInStaffPage = () => {
                       sessionStorage.removeItem(getAccessKey(eventId));
                       setAccessToken("");
                       setGuests([]);
-                      toast.info("Staff mode locked on this device.");
+                      toast.info("Usher check-in locked on this device.");
                     }}
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-white/70 transition hover:bg-white/10"
                   >
@@ -364,6 +374,11 @@ const CheckInStaffPage = () => {
               </section>
             )}
 
+            {!canSearch ? (
+              <p className="rounded-3xl border border-white/10 bg-[#0D1220] p-5 text-sm leading-relaxed text-white/55">
+                Use Scan Next QR to check in each guest from their entry pass. Finding guests by name on this page is included in Pro.
+              </p>
+            ) : (
             <section className="rounded-3xl border border-white/10 bg-[#0D1220] p-4 sm:p-5">
               <div className="grid gap-3 sm:grid-cols-[1fr_180px_120px]">
                 <div className="relative">
@@ -448,6 +463,7 @@ const CheckInStaffPage = () => {
                 )}
               </div>
             </section>
+            )}
           </>
         )}
       </div>

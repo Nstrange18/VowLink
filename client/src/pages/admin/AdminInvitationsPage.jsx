@@ -313,8 +313,8 @@ const AdminInvitationsPage = () => {
 
   const handleResetCheckIn = async (invitation) => {
     if (!invitation?.checkedIn || resettingCheckInId) return;
-    if (!canUseAdvancedCheckIn) {
-      toast.info("Check-in reset controls are a Pro plan feature.");
+    if (!canUseCheckIn) {
+      toast.info("Undoing a check-in is available on Plus and Pro.");
       navigate("/admin/billing");
       return;
     }
@@ -578,14 +578,14 @@ const AdminInvitationsPage = () => {
               Check-in mode
             </button>
           )}
-          {canUseAdvancedCheckIn && (
+          {canUseCheckIn && (
             <Link
               to="/check-in/staff"
-              title="The page your ushers use with the event PIN"
+              title={canUseAdvancedCheckIn ? "The page your ushers use with the event PIN: scan passes and search guests" : "The page your ushers use with the event PIN to scan passes. Usher guest search is included in Pro."}
               className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/65 transition hover:bg-white/10 hover:text-white whitespace-nowrap"
             >
               <Icon icon="lucide:users" className="h-4 w-4" />
-              Usher staff mode
+              Usher page
             </Link>
           )}
           <button
@@ -751,7 +751,7 @@ const AdminInvitationsPage = () => {
               <p className="mt-1 text-xs text-white/45">
                 {canUseCheckIn
                   ? `${notCheckedInCount} guests still pending entrance check-in.`
-                  : "Guest QR codes and event PIN check-in are available from the Plus plan. Staff mode and QR sheets are available on Pro."}
+                  : "Plus adds guest QR codes, check-in mode with guest search, manual check-in and undo, and usher PIN access. Pro adds usher guest search and seating."}
               </p>
             </div>
           </div>
@@ -1153,7 +1153,7 @@ const AdminInvitationsPage = () => {
                               className="h-4 w-4"
                             />
                           </button>
-                          {canUseAdvancedCheckIn && inv.checkedIn && (
+                          {canUseCheckIn && inv.checkedIn && (
                             <button
                               onClick={() => handleResetCheckIn(inv)}
                               disabled={resettingCheckInId === inv._id}
@@ -1362,7 +1362,7 @@ const AdminInvitationsPage = () => {
                         className="h-4 w-4"
                       />
                     </button>
-                    {canUseAdvancedCheckIn && inv.checkedIn && (
+                    {canUseCheckIn && inv.checkedIn && (
                       <button
                         onClick={() => handleResetCheckIn(inv)}
                         disabled={resettingCheckInId === inv._id}

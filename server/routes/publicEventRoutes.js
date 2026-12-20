@@ -27,7 +27,7 @@ router.post("/register/:slug", registerLimit, async (req, res) => {
 const checkIn = require("../services/workspaceCheckIn");
 const pinLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { message: "Too many PIN attempts. Please wait and try again." } });
 const scanLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
-const checkInFailure = (error, res) => res.status(error.status || 500).json({ message: error.status ? error.message : "Check-in failed. Please retry." });
+const checkInFailure = (error, res) => res.status(error.status || 500).json({ message: error.status ? error.message : "Check-in failed. Please retry.", ...(error.status && error.code ? { code: error.code } : {}) });
 const entry = (work) => async (req, res) => { try { res.json(await work(req)); } catch (error) { checkInFailure(error, res); } };
 router.get("/check-in/:token", scanLimit, entry(req => checkIn.preview(req.params.token)));
 router.post("/check-in/:token/access", pinLimit, entry(req => checkIn.access(req.params.token, req.body?.pin)));

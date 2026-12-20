@@ -68,7 +68,7 @@ export function EventCheckInScanPage() {
     {!eligible && <p className="event-notice">This guest has not confirmed attendance, so they cannot be checked in.</p>}
     {eligible && !guest.checkedIn && (needsPin ? (record.pinEnabled ? <PinForm busy={busy} onSubmit={unlock} /> : <p className="event-notice">The organizer has not set an usher PIN. Ask them to set one, or sign in as the organizer.</p>)
       : <button type="button" className="event-primary" disabled={busy} onClick={() => checkIn()}><Icon icon="lucide:badge-check" aria-hidden="true" />{busy ? 'Checking in…' : 'Check in guest'}</button>)}
-    {storedAccess() && <p className="event-muted"><Link to="/event-check-in/staff">Usher search mode</Link></p>}
+    {storedAccess() && <p className="event-muted"><Link to="/event-check-in/staff">Open the usher page</Link></p>}
   </Frame>
 }
 
@@ -104,8 +104,11 @@ function UsherScanner({ access, eventId, onResult }) {
 export function EventCheckInStaffPage() {
   const [params] = useSearchParams()
   const [access, setAccess] = useState(storedAccess)
-  const [eventTitle, setEventTitle] = useState('')
-  const [scannedEvent, setScannedEvent] = useState('')
+  // What the PIN unlocked: the event and whether usher guest search (Pro) is included.
+  const [meta, setMeta] = useState(() => { try { return JSON.parse(sessionStorage.getItem(`${ACCESS_KEY}:meta`) || '{}') } catch { return {} } })
+  const canSearch = meta.search !== false
+  const [eventTitle, setEventTitle] = useState(meta.eventTitle || '')
+  const [scannedEvent, setScannedEvent] = useState(meta.workspaceId || '')
   const [query, setQuery] = useState('')
   const [guests, setGuests] = useState(null)
   const [error, setError] = useState('')
@@ -114,16 +117,21 @@ export function EventCheckInStaffPage() {
   const [busy, setBusy] = useState(false)
   const eventId = params.get('event')
   const search = useCallback(async (token = access, text = query) => {
-    if (!token) return
+    if (!token || !canSearch) return
     try {
       const response = await api.post('/public-events/check-in-staff/search', { accessToken: token, query: text }, { skipAuth: true })
       setGuests(response.data.guests); setEventTitle(response.data.event.title); setScannedEvent(response.data.event.id || ''); setError('')
-    } catch (err) { if (err.response?.status === 403) { sessionStorage.removeItem(ACCESS_KEY); setAccess('') } setError(err.response?.data?.message || 'Could not search guests.') }
-  }, [access, query])
+    } catch (err) {
+      // Plus: the PIN works for scanning; guest search on the usher page is Pro.
+      if (err.response?.data?.code === 'USHER_SEARCH_PRO') { const next = { ...meta, search: false }; sessionStorage.setItem(`${ACCESS_KEY}:meta`, JSON.stringify(next)); setMeta(next); return }
+      if (err.response?.status === 403) { sessionStorage.removeItem(ACCESS_KEY); setAccess('') }
+      setError(err.response?.data?.message || 'Could not search guests.')
+    }
+  }, [access, query, canSearch, meta])
   useEffect(() => { search() }, [access]) // eslint-disable-line react-hooks/exhaustive-deps
   async function unlock(pin) {
     setBusy(true); setError('')
-    try { const response = await api.post('/public-events/check-in-staff/access', { event: eventId, pin }, { skipAuth: true }); sessionStorage.setItem(ACCESS_KEY, response.data.accessToken); setAccess(response.data.accessToken) }
+    try { const response = await api.post('/public-events/check-in-staff/access', { event: eventId, pin }, { skipAuth: true }); const next = { workspaceId: response.data.workspaceId, eventTitle: response.data.eventTitle, search: response.data.search !== false }; sessionStorage.setItem(`${ACCESS_KEY}:meta`, JSON.stringify(next)); setMeta(next); setEventTitle(next.eventTitle || ''); setScannedEvent(next.workspaceId || ''); sessionStorage.setItem(ACCESS_KEY, response.data.accessToken); setAccess(response.data.accessToken) }
     catch (err) { setError(err.response?.data?.message || 'Invalid check-in PIN.') }
     finally { setBusy(false) }
   }
@@ -138,11 +146,12 @@ export function EventCheckInStaffPage() {
   return <Frame title={eventTitle || 'Usher check-in'}>
     {notice && <p role="status" className="event-notice">{notice}</p>}
     <UsherScanner access={access} eventId={scannedEvent} onResult={({ message, error: problem }) => { if (problem) { setNotice(''); setError(problem) } else { setError(''); setNotice(message); search() } }} />
-    <form className="usher-search" role="search" onSubmit={event => { event.preventDefault(); search() }}><input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a guest by name" /><button type="submit" className="event-secondary"><Icon icon="lucide:search" aria-hidden="true" />Search</button></form>
+    {canSearch ? <><form className="usher-search" role="search" onSubmit={event => { event.preventDefault(); search() }}><input type="search" className="search-field" aria-label="Find a guest" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a guest by name" /><button type="submit" className="event-secondary"><Icon icon="lucide:search" aria-hidden="true" />Search</button></form>
     {!guests && <p role="status">Loading guests…</p>}
     {guests?.length === 0 && <p className="event-muted">No guests match.</p>}
     {guests?.length > 0 && <ul className="event-guest-list">{guests.map(guest => <li className="event-panel guest-row" key={guest.id}><span className="avatar" aria-hidden="true">{initials(guest.guestName)}</span><div className="guest-copy"><h3>{guest.guestName}</h3><p className="event-muted">{guest.response === 'Yes' ? `${guest.confirmedGuests} confirmed` : guest.response === 'No' ? 'Declined' : 'No reply yet'} · {guest.checkedIn ? `In at ${timeOf(guest.checkedInAt)}` : 'Not checked in'}</p></div>
-      <div className="event-guest-actions">{guest.checkedIn ? <button type="button" disabled={busy} onClick={() => change(guest, true)}>Undo</button> : guest.response === 'Yes' && guest.confirmedGuests > 0 ? <button type="button" className="event-primary" disabled={busy} onClick={() => change(guest, false)}>Check in</button> : null}</div></li>)}</ul>}
-    <button type="button" className="event-secondary usher-end" onClick={() => { sessionStorage.removeItem(ACCESS_KEY); setAccess(''); setGuests(null) }}><Icon icon="lucide:log-out" aria-hidden="true" />End usher session</button>
+      <div className="event-guest-actions">{guest.checkedIn ? <button type="button" disabled={busy} onClick={() => change(guest, true)}>Undo</button> : guest.response === 'Yes' && guest.confirmedGuests > 0 ? <button type="button" className="event-primary" disabled={busy} onClick={() => change(guest, false)}>Check in</button> : null}</div></li>)}</ul>}</>
+      : <p className="event-muted usher-plan-note">Scan each guest’s entry pass to check them in. Finding guests by name on this page is included in Pro.</p>}
+    <button type="button" className="event-secondary usher-end" onClick={() => { sessionStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(`${ACCESS_KEY}:meta`); setAccess(''); setMeta({}); setGuests(null) }}><Icon icon="lucide:log-out" aria-hidden="true" />End usher session</button>
   </Frame>
 }

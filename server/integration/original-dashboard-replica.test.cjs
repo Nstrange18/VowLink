@@ -302,6 +302,18 @@ test("check-in mode: the couple checks guests in with their own account, ushers 
   const usher = await request(server).post(`/invitations/check-in/staff/${bola._id}`).send({ accessToken: access.body.accessToken });
   assert.equal(usher.status, 200); assert.equal(usher.body.invitation.checkedInVia, "pin");
   assert.equal((await request(server).post(`/invitations/check-in/${bola.checkInToken}/access`).send({ pin: "0000" })).status, 403);
+  assert.equal(access.body.search, true, "Pro ushers can search");
+  // Plus ushers: the PIN unlocks scanning; usher guest search is Pro.
+  assert.equal((await as(request(server).put("/auth/check-in-pin").send({ pin: "8642" }), plus)).status, 200);
+  const plusRecheck = await as(request(server).patch(`/invitations/check-in/staff/${plusGuest._id}/undo`).send({}), plus);
+  assert.equal(plusRecheck.status, 200);
+  const plusAccess = await request(server).post(`/invitations/check-in/${plusGuest.checkInToken}/access`).send({ pin: "8642" });
+  assert.equal(plusAccess.status, 200); assert.equal(plusAccess.body.search, false);
+  const plusUsherScan = await request(server).post(`/invitations/check-in/${plusGuest.checkInToken}`).send({ accessToken: plusAccess.body.accessToken, eventId: String(plus._id) });
+  assert.equal(plusUsherScan.status, 200); assert.equal(plusUsherScan.body.invitation.checkedInVia, "pin");
+  const plusUsherSearch = await request(server).post("/invitations/check-in/staff/search").send({ eventId: String(plus._id), accessToken: plusAccess.body.accessToken });
+  assert.equal(plusUsherSearch.status, 403); assert.equal(plusUsherSearch.body.code, "USHER_SEARCH_PRO");
+  assert.equal((await as(request(server).put("/auth/check-in-pin").send({ pin: "8642" }), free)).status, 403, "no usher PIN on Classic");
 
   const totals = (await as(request(server).get("/invitations/check-in/organizer/summary"), pro)).body.totals;
   assert.deepEqual({ ...totals }, { eligible: 2, checkedIn: 2, expectedPeople: 3, arrivedPeople: 3, byCouple: 1, byUsher: 1 });
