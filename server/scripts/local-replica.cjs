@@ -32,7 +32,28 @@ function sweepStaleReplicas(now = Date.now()) {
   }
 }
 
-async function startLocalReplica({ binary, port = 0, database = "vowlink_local", keep = process.env.KEEP_LOCAL_REPLICA === "true" } = {}) {
+// A mongod left running on a persistent folder (its parent was killed) holds the lock; ask it
+// to shut down cleanly before starting again on the same folder.
+async function shutDownLeftover(dbPath) {
+  const lock = path.join(dbPath, "mongod.lock");
+  const pid = fs.existsSync(lock) ? Number.parseInt(fs.readFileSync(lock, "utf8").trim(), 10) : NaN;
+  if (!Number.isInteger(pid) || pid <= 0 || !running(pid)) return;
+  const log = fs.existsSync(path.join(dbPath, "mongo.log")) ? fs.readFileSync(path.join(dbPath, "mongo.log"), "utf8").slice(-200000) : "";
+  const port = Number([...log.matchAll(/"port":(\d+)/g)].pop()?.[1]);
+  if (port) {
+    try {
+      const client = new MongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`, { serverSelectionTimeoutMS: 2000 });
+      await client.connect(); await client.db("admin").command({ shutdown: 1, force: true }).catch(() => {}); await client.close().catch(() => {});
+    } catch { /* fall back to stopping the process */ }
+  }
+  for (let i = 0; i < 100 && running(pid); i += 1) await delay(100);
+  if (running(pid)) { try { process.kill(pid); } catch { /* gone */ } for (let i = 0; i < 50 && running(pid); i += 1) await delay(100); }
+}
+
+// A persistent data folder (dbPath) is used as given and never removed: the local showcase
+// keeps its data across restarts. Without one, a fresh temporary folder is used and removed
+// when the run stops, which keeps automated tests isolated from the showcase.
+async function startLocalReplica({ binary, port = 0, database = "vowlink_local", keep = process.env.KEEP_LOCAL_REPLICA === "true", dbPath } = {}) {
   if (!/^[a-z][a-z0-9_]*$/.test(database)) throw new Error("Use a simple local-only database name.");
   binary ||= process.platform === "win32"
     ? path.join(os.homedir(), ".cache", "mongodb-binaries", "mongod-x64-win32-8.2.6.exe") : "mongod";
@@ -42,7 +63,11 @@ async function startLocalReplica({ binary, port = 0, database = "vowlink_local",
     probe.listen(port, "127.0.0.1", () => { const chosen = probe.address().port; probe.close(() => resolve(chosen)); });
   });
   sweepStaleReplicas();
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+  const persistent = Boolean(dbPath);
+  if (persistent && (!path.isAbsolute(dbPath) || dbPath.startsWith(path.join(os.tmpdir(), PREFIX)))) throw new Error("Use an absolute persistent folder outside the temporary replica folders.");
+  if (persistent) { fs.mkdirSync(dbPath, { recursive: true }); await shutDownLeftover(dbPath); }
+  const directory = persistent ? dbPath : fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+  if (persistent) keep = true;
   const replicaSet = `vowlink-local-${port}`;
   const child = spawn(binary, ["--bind_ip", "127.0.0.1", "--port", String(port), "--replSet", replicaSet,
     "--dbpath", directory, "--logpath", path.join(directory, "mongo.log")], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -58,9 +83,18 @@ async function startLocalReplica({ binary, port = 0, database = "vowlink_local",
     stopped = true;
     await client?.close();
     if (child.exitCode === null && child.pid) {
-      await new Promise((resolve) => { child.once("exit", resolve); child.kill(); });
+      const exited = new Promise((resolve) => child.once("exit", resolve));
+      // A clean shutdown flushes everything to disk; kill only if it does not finish.
+      try {
+        const admin = new MongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`, { serverSelectionTimeoutMS: 2000 });
+        await admin.connect();
+        await admin.db("admin").command({ shutdown: 1, timeoutSecs: 5 }).catch(() => {});
+        await admin.close().catch(() => {});
+      } catch { /* not reachable: fall through to kill */ }
+      const timer = setTimeout(() => child.kill(), 15000);
+      await exited; clearTimeout(timer);
     }
-    if (!keepFiles) removeFolder(directory);
+    if (!keepFiles && !persistent) removeFolder(directory);
   }
   try {
     const deadline = Date.now() + 45000;
@@ -70,7 +104,9 @@ async function startLocalReplica({ binary, port = 0, database = "vowlink_local",
       try { await client.connect(); break; }
       catch (error) { await client.close(); if (Date.now() >= deadline) throw new Error(`Local mongod startup timed out: ${error.message}. Log: ${path.join(directory, "mongo.log")}. ${diagnostics}`); await delay(100); }
     }
-    await client.db("admin").command({ replSetInitiate: { _id: replicaSet, members: [{ _id: 0, host: `127.0.0.1:${port}` }] } });
+    // A persistent folder already holds its replica-set configuration from earlier runs.
+    try { await client.db("admin").command({ replSetInitiate: { _id: replicaSet, members: [{ _id: 0, host: `127.0.0.1:${port}` }] } }); }
+    catch (error) { if (!(persistent && /already initialized/i.test(error.message))) throw error; }
     while (!(await client.db("admin").command({ hello: 1 })).isWritablePrimary) {
       if (Date.now() >= deadline) throw new Error("Local replica-set election timed out.");
       await delay(100);

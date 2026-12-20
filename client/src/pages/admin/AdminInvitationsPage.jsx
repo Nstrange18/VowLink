@@ -14,14 +14,13 @@ import {
   canUseStaffMode,
   getInvitationAllowance,
   describeAllowance,
-  getPlanLabel,
 } from "../../utils/planLimits";
 
 const INVITATIONS_TOUR_STEPS = [
   {
     target: '[data-tour="invitations-header"]',
     title: "Invitation tools",
-    body: "Create new invitations, import guests, print QR sheets on Pro, and open check-in mode to scan guests in yourself on event day.",
+    body: "Create new invitations, import or export your guest list as CSV on any plan, print QR sheets on Pro, and open check-in mode to scan guests in yourself on event day.",
   },
   {
     target: '[data-tour="invitations-checkin"]',
@@ -360,7 +359,6 @@ const AdminInvitationsPage = () => {
 
   const tier = user.tier || "unpaid";
   const isUnpaid = tier === "unpaid";
-  const planLabel = getPlanLabel(tier);
   const allowance = getInvitationAllowance(user, invitations);
   const limit = allowance.limit;
   const canUseCheckIn = canUseGuestCheckIn(tier);
@@ -622,9 +620,7 @@ const AdminInvitationsPage = () => {
             title={
               isUnpaid
                 ? "Choose a paid plan before importing guests."
-                : tier === "free"
-                  ? "Bulk import is available on Plus and Pro."
-                  : undefined
+                : undefined
             }
             className={`rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-widest transition duration-300 whitespace-nowrap ${
               !canBulkImport(tier)
@@ -634,11 +630,7 @@ const AdminInvitationsPage = () => {
             onClick={(e) => {
               if (!canBulkImport(tier)) {
                 e.preventDefault();
-                toast.info(
-                  isUnpaid
-                    ? "Choose a plan to activate your wedding workspace."
-                    : `Bulk creation is not available on ${planLabel}. Existing guests stay saved, but new bulk imports require Plus or Pro.`,
-                );
+                toast.info("Choose a plan to activate your wedding workspace.");
                 navigate("/admin/billing");
               }
             }}

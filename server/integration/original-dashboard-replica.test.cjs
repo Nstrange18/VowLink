@@ -523,7 +523,10 @@ test("wedding bulk import is checked on the server: preview, validation, duplica
   const preview = await bulk({ guests, defaultGreeting: "Dear {name},", defaultCustomMessage: "Celebrate with us.", dryRun: true });
   assert.equal(preview.status, 200, JSON.stringify(preview.body));
   assert.deepEqual(preview.body.rows.map((row) => row.status), ["ready", "duplicate", "duplicate", "invalid", "invalid", "invalid", "ready"]);
-  assert.deepEqual(preview.body.summary, { rows: 7, ready: 2, invalid: 3, duplicate: 2, people: 3, fits: true, limitMessage: "" });
+  const { capacity, ...counts } = preview.body.summary;
+  assert.deepEqual(counts, { rows: 7, ready: 2, invalid: 3, duplicate: 2, people: 3, fits: true, limitMessage: "" });
+  // Plus on the original rule is measured in links (its bigger allowance): 1 now, 2 new, 3 of 100.
+  assert.deepEqual(capacity, { unit: "links", current: 1, adding: 2, total: 3, limit: 100, remaining: 99, over: 0, people: { current: 2, adding: 3, total: 5 }, fits: true, limitMessage: "" });
   const marcus = preview.body.rows[6];
   assert.equal(marcus.category, "Guest"); assert.equal(marcus.senderGroup, "general");
   assert.ok(marcus.warnings.some((note) => /170/.test(note)) && marcus.warnings.some((note) => /Dignitary/.test(note)));
@@ -545,7 +548,9 @@ test("wedding bulk import is checked on the server: preview, validation, duplica
   assert.equal(full.body.summary.fits, false); assert.ok(full.body.summary.limitMessage);
   assert.equal((await bulk({ guests: many })).status, 403);
   // Plans and limits.
-  assert.equal((await bulk({ guests: guests.slice(0, 1) }, await couple("bulk-classic@example.test", { tier: "free" }))).status, 403);
+  // Import is on every paid plan now (20 Dec 2026); only an account with no plan is refused.
+  assert.equal((await bulk({ guests: guests.slice(0, 1) }, await couple("bulk-classic@example.test", { tier: "free" }))).status, 201);
+  assert.equal((await bulk({ guests: guests.slice(0, 1) }, await couple("bulk-unpaid@example.test"))).status, 403);
   assert.equal((await bulk({ guests: Array.from({ length: 501 }, (_, index) => ({ guestName: `G${index}` })), dryRun: true })).status, 400);
   assert.equal((await bulk({ guests, extra: true })).status, 400);
 });
@@ -580,4 +585,75 @@ test("wedding timeline uses the event schedule rules: start and end, after midni
   const invitation = await Invitation.create({ userId: owner._id, createdBy: owner._id, guestName: "Timeline Guest", slug: `tl-${crypto.randomBytes(6).toString("hex")}`, greeting: "Dear", customMessage: "Join us", allowedGuests: 1 });
   const page = (await request(server).get(`/invitations/slug/${invitation.slug}`)).body;
   assert.equal(page.userId.timeline[1].endTime, "02:00");
+});
+
+test("wedding guest capacity: exact and over-limit imports, party sizes, plus-ones, simultaneous requests, upgrades and older allowances", async () => {
+  const rows = (n, size = 1, prefix = "Cap") => Array.from({ length: n }, (_, index) => ({ guestName: `${prefix} ${index}`, allowedGuests: size }));
+  const bulk = (user, guests, dryRun) => as(request(server).post("/invitations/bulk"), user).send({ guests, ...(dryRun ? { dryRun: true } : {}) });
+  const add = (user, allowedGuests, name = `Solo ${crypto.randomBytes(3).toString("hex")}`) => as(request(server).post("/invitations"), user).send({ guestName: name, greeting: "Dear", customMessage: "Join us", allowedGuests });
+  const people = async (user) => (await Invitation.find({ userId: user._id }).lean()).reduce((sum, item) => sum + item.allowedGuests, 0);
+
+  // People-counted Classic (a plan bought after the cutover would carry this): 20 people, party sizes included.
+  const classic = await couple("cap-classic@example.test", { tier: "free", planLimitModel: "people" });
+  const exact = await bulk(classic, rows(10, 2), true);
+  assert.equal(exact.body.summary.fits, true);
+  assert.deepEqual(exact.body.summary.capacity, { unit: "people", current: 0, adding: 20, total: 20, limit: 20, remaining: 20, over: 0, people: { current: 0, adding: 20, total: 20 }, fits: true, limitMessage: "" });
+  assert.equal((await bulk(classic, rows(10, 2))).status, 201, "exactly the limit is allowed");
+  assert.equal(await people(classic), 20);
+  // One more person, by import, by a new link, or by a bigger party, is refused and saves nothing.
+  const over = await bulk(classic, rows(2, 1, "Extra"), true);
+  assert.equal(over.body.summary.fits, false); assert.equal(over.body.summary.capacity.over, 2); assert.equal(over.body.summary.capacity.remaining, 0);
+  const refused = await bulk(classic, rows(2, 1, "Extra"));
+  assert.equal(refused.status, 403); assert.equal(refused.body.code, "GUEST_LIMIT_REACHED");
+  assert.equal((await add(classic, 1)).status, 403);
+  const first = await Invitation.findOne({ userId: classic._id }).lean();
+  const grow = await as(request(server).put(`/invitations/${first._id}`), classic).send({ allowedGuests: 3 });
+  assert.equal(grow.status, 403); assert.equal(grow.body.code, "GUEST_LIMIT_REACHED");
+  assert.equal((await as(request(server).put(`/invitations/${first._id}`), classic).send({ allowedGuests: 1 })).status, 200, "smaller parties are always fine");
+  assert.equal(await people(classic), 19);
+  // Plus-ones add one person per link: 10 links would become 29 people.
+  const plusOnes = await as(request(server).put("/auth/me"), classic).send({ plusOnePolicy: "plus_one_allowed" });
+  assert.equal(plusOnes.status, 403); assert.equal(plusOnes.body.code, "GUEST_LIMIT_REACHED");
+  assert.equal((await User.findById(classic._id).lean()).plusOnePolicy || "invitation_only", "invitation_only");
+  // A file with only duplicates or invalid rows is not counted against anything.
+  const dupes = await bulk(classic, [{ guestName: "Cap 0", allowedGuests: 2 }, { guestName: "", allowedGuests: 1 }], true);
+  assert.equal(dupes.body.summary.ready, 0); assert.equal(dupes.body.summary.duplicate, 1); assert.equal(dupes.body.summary.invalid, 1);
+
+  // Simultaneous requests cannot pass the limit together: 1 place left, 6 parallel requests.
+  const racer = await couple("cap-race@example.test", { tier: "free", planLimitModel: "people" });
+  await bulk(racer, rows(19, 1, "Seat"));
+  const race = await Promise.all([add(racer, 1), add(racer, 1), bulk(racer, [{ guestName: "Racer A", allowedGuests: 1 }]), bulk(racer, [{ guestName: "Racer B", allowedGuests: 1 }]), add(racer, 1), bulk(racer, [{ guestName: "Racer C", allowedGuests: 1 }])]);
+  assert.equal(race.filter((response) => response.status === 201).length, 1, JSON.stringify(race.map((response) => response.status)));
+  assert.equal(await people(racer), 20);
+  // Party-size raises racing each other: only as many as fit succeed.
+  const racerLinks = await Invitation.find({ userId: racer._id }).limit(3).lean();
+  await Invitation.deleteMany({ userId: racer._id, guestName: /Racer|Solo/ });
+  await Invitation.deleteOne({ _id: (await Invitation.findOne({ userId: racer._id, _id: { $nin: racerLinks.map((item) => item._id) } }).lean())._id });
+  assert.equal(await people(racer), 18);
+  const raises = await Promise.all(racerLinks.map((link) => as(request(server).put(`/invitations/${link._id}`), racer).send({ allowedGuests: 2 })));
+  assert.equal(raises.filter((response) => response.status === 200).length, 2, JSON.stringify(raises.map((response) => response.status)));
+  assert.equal(await people(racer), 20);
+
+  // Upgrading raises the limit straight away.
+  await User.updateOne({ _id: classic._id }, { $set: { tier: "plus" } });
+  const upgraded = await User.findById(classic._id);
+  assert.equal((await bulk(upgraded, rows(81, 1, "Plus"))).status, 201);
+  assert.equal(await people(upgraded), 100);
+  assert.equal((await add(upgraded, 1)).status, 403);
+
+  // Older (original rule) Classic keeps whichever is bigger (D3): one link of any size, or 20 people over several links.
+  const older = await couple("cap-older@example.test", { tier: "free" });
+  assert.equal((await add(older, 30)).status, 201, "one big link is the original Classic allowance");
+  const blocked = await bulk(older, rows(1, 1, "Second"), true);
+  assert.equal(blocked.body.summary.fits, false); assert.equal(blocked.body.summary.capacity.unit, "people"); assert.equal(blocked.body.summary.capacity.over, 11);
+  const older2 = await couple("cap-older2@example.test", { tier: "free" });
+  assert.equal((await bulk(older2, rows(4, 5))).status, 201, "20 people across several links");
+  assert.equal((await bulk(older2, rows(1, 1, "More"))).status, 403);
+  // Older Plus keeps 100 links even with big parties; no existing guest or RSVP is ever removed.
+  const olderPlus = await couple("cap-older-plus@example.test", { tier: "plus" });
+  assert.equal((await bulk(olderPlus, rows(60, 3))).status, 201);
+  const olderReview = await bulk(olderPlus, rows(40, 3, "Next"), true);
+  assert.equal(olderReview.body.summary.fits, true); assert.equal(olderReview.body.summary.capacity.unit, "links"); assert.equal(olderReview.body.summary.capacity.total, 100);
+  assert.equal((await bulk(olderPlus, rows(41, 1, "Too"), true)).body.summary.fits, false);
+  assert.equal(await Invitation.countDocuments({ userId: olderPlus._id }), 60);
 });

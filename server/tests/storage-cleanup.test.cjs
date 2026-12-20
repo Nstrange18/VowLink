@@ -28,6 +28,7 @@ describe("local storage cleanup safeguards", () => {
 
   test("media, databases, backups, session files and parents of them are protected", () => {
     expect(protectionReason(make("vowlink-qa-media-5300"))).toMatch(/application media/);
+    expect(protectionReason(make(".vowlink-qa/5167/media"))).toMatch(/persistent QA/);
     expect(protectionReason(make("vowlink-replica-abc"))).toMatch(/database/);
     expect(protectionReason(make("anything", "mongod.lock"))).toMatch(/database/);
     expect(protectionReason(make("qa-backup-n19c"))).toMatch(/backup/);

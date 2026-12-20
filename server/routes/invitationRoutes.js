@@ -1,5 +1,6 @@
 const { publicWeddingSite } = require("../utils/weddingSite");
-const { checkNewInvitations, checkPartyChange } = require("../utils/legacyPlanLimits");
+const { checkNewInvitations, checkPartyChange, capacitySummary } = require("../utils/legacyPlanLimits");
+const { withAccountGuestLock } = require("../utils/legacyGuestLock");
 const express = require("express");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -680,9 +681,8 @@ router.post("/", protect, async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Limit check based on tier: links for plans bought before unified limits, people after (D3).
-    const limitMessage = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), [{ allowedGuests }]);
-    if (limitMessage) return res.status(403).json({ message: limitMessage });
+    const party = allowedGuests === undefined || allowedGuests === null || allowedGuests === "" ? 1 : Number(allowedGuests);
+    if (!Number.isInteger(party) || party < 1 || party > 500) return res.status(400).json({ message: "Party size must be a whole number from 1 to 500." });
 
     let slug = createSlug(guestName);
     const existing = await Invitation.findOne({ slug });
@@ -690,20 +690,29 @@ router.post("/", protect, async (req, res) => {
       slug = `${slug}-${Date.now()}`;
     }
 
-    const invitation = await Invitation.create({
+    // Limit check based on tier: links for plans bought before unified limits, people after (D3).
+    // Counted and written under the account's guest lock, so parallel requests cannot overrun it.
+    let limitMessage = null;
+    const invitation = await withAccountGuestLock(req.user.id, async (session) => {
+      limitMessage = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").session(session).lean(), [{ allowedGuests: party }]);
+      if (limitMessage) return null;
+      const [created] = await Invitation.create([{
       userId: req.user.id,
       createdBy: req.user.id,
       guestName,
       slug,
       greeting,
       customMessage,
-      allowedGuests,
+      allowedGuests: party,
       category: normalizeGuestCategory(category),
       phoneNumber: phoneNumber || "",
       senderGroup: senderGroup || "general",
       createdByPartner: senderGroup || "general",
       checkInToken: createCheckInToken(),
+      }], { session });
+      return created;
     });
+    if (limitMessage) return res.status(403).json({ message: limitMessage, code: "GUEST_LIMIT_REACHED" });
 
     res.status(201).json({
       message: "Invitation created successfully",
@@ -717,7 +726,7 @@ router.post("/", protect, async (req, res) => {
   }
 });
 
-// Bulk Create invitations (Plus & Pro)
+// Bulk Create invitations (CSV import): every paid plan, Classic included (20 Dec 2026)
 router.post("/bulk", protect, async (req, res) => {
   try {
     const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -730,30 +739,39 @@ router.post("/bulk", protect, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    if ((user.tier || "unpaid") === "unpaid" || user.tier === "free") {
-      return res.status(403).json({
-        message: "Bulk invitation creation is a Plus and Pro plan feature. Please upgrade.",
-      });
+    if (!["free", "plus", "pro"].includes(user.tier)) {
+      return res.status(403).json({ message: "Choose a plan to activate your wedding workspace before importing guests." });
     }
 
     // Every row is checked here (December 2026): validation, duplicates and capacity, the
     // same rules as the event CSV import. dryRun returns the review without saving.
     const { analyseLegacy } = require("../utils/legacyGuestImport");
-    const existing = await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").lean();
-    const review = analyseLegacy(guests, existing, { cleanPhone: cleanWhatsAppNumber, normalizeCategory: normalizeGuestCategory, defaultGreeting, defaultCustomMessage });
-    const bulkLimit = review.ready.length ? checkNewInvitations(user, existing, review.ready.map((row) => ({ allowedGuests: row.allowedGuests }))) : null;
-    const summary = { ...review.summary, fits: !bulkLimit, limitMessage: bulkLimit || "" };
-    const rows = review.rows.map(({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }) => ({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }));
-    if (body.dryRun === true) return res.status(200).json({ rows, summary });
-    if (!review.ready.length) return res.status(400).json({ message: "Nothing to import. Every row has a problem or is already on your guest list.", rows, summary });
-    if (bulkLimit) return res.status(403).json({ message: bulkLimit, rows, summary });
+    const reviewAgainst = (existing) => {
+      const review = analyseLegacy(guests, existing, { cleanPhone: cleanWhatsAppNumber, normalizeCategory: normalizeGuestCategory, defaultGreeting, defaultCustomMessage });
+      const capacity = capacitySummary(user, existing, review.ready.map((row) => ({ allowedGuests: row.allowedGuests })));
+      const summary = { ...review.summary, fits: capacity.fits, limitMessage: capacity.limitMessage, capacity };
+      const rows = review.rows.map(({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }) => ({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }));
+      return { review, summary, rows };
+    };
+    if (body.dryRun === true) {
+      const { rows, summary } = reviewAgainst(await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").lean());
+      return res.status(200).json({ rows, summary });
+    }
 
+    // Review again and insert under the account's guest lock: the whole import is saved or
+    // none of it is, and simultaneous imports or additions cannot pass the plan limit together.
+    let refusal = null, outcome = null;
+    const result = await withAccountGuestLock(req.user.id, async (session) => {
+    const { review, summary, rows } = reviewAgainst(await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").session(session).lean());
+    outcome = { rows };
+    if (!review.ready.length) { refusal = { status: 400, body: { message: "Nothing to import. Every row has a problem or is already on your guest list.", rows, summary } }; return null; }
+    if (!summary.fits) { refusal = { status: 403, body: { message: summary.limitMessage, code: "GUEST_LIMIT_REACHED", rows, summary } }; return null; }
     const createdInvitations = [];
     const now = Date.now();
     for (const [i, row] of review.ready.entries()) {
       let slug = createSlug(row.guestName);
       // To prevent bulk collisions, append unique timestamps for duplicates
-      const taken = await Invitation.findOne({ slug });
+      const taken = await Invitation.findOne({ slug }).session(session);
       if (taken || createdInvitations.some(ci => ci.slug === slug)) {
         slug = `${slug}-${now}-${i}`;
       }
@@ -774,8 +792,10 @@ router.post("/bulk", protect, async (req, res) => {
       });
     }
 
-    const result = await Invitation.insertMany(createdInvitations);
-    const skipped = rows.filter((row) => row.status !== "ready");
+    return Invitation.insertMany(createdInvitations, { session, ordered: true });
+    });
+    if (refusal) return res.status(refusal.status).json(refusal.body);
+    const skipped = outcome.rows.filter((row) => row.status !== "ready");
     res.status(201).json({
       message: `Imported ${result.length} invitation${result.length === 1 ? "" : "s"}${skipped.length ? `. ${skipped.length} row${skipped.length === 1 ? " was" : "s were"} skipped` : ""}.`,
       count: result.length,
@@ -888,17 +908,24 @@ router.put("/:id", protect, requireActiveWorkspace, async (req, res) => {
       const allowed = Number(body.allowedGuests);
       if (!Number.isInteger(allowed) || allowed < 1 || allowed > 500) return res.status(400).json({ message: "Party size must be a whole number from 1 to 500." });
       changes.allowedGuests = allowed;
-      // People-counted plans (D3) also limit a larger party on an existing link.
-      const owner = await User.findById(req.user.id).select("tier planLimitModel plusOnePolicy").lean();
-      const partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").lean(), req.params.id, allowed);
-      if (partyMessage) return res.status(403).json({ message: partyMessage });
     }
 
-    const updated = await Invitation.findOneAndUpdate(
-      { _id: invitation._id, userId: req.user.id },
-      { $set: changes },
-      { new: true, runValidators: true },
-    );
+    // A larger party counts against people-counted plans (D3). Checked and saved under the
+    // account's guest lock so parallel edits and additions cannot overrun the limit.
+    let partyMessage = null;
+    const updated = await withAccountGuestLock(req.user.id, async (session) => {
+      if (changes.allowedGuests !== undefined && changes.allowedGuests > (invitation.allowedGuests || 1)) {
+        const owner = await User.findById(req.user.id).select("tier planLimitModel plusOnePolicy").session(session).lean();
+        partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").session(session).lean(), req.params.id, changes.allowedGuests);
+        if (partyMessage) return null;
+      }
+      return Invitation.findOneAndUpdate(
+        { _id: invitation._id, userId: req.user.id },
+        { $set: changes },
+        { new: true, runValidators: true, session },
+      );
+    });
+    if (partyMessage) return res.status(403).json({ message: partyMessage, code: "GUEST_LIMIT_REACHED" });
 
     res
       .status(200)

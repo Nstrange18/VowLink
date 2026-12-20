@@ -57,7 +57,9 @@ export const getPlanLabel = (tier = "unpaid") => PLAN_LABELS[tier] || "Trial";
 export const getInvitationLimit = (tier = "unpaid") =>
   INVITATION_LIMITS[tier] ?? INVITATION_LIMITS.unpaid;
 
-export const canBulkImport = (tier = "unpaid") => ["plus", "pro"].includes(tier);
+// CSV import and export are on every paid plan (20 Dec 2026); capacity is checked on the server.
+export const canBulkImport = (tier = "unpaid") => ["free", "plus", "pro"].includes(tier);
+export const canExportGuests = canBulkImport;
 
 export const canUseGuestCheckIn = (tier = "unpaid") => ["plus", "pro"].includes(tier);
 

@@ -252,3 +252,30 @@ database files, generated builds, dependency changes, backfills, billing changes
 or unrelated features were found in that scope. Browser captures and diagnostic
 logs remain outside the repository. Nothing was staged, committed, pushed,
 merged or deployed by this verification.
+
+## Persistent local showcase data (20 Dec 2026)
+
+`node scripts/event-local-qa.cjs --port-offset=110` now keeps its data between restarts.
+Everything lives in one folder outside the repository, `~/.vowlink-qa/<api port>/`:
+
+- `db/` the MongoDB data files (the same replica set every time),
+- `media/` uploaded photos, music and invitation artwork,
+- `keys.json` the sign-in signing keys, so sessions stay valid after a restart,
+- `backups/<time>-<label>/` a database copy (`db.json`) together with its `media/` and a
+  `manifest.json`. One is taken on every start, every clean stop and every 30 minutes; the
+  newest 15 are kept.
+
+Synthetic sample data is seeded only into an empty database. Automated tests and
+`--check` never touch this folder: they start their own temporary databases.
+`--ephemeral` runs a throwaway copy the old way.
+
+- Stop cleanly (takes a backup): Ctrl+C, or `npm run qa:data -- stop --port-offset=110`.
+- Back up now: `npm run qa:data -- backup --port-offset=110`; list: `... list ...`.
+- Restore: `npm run qa:data -- restore <backup folder> --confirm --port-offset=110`
+  (backs up the current state first, then brings back the database and any missing media).
+- One-time import into an empty data folder: `--import=<backup folder or db.json>` and
+  `--import-media=<folder>`. Neither ever overwrites existing data or files.
+
+A killed run recovers on the next start: a leftover database process is shut down
+cleanly and MongoDB replays its journal. `npm run clean:local` protects the whole
+`~/.vowlink-qa` folder.

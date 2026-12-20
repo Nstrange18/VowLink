@@ -28,6 +28,7 @@ const DISPOSABLE = Object.freeze([
 // Explicit exclusions: application media, backups, active databases, secrets and source.
 // Each rule has a reason shown in the plan.
 const PROTECTED_RULES = Object.freeze([
+  { reason: "persistent QA showcase data (database, media, keys, backups)", test: (p) => /(^|[\\/])\.vowlink-qa([\\/]|$)/i.test(p) },
   { reason: "application media (local QA uploads)", test: (p) => /(^|[\\/])vowlink-qa-media-[^\\/]*([\\/]|$)/i.test(p) },
   { reason: "local QA session state", test: (p) => /(^|[\\/])vowlink-qa-session-[^\\/]*$/i.test(p) },
   { reason: "database data folder", test: (p) => /(^|[\\/])(vowlink-replica-[^\\/]*|mongo[^\\/]*data[^\\/]*|data[\\/]db)([\\/]|$)/i.test(p) },

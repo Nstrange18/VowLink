@@ -82,7 +82,7 @@ const getUpgradeTourSteps = (tier) => {
       {
         target: '[data-tour="dashboard-checkin"]',
         title: "Classic plan limits",
-        body: "Classic gives you one invitation link, or up to 20 guests across several links. QR check-in and usher access start on Plus.",
+        body: "Classic gives you one invitation link, or up to 20 guests across several links, and you can import or export your guest list as CSV. QR check-in and usher access start on Plus.",
       },
     ];
   }
@@ -108,7 +108,7 @@ const getUpgradeTourSteps = (tier) => {
     {
       target: '[data-tour="dashboard-checkin"]',
       title: "Pro event operations",
-      body: "Pro adds advanced usher guest search, seating, printable QR sheets, exports, bulk WhatsApp, and custom design tools to everything in Plus.",
+      body: "Pro adds advanced usher guest search, seating, printable QR sheets, bulk WhatsApp and custom design tools to everything in Plus.",
     },
     {
       target: '[data-tour="dashboard-categories"]',

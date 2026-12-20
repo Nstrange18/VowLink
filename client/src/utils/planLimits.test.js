@@ -21,3 +21,9 @@ describe('original wedding allowance: whichever is bigger (D3)', () => {
     expect(getInvitationAllowance({ tier: 'unpaid' }, []).atLimit).toBe(false)
   })
 })
+
+test('guest CSV import and export are on every paid plan, not on an account without a plan', async () => {
+  const { canBulkImport, canExportGuests } = await import('./planLimits')
+  for (const tier of ['free', 'plus', 'pro']) { expect(canBulkImport(tier)).toBe(true); expect(canExportGuests(tier)).toBe(true) }
+  expect(canBulkImport('unpaid')).toBe(false); expect(canExportGuests(undefined)).toBe(false)
+})

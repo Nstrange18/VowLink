@@ -68,7 +68,7 @@ async function serve(dist) {
 }
 
 async function startApi() {
-  const job = run(process.execPath, ['scripts/event-local-qa.cjs', `--port-offset=${OFFSET}`, '--no-web'], { cwd: path.resolve(client, '../server') })
+  const job = run(process.execPath, ['scripts/event-local-qa.cjs', `--port-offset=${OFFSET}`, '--no-web', '--ephemeral'], { cwd: path.resolve(client, '../server') })
   cleanups.push(async () => { job.child.kill(); await Promise.race([job.done, wait(5000)]) })
   let exited = false
   job.done.then(() => { exited = true }, () => { exited = true })

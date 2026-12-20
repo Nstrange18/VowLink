@@ -16,6 +16,7 @@ const featureList = plan => [
   'Personal invitation links and RSVP',
   'Schedule, FAQ, wish wall and gift details',
   'Manual WhatsApp invites and reminders',
+  'Guest CSV import and export',
   plan.galleryPhotos ? `Photo gallery (${plan.galleryPhotos} photos)` : null,
   plan.checkIn ? 'QR entry passes and check-in mode: scan, search guests, check in by hand and undo' : null,
   plan.checkIn ? 'Usher PIN access with QR scanning' : null,

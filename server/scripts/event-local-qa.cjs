@@ -6,16 +6,24 @@ const { spawn } = require("node:child_process");
 const args = process.argv.slice(2);
 const offsetArg = args.find((arg) => arg.startsWith("--port-offset="));
 const offset = offsetArg ? Number(offsetArg.split("=")[1]) : 0;
+// Persistent showcase data (default) lives in one folder outside the repo and the temp folder.
+// --ephemeral (and --check) use a throwaway database instead. --import=<backup folder or db.json>
+// and --import-media=<folder> fill an EMPTY persistent database once; they never overwrite.
+const valueOf = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+const VALUE_ARGS = ["port-offset", "data-dir", "import", "import-media"];
 if (
   !Number.isInteger(offset) ||
   offset < 0 ||
   offset > 1000 ||
   args.some(
-    (arg) => arg.startsWith("--") && !["--check", "--no-web", offsetArg].includes(arg),
+    (arg) => arg.startsWith("--") && !["--check", "--no-web", "--ephemeral"].includes(arg) && !VALUE_ARGS.some((name) => arg.startsWith(`--${name}=`)),
   )
 )
-  throw new Error("Use --port-offset=0..1000, --check or --no-web.");
+  throw new Error("Use --port-offset=0..1000, --data-dir=, --import=, --import-media=, --ephemeral, --check or --no-web.");
 const ports = { mongo: 27029 + offset, api: 5057 + offset, web: 5190 + offset };
+const qaData = require("./lib/qaData.cjs");
+const persistent = !args.includes("--check") && !args.includes("--ephemeral");
+const dirs = persistent ? qaData.layout(path.resolve(valueOf("data-dir") || qaData.defaultDataDir(ports.api))) : null;
 const origin = `http://localhost:${ports.web}`;
 for (const key of Object.keys(process.env)) {
   if (
@@ -31,7 +39,7 @@ const secretsFile = path.join(
   require("node:os").tmpdir(),
   `vowlink-qa-session-${ports.api}.json`,
 );
-const qaSecrets = (() => {
+const qaSecrets = dirs ? qaData.signingKeys(dirs, secretsFile) : (() => {
   try {
     const saved = JSON.parse(
       require("node:fs").readFileSync(secretsFile, "utf8"),
@@ -87,11 +95,24 @@ async function stop(code = 0) {
   stopping = true;
   vite?.kill();
   if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  // A clean stop takes a coordinated database and media backup first.
+  if (dirs && require("mongoose").connection.readyState === 1) {
+    try { const saved = await qaData.backup(require("mongoose").connection.db, dirs, "on-stop"); console.log(`Backup taken on stop: ${saved.path}`); }
+    catch (error) { console.error(`Backup on stop failed: ${error.message}`); }
+  }
   await require("mongoose").disconnect();
   await replica?.stop();
   process.exit(code);
 }
 async function main() {
+  // A run that was killed (not stopped) can leave its dev server behind: end it first.
+  const pidFile = dirs ? path.join(dirs.root, "processes.json") : null;
+  if (pidFile) {
+    try {
+      const old = JSON.parse(require("node:fs").readFileSync(pidFile, "utf8"));
+      if (old.web) { try { process.kill(old.web); } catch { /* already gone */ } await new Promise((resolve) => setTimeout(resolve, 500)); }
+    } catch { /* first run */ }
+  }
   if (!checkOnly) {
     await available(ports.mongo);
     await available(ports.api);
@@ -101,9 +122,36 @@ async function main() {
     port: checkOnly ? 0 : ports.mongo,
     database: "vowlink_events_qa",
     binary: args.find((arg) => !arg.startsWith("--")),
+    ...(dirs ? { dbPath: dirs.db } : {}),
   });
   const mongoose = require("mongoose");
   await mongoose.connect(replica.uri);
+  const qaDb = mongoose.connection.db;
+  let seeded = Boolean(await qaDb.collection("qa_meta").findOne({ _id: "seed" }));
+  if (dirs) {
+    const users = await qaDb.collection("users").countDocuments();
+    if (!seeded && users > 0) seeded = true; // data from an import or an earlier run
+    const importFrom = valueOf("import"), importMediaFrom = valueOf("import-media");
+    if (importFrom && users > 0) console.log("Skipped --import: this persistent database already has data, and imports never overwrite it.");
+    if (importFrom && users === 0) {
+      const result = await qaData.restore(qaDb, dirs, path.resolve(importFrom), { importOnly: true });
+      seeded = true;
+      console.log(`Imported ${result.collections} collections${result.mediaCopied ? ` and ${result.mediaCopied} media files` : ""} into the persistent database.`);
+    }
+    if (importMediaFrom) console.log(`Copied ${qaData.importMedia(dirs, path.resolve(importMediaFrom))} media files that were missing.`);
+    if (seeded) {
+      await qaDb.collection("qa_meta").updateOne({ _id: "seed" }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+      const saved = await qaData.backup(qaDb, dirs, "on-start");
+      console.log(`Backup taken on start: ${saved.path}`);
+    }
+    console.log(`Persistent QA data: ${dirs.root} (database, media, keys and backups). Restarts keep everything.`);
+    // A clean stop from another terminal: `node scripts/qa-data.cjs stop` leaves this file.
+    const stopFile = require("node:path").join(dirs.root, "stop-request");
+    try { require("node:fs").rmSync(stopFile, { force: true }); } catch { /* none */ }
+    setInterval(() => { if (require("node:fs").existsSync(stopFile)) { require("node:fs").rmSync(stopFile, { force: true }); console.log("Stop requested."); stop(); } }, 1000).unref();
+    // A coordinated backup every 30 minutes as well, in case the process is killed.
+    setInterval(() => { qaData.backup(qaDb, dirs, "periodic").catch((error) => console.error(`Periodic backup failed: ${error.message}`)); }, 30 * 60 * 1000).unref();
+  }
   const express = require("express"),
     cors = require("cors");
   const app = express();
@@ -113,8 +161,8 @@ async function main() {
   // replaces Paystack with a local test checkout (no money, no network).
   const fs = require("node:fs"),
     os = require("node:os");
-  // One media folder per QA port, kept across restarts so restored data keeps its photos.
-  const mediaDir = path.join(os.tmpdir(), `vowlink-qa-media-${ports.api}`);
+  // Media lives in the persistent data folder; ephemeral runs keep the older per-port temp folder.
+  const mediaDir = dirs ? dirs.media : path.join(os.tmpdir(), `vowlink-qa-media-${ports.api}`);
   fs.mkdirSync(mediaDir, { recursive: true });
   app.use("/qa-media", express.static(mediaDir, { fallthrough: false }));
   require("../services/mediaStorage").setMediaStorage({
@@ -303,7 +351,12 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     const originalParity = (/^\/api\/invitations\/wishes(?:\/settings|\/[a-f0-9]{24})?$/.test(req.path) && ["GET", "PUT", "PATCH"].includes(req.method))
       || (req.path === "/api/invitations/bulk" && req.method === "POST")
       || (req.path === "/api/auth/wedding-status" && req.method === "PUT");
-    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings || originalCheckIn || originalParity
+    // Guest capacity and check-in on the original dashboard (20 December 2026): adding one guest
+    // link, the usher PIN and the couple's check-in reset are counted and checked on the server.
+    const originalGuests = (req.path === "/api/invitations" && req.method === "POST")
+      || (req.path === "/api/auth/check-in-pin" && ["GET", "PUT", "DELETE"].includes(req.method))
+      || (/^\/api\/invitations\/[a-f0-9]{24}\/check-in\/reset$/.test(req.path) && req.method === "PATCH");
+    return auth || dashboardRead || publicInvitation || publicRsvp || designLibrary || originalSettings || originalCheckIn || originalParity || originalGuests
       ? next()
       : res.sendStatus(404);
   });
@@ -320,6 +373,9 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   const bcrypt = require("bcryptjs");
   const User = require("../models/User");
   const password = await bcrypt.hash("EventsLocalOnly123!", 10);
+  // Seed synthetic data only into an empty database: a persistent one keeps what is there.
+  if (seeded) console.log("Keeping the existing QA data (not re-seeded).");
+  if (!seeded) {
   const legacy = await User.create({
     email: "legacy-events-qa@example.test",
     password,
@@ -715,6 +771,8 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   console.log(
     `Super Admin: ${origin}/super-admin | vendor-admin-qa@example.test (Super Admin), support-qa@example.test (Support, read-only) / EventsLocalOnly123!`,
   );
+  await qaDb.collection("qa_meta").updateOne({ _id: "seed" }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+  }
   await Promise.all([User.init(), require("../models/EventWorkspace").init()]);
   console.log(
     "Synthetic onboarding API and replica set ready; no external providers configured.",
@@ -748,6 +806,7 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     },
   );
   vite.once("error", () => stop(1));
+  if (pidFile) require("node:fs").writeFileSync(pidFile, JSON.stringify({ harness: process.pid, web: vite.pid }));
   console.log(`Signup: ${origin}/signup | Resume: ${origin}/events`);
   console.log(
     `Legacy: ${origin}/invite/synthetic-legacy-qa | Login: legacy-events-qa@example.test / EventsLocalOnly123!`,
@@ -756,7 +815,7 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
     "Workspace login: journey-qa@example.test / EventsLocalOnly123! (synthetic accounts only; no paid services)",
   );
   console.log(
-    "Fresh temporary data on every launch. Ctrl+C stops QA processes.",
+    dirs ? "Data persists across restarts. Ctrl+C stops QA processes and takes a backup." : "Fresh temporary data on every launch. Ctrl+C stops QA processes.",
   );
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop());

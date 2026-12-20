@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
 import { toast } from '../../utils/toast'
@@ -85,14 +86,15 @@ export default function EventGuestImport({ id, event, onClose, onImported }) {
       {step === 'preview' && preview && <>
         <p className="import-file"><Icon icon="lucide:file-check-2" aria-hidden="true" />{file.name}{preview.format === 'wedding' && <span className="chip is-quiet">Wedding importer format</span>}</p>
         <div className="import-summary">
-          <div><strong>{summary.ready}</strong><span>ready to add</span></div>
-          <div className={summary.invalid ? 'is-danger' : ''}><strong>{summary.invalid}</strong><span>need fixing</span></div>
-          <div><strong>{summary.duplicate}</strong><span>duplicates</span></div>
-          <div className={summary.fits ? '' : 'is-danger'}><strong>{summary.people}</strong><span>people · {summary.remaining} places left</span></div>
+          <div><strong>{summary.existingPeople}</strong><span>guests now</span></div>
+          <div><strong>{summary.people}</strong><span>new guests ({summary.ready} {summary.ready === 1 ? 'row' : 'rows'})</span></div>
+          <div className={summary.invalid ? 'is-danger' : ''}><strong>{summary.invalid + summary.duplicate}</strong><span>{summary.duplicate} duplicate · {summary.invalid} invalid</span></div>
+          <div className={summary.fits ? '' : 'is-danger'}><strong>{summary.totalPeople ?? summary.existingPeople + summary.people}</strong><span>total of {summary.limit} people</span></div>
         </div>
         <p className={`import-capacity${summary.fits ? '' : ' is-danger'}`} role={summary.fits ? 'status' : 'alert'}>{summary.fits
-          ? `After this import: ${summary.existingPeople + summary.people} of ${summary.limit} people${summary.plan ? ` on your ${summary.plan} plan` : ' (free preparation)'}.`
-          : `This import adds ${summary.people} people, but only ${summary.remaining} places are left${summary.plan ? ` on your ${summary.plan} plan` : ''}. Remove rows or reduce party sizes, or upgrade the plan.`}</p>
+          ? `After this import: ${summary.existingPeople + summary.people} of ${summary.limit} people${summary.plan ? ` on your ${summary.plan} plan` : ' (free preparation)'}. ${summary.remaining - summary.people} ${summary.remaining - summary.people === 1 ? 'place' : 'places'} will be left.`
+          : `This import adds ${summary.people} people, but only ${summary.remaining} ${summary.remaining === 1 ? 'place is' : 'places are'} left${summary.plan ? ` on your ${summary.plan} plan` : ''}: ${summary.over ?? summary.existingPeople + summary.people - summary.limit} over the allowance. Nothing has been imported. Remove rows or reduce party sizes${summary.plan && summary.plan !== 'Pro' ? ', or upgrade the plan' : ''}.`}
+          {!summary.fits && summary.plan && summary.plan !== 'Pro' && <> <Link to={`/events/${id}/plan`} onClick={onClose}>Compare plans</Link></>}</p>
         {preview.columns.ignored.length > 0 && <p className="event-muted">Not imported: {preview.columns.ignored.join(', ')} column{preview.columns.ignored.length === 1 ? '' : 's'}.</p>}
         <div className="segmented" role="group" aria-label="Show rows">{[['all', 'All rows', summary.rows], ['ready', 'Ready', summary.ready], ['problems', 'Problems', summary.invalid + summary.duplicate]].map(([key, label, count]) =>
           <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>{label}<small>{count}</small></button>)}</div>

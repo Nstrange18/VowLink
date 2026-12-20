@@ -35,6 +35,15 @@ Nothing below was built automatically; each open item is for your decision.
 - **Guest import:** the wedding bulk import is reviewed on the server with a preview
   (problems, duplicates, capacity). The wedding CSV format is unchanged. The wedding RSVP
   export is now formula-safe.
+- **Guest import and export on every plan (20 Dec 2026):** CSV import and export are on
+  Classic, Plus and Pro on both dashboards (weddings used to need Plus to import and Pro to
+  export). Unpaid event drafts can prepare and import their list; weddings still need a
+  plan first, as their links go live at once. Capacity is counted in people (party sizes
+  and plus-ones included) and checked on the server under a lock for adding a guest, an
+  import, a bigger party, turning plus-ones on, public registration, checkout and
+  publishing. Older weddings keep D3 (whichever allowance is bigger). The import review
+  shows current guests, new guests, duplicates and invalid rows, the total, the places left
+  and any amount over; an import over the limit is refused whole, never cut short.
 
 ## Closed earlier today
 

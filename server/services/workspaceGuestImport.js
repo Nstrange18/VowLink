@@ -139,7 +139,8 @@ function analyse(file, existing, plan) {
   const people = ready.reduce((sum, row) => sum + row.allowedGuests, 0);
   return { format: file.format, columns: { recognized: file.recognized, ignored: file.ignored }, rows,
     summary: { rows: rows.length, ready: ready.length, invalid: rows.filter(row => row.status === "invalid").length, duplicate: rows.filter(row => row.status === "duplicate").length,
-      people, existingPeople, limit: plan.limit, remaining: Math.max(0, plan.limit - existingPeople), fits: existingPeople + people <= plan.limit, plan: plan.label } };
+      people, existingPeople, totalPeople: existingPeople + people, limit: plan.limit, remaining: Math.max(0, plan.limit - existingPeople),
+      over: Math.max(0, existingPeople + people - plan.limit), fits: existingPeople + people <= plan.limit, plan: plan.label } };
 }
 const planOf = event => {
   const tier = entitlementOf(event)?.tier;

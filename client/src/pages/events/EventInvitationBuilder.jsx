@@ -47,7 +47,7 @@ function Choices({ name, label, options, value, onChange, render, visual = false
 function PhotoThumb({ src }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <span className="photo-field-thumb is-empty is-missing" role="img" aria-label="Photo could not be loaded. Replace it to fix." title="This photo could not be loaded. Replace it to fix."><Icon icon="lucide:image-off" /></span>
-  return <img className="photo-field-thumb" src={src} alt="Current invitation photo" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  return <img className="photo-field-thumb" src={src} alt="Current invitation photo" referrerPolicy="no-referrer" data-no-fallback onError={() => setFailed(true)} />
 }
 
 export default function EventInvitationBuilder({ initial }) {

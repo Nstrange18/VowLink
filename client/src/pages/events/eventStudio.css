@@ -3962,6 +3962,11 @@ html.vowlink-light .event-art.is-occasion + .event-art-monogram {
   background: var(--danger-soft);
   color: var(--danger);
 }
+.import-capacity a,
+.import-capacity a:hover {
+  font-weight: 600;
+  text-decoration: none;
+}
 .import-table {
   max-height: 340px;
   overflow: auto;

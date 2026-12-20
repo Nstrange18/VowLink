@@ -10,14 +10,14 @@ import './LandingPage.css';
 
 const features = [
   ['lucide:mail', 'Create your invitation', 'A beautiful beginning. Choose a design and add the details that make your celebration yours.'],
-  ['lucide:users-round', 'Build your guest list', 'Add guests individually, or bring your list together with a CSV import on Plus or Pro.'],
+  ['lucide:users-round', 'Build your guest list', 'Add guests individually, or bring your list together with a CSV import on any plan.'],
   ['ri:whatsapp-line', 'Send invites on WhatsApp', 'Share personal invitation links with messages prepared for each guest.'],
   ['lucide:check-check', 'Track every RSVP', 'See who is attending, who declined, and whose response you are still waiting for.'],
   ['lucide:armchair', 'Plan your seating', 'Create tables and assign attending guests to their seats with the Pro plan.'],
   ['lucide:palette', 'Make it yours', 'Personalize your invitation with wedding colors, photos, and the options included in your plan.'],
 ];
 const journey = [
-  { label: 'Invite', icon: 'ri:whatsapp-line', title: 'Personal invitations. Less back-and-forth.', text: 'Add names one at a time or import a CSV on Plus or Pro. Organize guests into groups, then share their personal links through WhatsApp.', detail: ['Your guest list', 'Personal guest links', 'WhatsApp sharing'] },
+  { label: 'Invite', icon: 'ri:whatsapp-line', title: 'Personal invitations. Less back-and-forth.', text: 'Add names one at a time or import a CSV on any plan. Organize guests into groups, then share their personal links through WhatsApp.', detail: ['Your guest list', 'Personal guest links', 'WhatsApp sharing'] },
   { label: 'Track', icon: 'lucide:check-check', title: 'Know who’s coming, as replies arrive.', text: 'Guests open their invitation and RSVP from their phone. Review attending, declined, and pending responses in your wedding workspace.', detail: ['Guest opens invitation', 'Guest sends RSVP', 'You review responses'] },
   { label: 'Organize', icon: 'lucide:armchair', title: 'A place for everyone you love.', text: 'Keep guest categories and plus-ones organized. On Pro, create tables with capacities and assign attending guests as your seating plan takes shape.', detail: ['Attending guests', 'Tables & capacities', 'Seat assignments'] },
 ];
@@ -152,7 +152,7 @@ function TemplateShowcase({ session }) {
 }
 
 function HowItWorks() {
-  const steps = [['Create your invitation', 'Choose your style and add your wedding details.'], ['Add your guests', 'Build your list individually or import on Plus or Pro.'], ['Send your links', 'Share personalized invitations through WhatsApp.'], ['Track & organize', 'Follow RSVPs and arrange seating on Pro.']];
+  const steps = [['Create your invitation', 'Choose your style and add your wedding details.'], ['Add your guests', 'Build your list individually or import a CSV on any plan.'], ['Send your links', 'Share personalized invitations through WhatsApp.'], ['Track & organize', 'Follow RSVPs and arrange seating on Pro.']];
   return <section id="how-it-works" tabIndex={-1} className="vl-how vl-container" aria-labelledby="how-title"><p className="vl-eyebrow">A few steps to “You’re invited”</p><h2 id="how-title">From your idea to their inbox.</h2><ol className="vl-steps">{steps.map(([title, text], index) => <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol></section>;
 }
 
@@ -161,7 +161,7 @@ function LandingFAQ() {
     {[
       ['Can guests RSVP on their phones?', 'Yes. Guests open their invitation link in a browser to see the wedding details and send their RSVP.'],
       ['How does WhatsApp sharing work?', 'VowLink prepares guest-specific links and messages for sharing through WhatsApp. Queue and sending options depend on your plan.'],
-      ['Which plan includes guest import and seating?', 'Bulk guest import is available on Plus and Pro. Seating charts are available on Pro. Compare plans to choose what fits your celebration.'],
+      ['Which plan includes guest import and seating?', 'Guest CSV import and export are included on every plan, up to the plan\'s guest limit. Seating charts are available on Pro. Compare plans to choose what fits your celebration.'],
     ].map(([question, answer]) => <article key={question}><h3>{question}</h3><p>{answer}</p></article>)}
     <Link to="/pricing" className="vl-text-link">Compare plans <Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link>
   </div></section>;

@@ -714,7 +714,11 @@ router.put("/me", protect, async (req, res) => {
     if (weddingColors !== undefined) user.weddingColors = Array.isArray(weddingColors) ? weddingColors : [];
     if (dressCode !== undefined) user.dressCode = dressCode || "";
     if (plusOnePolicy !== undefined) {
-      user.plusOnePolicy = plusOnePolicy === "plus_one_allowed" ? "plus_one_allowed" : "invitation_only";
+      const nextPolicy = plusOnePolicy === "plus_one_allowed" ? "plus_one_allowed" : "invitation_only";
+      // Plus-ones add a person to every party, so they count against the plan's guest limit.
+      const plusOneMessage = require("../utils/legacyPlanLimits").checkPlusOneChange(user, await require("../models/Invitation").find({ userId: user._id }).select("allowedGuests").lean(), nextPolicy);
+      if (plusOneMessage) return res.status(403).json({ message: plusOneMessage, code: "GUEST_LIMIT_REACHED" });
+      user.plusOnePolicy = nextPolicy;
     }
     if (kidsAllowed !== undefined) user.kidsAllowed = typeof kidsAllowed === "boolean" ? kidsAllowed : true;
     if (defaultGuestTheme !== undefined && ["dark", "light", "system"].includes(defaultGuestTheme)) {

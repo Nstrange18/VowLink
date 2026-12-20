@@ -51,7 +51,7 @@ const PLANS = [
       { text: "Option to hide the Made with VowLink footer", enabled: true },
       { text: "QR check-in and usher access", enabled: false },
       { text: "Personalized guest links", enabled: false },
-      { text: "Bulk guest import", enabled: false },
+      { text: "Guest CSV import and export", enabled: true },
       { text: "Photo gallery up to 3 images", enabled: true },
       { text: "Background music", enabled: false },
       { text: "Premium guest tools", enabled: false },
@@ -68,7 +68,7 @@ const PLANS = [
     features: [
       { text: "Up to 100 personalized guest links", enabled: true },
       { text: "Up to 100 RSVP responses", enabled: true },
-      { text: "Bulk guest import from CSV", enabled: true },
+      { text: "Guest CSV import and export", enabled: true },
       { text: "Guest categories and sender groups", enabled: true },
       { text: "Option to hide the Made with VowLink footer", enabled: true },
       { text: "Individual guest entry QR codes", enabled: true },
@@ -81,7 +81,6 @@ const PLANS = [
       { text: "Advanced usher guest search", enabled: false },
       { text: "Seating chart and table management", enabled: false },
       { text: "Printable guest QR sheets", enabled: false },
-      { text: "RSVP CSV export", enabled: false },
       { text: "Bulk WhatsApp invite sender", enabled: false },
     ],
   },
@@ -99,7 +98,6 @@ const PLANS = [
       { text: "Everything in Plus", enabled: true },
       { text: "Advanced usher guest search", enabled: true },
       { text: "Printable guest QR sheets", enabled: true },
-      { text: "RSVP CSV export", enabled: true },
       { text: "Seating chart and table management", enabled: true },
       { text: `${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp invite sends`, enabled: true },
       { text: "Manual WhatsApp opening remains unlimited", enabled: true },
@@ -143,15 +141,15 @@ const PLAN_LABELS = {
 const ACTIVATION_COPY = {
   free: {
     title: "Classic activated",
-    body: "You can now create your invitation, collect up to 20 RSVPs, and use every invitation design.",
+    body: "You can now create your invitation, collect up to 20 RSVPs, import and export your guest list as CSV, and use every invitation design.",
   },
   plus: {
     title: "Plus activated",
-    body: "You can now use personalized guest links, guest QR codes, check-in mode with guest search, manual check-in and undo, usher PIN access, gallery photos, music, and full venue details.",
+    body: "You can now use personalized guest links, CSV guest import and export, guest QR codes, check-in mode with guest search, manual check-in and undo, usher PIN access, gallery photos, music, and full venue details.",
   },
   pro: {
     title: "Pro activated",
-    body: "You can now use advanced usher guest search, seating, printable QR sheets, RSVP export, and bulk WhatsApp. AI tools are coming soon.",
+    body: "You can now use advanced usher guest search, seating, printable QR sheets and bulk WhatsApp. AI tools are coming soon.",
   },
 };
 
@@ -420,7 +418,7 @@ const AdminBillingPage = () => {
           <p className="text-xs uppercase tracking-[0.3em] text-[#D8B76A] mb-1">Pricing Plans</p>
           <h2 className="font-serif text-3xl sm:text-4xl text-white">Billing & Subscription</h2>
           <p className="text-white/40 text-sm mt-2 max-w-2xl">
-            Every invitation design is open on every plan. Upgrade for more guests, bulk guest creation, check-in tools and suggested venue details.
+            Every invitation design is open on every plan. Guest CSV import and export are on every plan. Upgrade for more guests, check-in tools and suggested venue details.
           </p>
           <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50">
             <Icon icon="lucide:badge-check" className="h-3.5 w-3.5 text-[#D8B76A]" />
@@ -502,7 +500,7 @@ const AdminBillingPage = () => {
                   Pick the package that matches your guest list, not just your budget.
                 </h3>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/60">
-                  VowLink keeps the wedding experience polished from first invite to gate check-in. Start simple for intimate events, or move to Pro when you need guest-specific links, RSVP control, seating, exports, and WhatsApp delivery from one dashboard.
+                  VowLink keeps the wedding experience polished from first invite to gate check-in. Start simple for intimate events, or move to Pro when you need guest-specific links, RSVP control, seating and WhatsApp delivery from one dashboard.
                 </p>
               </div>
             </div>
@@ -511,7 +509,7 @@ const AdminBillingPage = () => {
               {[
                 ["Classic", "Best for one beautiful invite and a small RSVP list."],
                 ["Plus", "Best when every guest needs their own link and QR code."],
-                ["Pro", "Best for larger weddings with usher guest search, seating, exports, and WhatsApp sending."],
+                ["Pro", "Best for larger weddings with usher guest search, seating and WhatsApp sending."],
               ].map(([label, copy]) => (
                 <div key={label} className="rounded-2xl border border-white/10 bg-white/4 p-4">
                   <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-white/35">{label}</p>
@@ -549,9 +547,9 @@ const AdminBillingPage = () => {
       <div className="mb-6 grid gap-3 md:grid-cols-4">
         {[
           ["Trial", "Account preview. Compare plans and activate billing."],
-          ["Classic", "NGN 1,500. 1 invitation link or up to 20 guests, every design, no check-in."],
+          ["Classic", "NGN 1,500. 1 invitation link or up to 20 guests, every design, CSV import and export, no check-in."],
           ["Plus", "NGN 2,000. 100 guests, personalized links, check-in mode with search, manual check-in and usher PIN access."],
-          ["Pro", `NGN 5,000. Everything in Plus, advanced usher search, seating, exports, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
+          ["Pro", `NGN 5,000. Everything in Plus, advanced usher search, seating and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
         ].map(([label, copy]) => (
           <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#D8B76A]">{label}</p>

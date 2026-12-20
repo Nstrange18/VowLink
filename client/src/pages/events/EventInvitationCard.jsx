@@ -13,7 +13,7 @@ const DESIGN = { font: 'classic', layout: 'centered', imagery: 'motif', tone: 'l
 // A picture that cannot load is left out instead of showing a broken frame.
 function CardPhoto({ url, placement }) {
   const [broken, setBroken] = useState(false)
-  return broken ? null : <figure className={`card-photo is-${placement}`}><img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setBroken(true)} /></figure>
+  return broken ? null : <figure className={`card-photo is-${placement}`}><img src={url} alt="" referrerPolicy="no-referrer" decoding="async" data-no-fallback onError={() => setBroken(true)} /></figure>
 }
 
 // Under a design's face: the words for this guest, and the reply. Artwork also repeats the

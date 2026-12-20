@@ -318,3 +318,36 @@ test("invitation photo upload is owner-only, survives design saves, replaces cle
   assert.ok(destroyed.includes(live));
   assert.equal((await as(request(server).delete(`/events/${event._id}/invitation/photo`), token)).status, 404);
 });
+
+test("event guest capacity: exact-limit and over-limit imports show the numbers, unpaid drafts prepare, upgrades raise the limit", async () => {
+  const { user, token } = await owner("capacity@example.test");
+  const event = await readyEvent(user, "birthday", "Capacity party", "free");
+  await addGuest(user, event, "Already Here", 4);
+  const file = (n, size, prefix = "Row") => `Name,Party size\r\n${Array.from({ length: n }, (_, index) => `${prefix} ${index},${size}`).join("\r\n")}\r\n`;
+  // Exactly the 16 places left: shown and allowed.
+  let response = await importCsv(token, event, file(8, 2));
+  assert.deepEqual({ ...response.body.summary, plan: undefined }, { rows: 8, ready: 8, invalid: 0, duplicate: 0, people: 16, existingPeople: 4, totalPeople: 20, limit: 20, remaining: 16, over: 0, fits: true, plan: undefined });
+  assert.equal((await importCsv(token, event, file(8, 2), { dryRun: false, importKey: crypto.randomUUID() })).body.imported, 8);
+  assert.equal(await invitations.admittedPeople(event._id), 20);
+  // One person over: the preview says by how much, the import is refused whole, nothing is truncated.
+  response = await importCsv(token, event, `Name,Party size\r\nOne More,1\r\nRow 0,2\r\n,1\r\n`);
+  assert.equal(response.body.summary.fits, false); assert.equal(response.body.summary.over, 1); assert.equal(response.body.summary.duplicate, 1); assert.equal(response.body.summary.invalid, 1);
+  response = await importCsv(token, event, `Name,Party size\r\nOne More,1\r\n`, { dryRun: false, importKey: crypto.randomUUID() });
+  assert.equal(response.status, 409); assert.equal(response.body.code, "GUEST_LIMIT_REACHED");
+  assert.equal(await invitations.admittedPeople(event._id), 20);
+  // Raising a party size is refused the same way; lowering is fine.
+  const guest = await WorkspaceInvitation.findOne({ workspaceId: event._id, guestName: "Already Here" });
+  await assert.rejects(invitations.editGuest(String(user._id), String(event._id), String(guest._id), { guestName: "Already Here", allowedGuests: 5, category: "Friend", revision: guest.__v }), (error) => error.code === "GUEST_LIMIT_REACHED");
+  // Upgrading to Plus raises the limit to 100 straight away.
+  await require("../models/EventEntitlement").updateOne({ workspaceId: event._id }, { $set: { tier: "plus" } }); // what an upgrade payment records
+  assert.equal((await importCsv(token, event, file(40, 2, "Plus"), { dryRun: false, importKey: crypto.randomUUID() })).body.imported, 40);
+  assert.equal(await invitations.admittedPeople(event._id), 100);
+  assert.equal((await importCsv(token, event, file(1, 1, "Late"))).body.summary.over, 1);
+  // Unpaid drafts prepare their list (up to 500) and export it; checkout then needs a plan that covers it.
+  const draft = await readyEvent(user, "birthday", "Unpaid draft", null);
+  response = await importCsv(token, draft, file(30, 1, "Draft"), { dryRun: false, importKey: crypto.randomUUID() });
+  assert.equal(response.body.imported, 30);
+  const exported = await as(request(server).get(`/events/${draft._id}/guests/export`), token);
+  assert.equal(exported.status, 200); assert.match(exported.text, /Draft 29/);
+  await assert.rejects(require("../services/eventPayments").initialize(String(user._id), String(draft._id), { tier: "free" }), (error) => error.code === "PLAN_TOO_SMALL");
+});

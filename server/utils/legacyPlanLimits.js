@@ -53,6 +53,25 @@ function checkNewInvitations(user, existing, adding) {
   return null;
 }
 
+// The numbers an import review shows before anything is saved: current guests, what the
+// import adds, the total, the allowance left and any amount over it. Original-rule accounts
+// (D3) are measured in whichever unit lets them invite more: links or people.
+function capacitySummary(user, existing, adding) {
+  const tier = user.tier;
+  const currentPeople = existing.reduce((sum, item) => sum + partySize(item, user.plusOnePolicy), 0);
+  const addingPeople = adding.reduce((sum, item) => sum + partySize(item, user.plusOnePolicy), 0);
+  const message = checkNewInvitations(user, existing, adding);
+  const units = {
+    people: { current: currentPeople, adding: addingPeople, limit: PEOPLE_LIMITS[tier] || 0 },
+    links: { current: existing.length, adding: adding.length, limit: LINK_LIMITS[tier] || 0 },
+  };
+  const order = usesPeople(user) || !LINK_LIMITS[tier] ? ["people"] : tier === "free" ? ["people", "links"] : ["links", "people"];
+  const unit = order.find((name) => units[name].current + units[name].adding <= units[name].limit) || order[0];
+  const { current, adding: more, limit } = units[unit];
+  return { unit, current, adding: more, total: current + more, limit, remaining: Math.max(0, limit - current), over: Math.max(0, current + more - limit),
+    people: { current: currentPeople, adding: addingPeople, total: currentPeople + addingPeople }, fits: !message, limitMessage: message || "" };
+}
+
 // Changing one invitation's party size. Only people-counted accounts are limited by it.
 function checkPartyChange(user, existing, invitationId, allowedGuests) {
   if (!usesPeople(user) || !PEOPLE_LIMITS[user.tier]) return null;
@@ -64,4 +83,16 @@ function checkPartyChange(user, existing, invitationId, allowedGuests) {
 // when invitations are created, so replies are never refused for count.
 const rsvpLimit = (user) => (usesPeople(user) ? null : { free: 20, plus: 100, pro: 500 }[user.tier] ?? null);
 
-module.exports = { LINK_LIMITS, PEOPLE_LIMITS, unifiedLimitsFrom, modelForFirstPurchase, usesPeople, partySize, checkNewInvitations, checkPartyChange, rsvpLimit };
+// Turning on plus-ones adds one person to every party. People-counted accounts (and
+// original-rule accounts past both allowances) cannot switch it on beyond their plan.
+function checkPlusOneChange(user, existing, nextPolicy) {
+  if (nextPolicy !== "plus_one_allowed" || user.plusOnePolicy === "plus_one_allowed" || !LINK_LIMITS[user.tier]) return null;
+  const after = { ...user, plusOnePolicy: nextPolicy };
+  const people = existing.reduce((sum, item) => sum + partySize(item, nextPolicy), 0);
+  const peopleOver = people > PEOPLE_LIMITS[user.tier];
+  const linksOver = existing.length > LINK_LIMITS[user.tier];
+  if (usesPeople(after) ? !peopleOver : !(peopleOver && linksOver)) return null;
+  return `Allowing plus-ones would make ${people} guests (people), more than your ${PLAN_LABEL[user.tier]} plan includes (${PEOPLE_LIMITS[user.tier]}). Upgrade or reduce party sizes first.`;
+}
+
+module.exports = { LINK_LIMITS, PEOPLE_LIMITS, unifiedLimitsFrom, modelForFirstPurchase, usesPeople, partySize, checkNewInvitations, checkPartyChange, checkPlusOneChange, capacitySummary, rsvpLimit };

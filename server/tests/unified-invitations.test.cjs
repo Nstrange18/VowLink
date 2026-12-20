@@ -113,3 +113,23 @@ describe("library designs on the original wedding dashboard", () => {
     expect(storage.destroy).toHaveBeenLastCalledWith("new");
   });
 });
+
+describe("import review capacity and plus-ones (20 Dec 2026)", () => {
+  const links = (n, size = 1) => Array.from({ length: n }, () => ({ allowedGuests: size }));
+  test("people-counted plans report current, new, total, remaining and the amount over", () => {
+    const cap = limits.capacitySummary({ tier: "free", planLimitModel: "people" }, links(4, 2), links(7, 2));
+    expect(cap).toMatchObject({ unit: "people", current: 8, adding: 14, total: 22, limit: 20, remaining: 12, over: 2, fits: false });
+  });
+  test("original-rule plans are measured in whichever allowance is bigger", () => {
+    expect(limits.capacitySummary({ tier: "plus" }, links(60, 3), links(40, 3))).toMatchObject({ unit: "links", total: 100, fits: true });
+    expect(limits.capacitySummary({ tier: "free" }, links(3, 2), links(2, 2))).toMatchObject({ unit: "people", total: 10, fits: true });
+    expect(limits.capacitySummary({ tier: "free" }, [], links(1, 30))).toMatchObject({ unit: "links", total: 1, fits: true });
+  });
+  test("plus-ones cannot be switched on past the plan", () => {
+    expect(limits.checkPlusOneChange({ tier: "free", planLimitModel: "people" }, links(10, 2), "plus_one_allowed")).toMatch(/30 guests/);
+    expect(limits.checkPlusOneChange({ tier: "free", planLimitModel: "people" }, links(5, 2), "plus_one_allowed")).toBeNull();
+    expect(limits.checkPlusOneChange({ tier: "free", planLimitModel: "people" }, links(10, 2), "invitation_only")).toBeNull();
+    // Original rule (D3): one link of any size stays allowed.
+    expect(limits.checkPlusOneChange({ tier: "free" }, links(1, 25), "plus_one_allowed")).toBeNull();
+  });
+});

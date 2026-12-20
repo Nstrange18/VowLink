@@ -22,14 +22,14 @@ const pages = {
   pricing: {
     eyebrow: 'Pricing',
     title: 'Start with Classic, then upgrade when your guest list needs more room',
-    description: 'VowLink has simple wedding invitation plans for small celebrations, growing guest lists, and full planning workflows with premium templates and exports.',
+    description: 'VowLink has simple wedding invitation plans for small celebrations, growing guest lists, and full planning workflows with premium templates.',
     primary: 'Start with Classic',
     secondary: 'View Features',
     secondaryTo: '/features',
     sections: [
       ['Classic', 'Create one invite link, collect up to 20 RSVPs, and use the Classic Floral and Modern Minimalist templates for intimate celebrations.'],
       ['Plus', 'Unlock more guest links, premium templates, music, gallery, venue details, and richer invitation personalization.'],
-      ['Pro', 'Use larger guest limits, RSVP export, seating chart tools, WhatsApp queues, custom designs, and more advanced planning controls.'],
+      ['Pro', 'Use larger guest limits, seating chart tools, WhatsApp queues, custom designs, and more advanced planning controls.'],
     ],
   },
   templates: {

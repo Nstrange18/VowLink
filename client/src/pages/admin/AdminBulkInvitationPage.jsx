@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import { Icon } from "@iconify/react";
@@ -9,7 +9,7 @@ import {
   normalizeInternationalPhone,
 } from "../../utils/phoneNumbers";
 import { GUEST_CATEGORIES, normalizeGuestCategory } from "../../utils/guestCategories";
-import { canBulkImport, getPlanLabel } from "../../utils/planLimits";
+import { canBulkImport, getPlanLabel as tierLabelFor } from "../../utils/planLimits";
 
 // Robust CSV parser supporting quotes and escaped quotes
 const parseCSVLine = (line) => {
@@ -52,11 +52,7 @@ const AdminBulkInvitationPage = () => {
 
   useEffect(() => {
     if (!canBulkImport(user.tier)) {
-      toast.info(
-        user.tier === "unpaid"
-          ? "Choose a plan to activate your wedding workspace."
-          : `Bulk creation is not available on ${getPlanLabel(user.tier)}. Existing guests stay saved, but new bulk imports require Plus or Pro.`
-      );
+      toast.info("Choose a plan to activate your wedding workspace.");
       navigate("/admin/billing");
     }
   }, [user, navigate]);
@@ -390,8 +386,22 @@ Example:
             <span className="rounded-full border border-emerald-400/40 px-3 py-1 text-emerald-300">{review.summary.ready} ready · {review.summary.people} people</span>
             {review.summary.duplicate > 0 && <span className="rounded-full border border-[#D8B76A]/50 px-3 py-1 text-[#D8B76A]">{review.summary.duplicate} already on your list or repeated</span>}
             {review.summary.invalid > 0 && <span className="rounded-full border border-red-400/40 px-3 py-1 text-red-300">{review.summary.invalid} need fixing</span>}
-            {!review.summary.fits && <span className="w-full rounded-xl border border-red-400/30 bg-red-400/10 px-3 py-2 text-red-300">{review.summary.limitMessage}</span>}
           </div>}
+          {review?.summary.capacity && (() => {
+            const cap = review.summary.capacity
+            const unit = cap.unit === 'links' ? 'invitation links' : 'guests (people)'
+            return <div data-testid="bulk-capacity" role={review.summary.fits ? 'status' : 'alert'} className={`rounded-xl border px-4 py-3 text-xs ${review.summary.fits ? 'border-white/10 bg-white/3 text-white/75' : 'border-red-400/30 bg-red-400/10 text-red-200'}`}>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+                <dt>Current {unit}</dt><dd className="text-right font-semibold">{cap.current}</dd>
+                <dt>New from this import</dt><dd className="text-right font-semibold">{cap.adding}</dd>
+                <dt>Duplicate or invalid rows</dt><dd className="text-right font-semibold">{review.summary.duplicate + review.summary.invalid}</dd>
+                <dt>Total after import</dt><dd className="text-right font-semibold">{cap.total} of {cap.limit}</dd>
+                <dt>Plan capacity left now</dt><dd className="text-right font-semibold">{cap.remaining}</dd>
+                {cap.over > 0 && <><dt>Over the allowance</dt><dd className="text-right font-semibold">{cap.over}</dd></>}
+              </dl>
+              {!review.summary.fits && <p className="mt-2">{review.summary.limitMessage} Nothing has been imported. Remove rows or reduce party sizes{tierLabelFor(user.tier) !== 'Pro' && <>, or <Link to="/admin/billing" className="font-semibold text-[#D8B76A]">upgrade your plan</Link></>}.</p>}
+            </div>
+          })()}
           <div className="rounded-2xl border border-white/10 overflow-hidden bg-white/3 max-h-120 overflow-y-auto">
             {parsedGuests.length === 0 ? (
               <div className="p-8 text-center text-white/30 text-xs">
