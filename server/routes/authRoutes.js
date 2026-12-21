@@ -1192,7 +1192,7 @@ router.post("/upgrade/verify", protect, async (req, res) => {
 });
 
 // ── POST /api/auth/registry/verify — verify guest contribution ────────────────
-// Public: guests call this. Never return the couple's account record.
+// Public: guests call this. Return the gift only.
 router.post("/registry/verify", async (req, res) => {
   try {
     const { reference, coupleId, guestName, amount, message } = req.body;
