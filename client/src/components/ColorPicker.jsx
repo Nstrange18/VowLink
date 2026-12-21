@@ -282,8 +282,8 @@ const ColorPicker = ({
   };
 
   return (
-    <section id="colours-style" data-section="colours" className="colour-picker space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <section id="colours-style" data-section="colours" className="colour-picker @container space-y-5">
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start @lg:justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.32em] text-[#D8B76A]">
             Colours of the day
@@ -313,7 +313,7 @@ const ColorPicker = ({
             </button>
           </div>
         </div>
-        <div className="w-full rounded-2xl border border-white/10 bg-white/5 p-2 sm:w-auto sm:min-w-44">
+        <div className="w-full rounded-2xl border border-white/10 bg-white/5 p-2 @lg:w-auto @lg:min-w-44">
           <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-white/10">
             {ROLES.map((role, index) => (
               <span
@@ -375,13 +375,13 @@ const ColorPicker = ({
             <Icon icon="lucide:pipette" className="h-3.5 w-3.5" />
             Custom colour
           </div>
-          <div className="grid gap-3 sm:grid-cols-[auto_minmax(8rem,1fr)_auto] sm:items-center">
+          <div className="grid gap-3 @md:grid-cols-[auto_minmax(8rem,1fr)_auto] @md:items-center">
             <input
               type="color"
               aria-label="Custom colour picker"
               value={isHexColor(customHex) ? customHex : "#C9A84C"}
               onChange={(event) => setCustomHex(event.target.value.toUpperCase())}
-              className="h-11 w-full cursor-pointer rounded-xl border border-white/15 bg-transparent p-1 sm:w-14"
+              className="h-11 w-full cursor-pointer rounded-xl border border-white/15 bg-transparent p-1 @md:w-14"
             />
             <input
               value={customHex}

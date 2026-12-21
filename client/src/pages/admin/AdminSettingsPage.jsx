@@ -92,7 +92,7 @@ const SETTINGS_TAB_GUIDES = {
       "Use the live preview to check spacing before saving.",
     ],
     reminder:
-      "Some templates are plan-limited; preview first, then upgrade only if needed.",
+      "Every plan includes all 88 designs. Preview a few before you save.",
   },
   media: {
     icon: "lucide:music-2",

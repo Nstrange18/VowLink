@@ -346,7 +346,7 @@ const ThemeSelector = () => {
 
         {showThemeLayout && (
           <div className="space-y-6 pt-2 border-t border-[#D8B76A]/15 animate-fade-in">
-            <div className="settings-theme-subpanel relative isolate min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#070A13]/65 p-3 shadow-inner sm:p-4 space-y-3">
+            <div className="settings-theme-subpanel @container relative isolate min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#070A13]/65 p-3 shadow-inner sm:p-4 space-y-3">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-[#D8B76A] font-bold">
                   Default Guest Invite Theme
@@ -356,7 +356,7 @@ const ThemeSelector = () => {
                   saves their own choice on their device.
                 </p>
               </div>
-              <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
+              <div className="grid min-w-0 grid-cols-1 gap-2 @3xs:grid-cols-2 @md:grid-cols-3">
                 {[
                   { value: "dark", label: "Dark Theme", icon: "lucide:moon" },
                   { value: "light", label: "Light Theme", icon: "lucide:sun" },
