@@ -57,6 +57,34 @@ test.each([["pro", 500000], ["plus", 200000], ["free", 150000]])("signed webhook
 test.each([300000, 499999, 500001, 12000000])("signed webhook does not activate incorrect Pro amount %i", async amount => {
   expect((await webhook(transaction("pro", amount))).status).toBe(200); expect(user.tier).toBe("plus"); expect(user.save).not.toHaveBeenCalled();
 });
+test.each([["free", 150000, 2285], ["plus", 200000, 3046], ["pro", 500000, 17767]])("a customer-paid Paystack fee on %s activates by callback and by webhook", async (tier, price, fees) => {
+  const full = { ...transaction(tier, price + fees), requested_amount: price, fees };
+  axios.get.mockResolvedValue({ data: { status: true, data: full } });
+  user.tier = "unpaid";
+  expect((await request(server).post("/api/auth/upgrade/verify").send({ tier, reference: full.reference })).status).toBe(200); expect(user.tier).toBe(tier);
+  user.tier = "unpaid"; await webhook(full); expect(user.tier).toBe(tier);
+  // The same payment when the webhook leaves the fee split out.
+  user.tier = "unpaid"; await webhook(transaction(tier, price + fees)); expect(user.tier).toBe(tier);
+});
+test("an extra amount the Paystack fee does not explain is refused", async () => {
+  const wrong = { ...transaction("pro", 517767), requested_amount: 500000, fees: 100 };
+  axios.get.mockResolvedValue({ data: { status: true, data: wrong } });
+  expect((await request(server).post("/api/auth/upgrade/verify").send({ tier: "pro", reference: wrong.reference })).status).toBe(400);
+  await webhook(wrong); expect(user.tier).toBe("plus"); expect(user.save).not.toHaveBeenCalled();
+});
+test("the gift check returns the gift only", async () => {
+  const Gift = require("../models/Gift");
+  const find = jest.spyOn(Gift, "findOne").mockResolvedValue(null), create = jest.spyOn(Gift, "create").mockImplementation(async (doc) => doc);
+  Object.assign(user, { password: "synthetic-hash", resetPasswordToken: "synthetic-reset" });
+  axios.get.mockResolvedValue({ data: { status: true, data: { reference: "gift", status: "success", domain: "test", amount: 500000, currency: "NGN", metadata: { paymentType: "registry_gift", coupleId: user._id } } } });
+  const send = () => request(server).post("/api/auth/registry/verify").send({ reference: "gift", coupleId: user._id, guestName: "Guest", amount: 5000 });
+  const first = await send(); find.mockResolvedValue({ paymentReference: "gift" }); const again = await send();
+  for (const response of [first, again]) {
+    expect(response.status).toBe(200); expect(response.body).not.toHaveProperty("couple");
+    expect(JSON.stringify(response.body)).not.toMatch(/synthetic-hash|synthetic-reset|owner@example/);
+  }
+  find.mockRestore(); create.mockRestore();
+});
 test("historical successful amount is not rewritten and an existing Pro user remains Pro", async () => {
   user.tier = "pro";
   // Old successful purchases are not a second valid price for new purchases.
