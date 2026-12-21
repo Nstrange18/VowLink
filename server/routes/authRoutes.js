@@ -10,6 +10,7 @@ const { sendTransactionalEmail, isEmailConfigured } = require("../services/trans
 const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
 const axios = require("axios");
 const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier } = require("../utils/planPricing");
+const { splitCharge } = require("../utils/paystackAmount");
 const cloudinary = require("cloudinary").v2;
 const {
   applyWhatsAppSendPackPurchase,
@@ -1082,6 +1083,7 @@ router.post("/upgrade/verify", protect, async (req, res) => {
 });
 
 // ── POST /api/auth/registry/verify — verify guest contribution ────────────────
+// Public: guests call this. Return the gift only.
 router.post("/registry/verify", async (req, res) => {
   try {
     const { reference, coupleId, guestName, amount, message } = req.body;
@@ -1132,7 +1134,6 @@ router.post("/registry/verify", async (req, res) => {
       return res.status(200).json({
         message: "Contribution already verified and recorded.",
         gift: existing,
-        couple,
       });
     }
 
@@ -1162,7 +1163,6 @@ router.post("/registry/verify", async (req, res) => {
     res.status(200).json({
       message: "Contribution successfully verified and recorded! ",
       gift,
-      couple,
     });
   } catch (error) {
     console.error("Registry verify error:", error.response?.data || error.message);
@@ -1204,11 +1204,27 @@ router.post("/paystack/webhook", async (req, res) => {
         const user = metadata?.userId
           ? await User.findById(metadata.userId)
           : await User.findOne({ email: email.toLowerCase() });
-        const paymentMatches = user && planPaymentMatches(event.data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
+        const planMatches = (data) => planPaymentMatches(data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
+        let paymentMatches = user && planMatches(event.data);
+        // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
+        // then looks like the wrong price, so ask Paystack for the full transaction first.
+        if (user && !paymentMatches && splitCharge(event.data).status === "incomplete") {
+          try {
+            const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+              headers: { Authorization: `Bearer ${secretKey}` }, timeout: 15000,
+            });
+            const full = response.data.data;
+            paymentMatches = full.reference === reference && matchesPaystackMode(secretKey, full) && planMatches(full);
+          } catch (error) {
+            console.warn(`[PAYSTACK WEBHOOK] Could not confirm payment ${reference} with Paystack:`, error.message);
+          }
+        }
         if (paymentMatches) {
           user.tier = retainPurchasedTier(user.tier, targetTier);
           await user.save();
           console.log(`[PAYSTACK WEBHOOK] Upgraded couple ${email} to ${targetTier}`);
+        } else {
+          console.warn(`[PAYSTACK WEBHOOK] Paid plan payment ${reference} was not applied: details do not match. Needs manual review.`);
         }
       } else if (paymentType === "whatsapp_send_pack") {
         const pack = getWhatsAppSendPack(metadata?.packId);
