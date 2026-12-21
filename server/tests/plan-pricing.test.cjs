@@ -70,6 +70,11 @@ test.each([["pro", 500000], ["plus", 200000], ["free", 150000]])("signed webhook
 test.each([300000, 499999, 500001, 12000000])("signed webhook does not activate incorrect Pro amount %i", async amount => {
   expect((await webhook(transaction("pro", amount))).status).toBe(200); expect(user.tier).toBe("plus"); expect(User.findOneAndUpdate).not.toHaveBeenCalled();
 });
+test("a plan webhook without the fee split is confirmed with Paystack before it is applied", async () => {
+  const total = { ...transaction("pro", 517767) };
+  axios.get.mockResolvedValue({ data: { status: true, data: { ...total, requested_amount: 500000, fees: 17767 } } });
+  expect((await webhook(total)).status).toBe(200); expect(user.tier).toBe("pro"); expect(axios.get).toHaveBeenCalledTimes(1);
+});
 test("historical successful amount is not rewritten and an existing Pro user remains Pro", async () => {
   user.tier = "pro";
   // Old successful purchases are not a second valid price for new purchases.

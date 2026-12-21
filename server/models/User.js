@@ -394,6 +394,8 @@ const userSchema = new mongoose.Schema(
     },
     resetPasswordToken: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
+    // When this person answered the "new VowLink" welcome (see utils/welcomeTour.js).
+    welcomeSeenAt: { type: Date },
     // Platform administration (Milestone 5). Only Super Admins can change these,
     // through /api/admin, or the grant-admin-role script; no account route writes them.
     adminRoles: { type: [{ type: String, enum: ["super_admin", "moderator", "finance", "support"] }], default: undefined },

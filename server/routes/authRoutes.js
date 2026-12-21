@@ -1189,6 +1189,7 @@ router.post("/upgrade/verify", protect, async (req, res) => {
 });
 
 // ── POST /api/auth/registry/verify — verify guest contribution ────────────────
+// Public: guests call this. Never return the couple's account record.
 router.post("/registry/verify", async (req, res) => {
   try {
     const { reference, coupleId, guestName, amount, message } = req.body;
@@ -1241,7 +1242,6 @@ router.post("/registry/verify", async (req, res) => {
       return res.status(200).json({
         message: "Contribution already verified and recorded.",
         gift: existing,
-        couple,
       });
     }
 
@@ -1271,7 +1271,6 @@ router.post("/registry/verify", async (req, res) => {
     res.status(200).json({
       message: "Contribution successfully verified and recorded! ",
       gift,
-      couple,
     });
   } catch (error) {
     console.error("Registry verify error:", error.response?.data || error.message);
@@ -1300,6 +1299,16 @@ router.post("/paystack/webhook", async (req, res) => {
 
     const event = req.body;
     if (event.event === "charge.success") {
+      // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
+      // would then look like the wrong price, so ask Paystack for the full transaction.
+      // Event plans, event send packs and vendor listings do this in their own handlers.
+      // A wedding plan paid at exactly its price needs no lookup, so it is checked first below.
+      const confirmFeeSplit = async () => {
+        if (splitCharge(event.data).status !== "incomplete") return;
+        const full = await require("../services/paystackClient").paystack().verify(event.data.reference).catch(() => null);
+        if (full?.status === "success" && full.reference === event.data.reference) event.data = full;
+      };
+      if (event.data?.metadata?.paymentType === "registry_gift" || (event.data?.metadata?.paymentType === "whatsapp_send_pack" && !event.data.metadata.checkoutId)) await confirmFeeSplit();
       const { reference, customer, metadata } = event.data;
       const email = customer.email;
       if (!matchesPaystackMode(secretKey, event.data)) {
@@ -1330,10 +1339,17 @@ router.post("/paystack/webhook", async (req, res) => {
         const user = metadata?.userId
           ? await User.findById(metadata.userId)
           : await User.findOne({ email: email.toLowerCase() });
-        const paymentMatches = user && planPaymentMatches(event.data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
+        const planMatches = () => user && planPaymentMatches(event.data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
+        let paymentMatches = planMatches();
+        if (user && !paymentMatches && splitCharge(event.data).status === "incomplete") {
+          await confirmFeeSplit();
+          paymentMatches = matchesPaystackMode(secretKey, event.data) && planMatches();
+        }
         if (paymentMatches) {
           const applied = await applyLegacyPlanPayment({ user, transaction: event.data, tier: targetTier, via: "webhook" });
           console.log(`[PAYSTACK WEBHOOK] Original wedding plan payment ${reference}: ${applied.outcome}`);
+        } else {
+          console.warn(`[PAYSTACK WEBHOOK] Paid wedding plan payment ${reference} was not applied: details do not match. Needs manual review.`);
         }
       } else if (paymentType === "whatsapp_send_pack") {
         const pack = getWhatsAppSendPack(metadata?.packId);

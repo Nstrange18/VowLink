@@ -77,8 +77,10 @@ function assess(payment, transaction, secret, expectedMode) {
   return { outcome: "success" };
 }
 
+// A declined card can be retried on the same Paystack checkout, so "failed" is not final.
+const UNSETTLED = ["initialized", "failed"];
 async function settle(payment, transaction, via) {
-  if (payment.status !== "initialized") return payment;
+  if (!UNSETTLED.includes(payment.status)) return payment;
   const client = paystack();
   let verdict = assess(payment, transaction, client.secret(), client.mode());
   if (verdict.outcome === "incomplete" && via === "webhook") { transaction = await client.verify(payment.reference); verdict = assess(payment, transaction, client.secret(), client.mode()); }
@@ -88,13 +90,13 @@ async function settle(payment, transaction, via) {
   }
   if (verdict.outcome !== "success") {
     if (verdict.outcome === "rejected") console.warn(`[VENDOR PAYMENT] Rejected ${payment.reference}: ${verdict.reason}`);
-    return (await VendorPayment.findOneAndUpdate({ _id: payment._id, status: "initialized" },
+    return (await VendorPayment.findOneAndUpdate({ _id: payment._id, status: { $in: UNSETTLED } },
       { $set: { status: verdict.outcome, providerStatus: String(transaction?.status || ""), failureReason: verdict.reason } }, { returnDocument: "after" })) || VendorPayment.findById(payment._id);
   }
   // Claim the payment first; only the winner of a verify/webhook race extends the listing.
   const now = new Date();
-  const claimed = await VendorPayment.findOneAndUpdate({ _id: payment._id, status: "initialized" },
-    { $set: { status: "success", providerStatus: "success", paidAt: transaction.paid_at ? new Date(transaction.paid_at) : now, settledVia: via } }, { returnDocument: "after" });
+  const claimed = await VendorPayment.findOneAndUpdate({ _id: payment._id, status: { $in: UNSETTLED } },
+    { $set: { status: "success", failureReason: "", providerStatus: "success", paidAt: transaction.paid_at ? new Date(transaction.paid_at) : now, settledVia: via } }, { returnDocument: "after" });
   if (!claimed) return VendorPayment.findById(payment._id);
   // New period starts at the later of now, the current paid end and the trial end (renewing early never loses days).
   const periodMs = payment.periodDays * DAY;
@@ -119,7 +121,12 @@ async function verify(userId, reference) {
   if (typeof reference !== "string" || !REFERENCE.test(reference)) throw fail(404, "Payment not found.");
   const payment = await VendorPayment.findOne({ reference, userId });
   if (!payment) throw fail(404, "Payment not found.");
-  const settled = payment.status === "initialized" ? await settle(payment, await paystack().verify(reference), "verify") : payment;
+  let settled = payment;
+  if (payment.status === "initialized") settled = await settle(payment, await paystack().verify(reference), "verify");
+  else if (payment.status === "failed") {
+    const transaction = await paystack().verify(reference).catch(() => null);
+    if (transaction?.status === "success") settled = await settle(payment, transaction, "verify");
+  }
   const profile = await VendorProfile.findOne({ userId });
   return { payment: paymentView(settled), profile: profile ? ownerView(profile) : null };
 }

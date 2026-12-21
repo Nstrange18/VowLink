@@ -423,9 +423,13 @@ function assessPack(checkout, transaction, secret, expectedMode) {
   return { outcome: "success" };
 }
 
+// A declined card can be retried on the same Paystack checkout, so "failed" is not final.
+const UNSETTLED_PACK = ["initialized", "failed"];
 async function settlePack(checkout, transaction) {
-  if (checkout.status !== "initialized") return { checkout, added: false };
+  if (!UNSETTLED_PACK.includes(checkout.status)) return { checkout, added: false };
   const client = paystack();
+  // A webhook can arrive without fee details; confirm those with Paystack before deciding.
+  if (transaction?.status === "success" && matchPrice(transaction, checkout.amountKobo) === "incomplete") transaction = await client.verify(checkout.reference);
   const verdict = assessPack(checkout, transaction, client.secret(), client.mode());
   if (verdict.outcome === "pending") {
     await WhatsAppPackCheckout.updateOne({ _id: checkout._id, status: "initialized" }, { $set: { providerStatus: String(transaction?.status || "pending") } });
@@ -433,7 +437,7 @@ async function settlePack(checkout, transaction) {
   }
   if (verdict.outcome !== "success") {
     if (verdict.outcome === "rejected") console.warn("[EVENT WHATSAPP] Send-pack payment rejected:", verdict.reason);
-    await WhatsAppPackCheckout.updateOne({ _id: checkout._id, status: "initialized" },
+    await WhatsAppPackCheckout.updateOne({ _id: checkout._id, status: { $in: UNSETTLED_PACK } },
       { $set: { status: verdict.outcome === "failed" ? "failed" : "rejected", providerStatus: String(transaction?.status || ""), failureReason: verdict.reason } });
     return { checkout: await WhatsAppPackCheckout.findById(checkout._id), added: false };
   }
@@ -441,8 +445,8 @@ async function settlePack(checkout, transaction) {
   // the checkout, so a crash between the two can only repeat a no-op.
   const { alreadyApplied } = await applyWhatsAppSendPackPurchase({ userId: checkout.userId, reference: checkout.reference,
     pack: getWhatsAppSendPack(checkout.packId), workspaceId: checkout.workspaceId });
-  await WhatsAppPackCheckout.updateOne({ _id: checkout._id, status: "initialized" },
-    { $set: { status: "success", providerStatus: "success", paidAt: transaction.paid_at ? new Date(transaction.paid_at) : new Date() } });
+  await WhatsAppPackCheckout.updateOne({ _id: checkout._id, status: { $in: UNSETTLED_PACK } },
+    { $set: { status: "success", failureReason: "", providerStatus: "success", paidAt: transaction.paid_at ? new Date(transaction.paid_at) : new Date() } });
   return { checkout: await WhatsAppPackCheckout.findById(checkout._id), added: !alreadyApplied };
 }
 
@@ -453,6 +457,10 @@ async function verifyPack(accountId, id, reference) {
   if (!checkout) throw fail(404, "Payment not found.");
   let result = { checkout, added: false };
   if (checkout.status === "initialized") result = await settlePack(checkout, await paystack().verify(reference));
+  else if (checkout.status === "failed") {
+    const transaction = await paystack().verify(reference).catch(() => null);
+    if (transaction?.status === "success") result = await settlePack(checkout, transaction);
+  }
   return { status: result.checkout.status, sends: result.checkout.sends, added: result.added, usage: await walletUsage(accountId) };
 }
 

@@ -13,6 +13,8 @@ import { vendorMarketplaceEnabled } from "../../utils/features";
 import { useConfirm } from "../../components/ui/alert-dialog";
 import Wordmark from "../../components/Wordmark";
 import NotificationBell from "./NotificationBell";
+import { replayWelcomeTour, useWelcomeAvailable } from "../../components/welcome/welcomeStore";
+import { SUPPORT_EMAIL } from "../../utils/support";
 
 const readUser = () => {
   try {
@@ -340,6 +342,7 @@ function WorkspaceLabel({ workspace }) {
 function AccountMenu({ workspace, onSignOut }) {
   const { open, setOpen, root, trigger, close } = usePopover();
   const user = readUser();
+  const canReplayWelcome = useWelcomeAvailable();
   const panelId = useId();
   const name = user?.displayName || user?.email || "Your account";
   return (
@@ -348,6 +351,7 @@ function AccountMenu({ workspace, onSignOut }) {
         ref={trigger}
         type="button"
         className="hdr-avatar"
+        data-tour="welcome-account"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`Account menu for ${name}`}
@@ -384,6 +388,27 @@ function AccountMenu({ workspace, onSignOut }) {
               <Icon icon="lucide:shield-check" aria-hidden="true" />
               <span>Super Admin</span>
             </Link>
+          )}
+          <a
+            className="menu-item"
+            href={`mailto:${SUPPORT_EMAIL}?subject=VowLink%20support%20request`}
+            onClick={() => close()}
+          >
+            <Icon icon="lucide:headphones" aria-hidden="true" />
+            <span>Contact support</span>
+          </a>
+          {canReplayWelcome && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                close();
+                replayWelcomeTour();
+              }}
+            >
+              <Icon icon="lucide:map" aria-hidden="true" />
+              <span>Tour the new VowLink</span>
+            </button>
           )}
           <div className="menu-only-mobile">
             <ThemeSwitch compact />

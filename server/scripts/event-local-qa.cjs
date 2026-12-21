@@ -66,6 +66,8 @@ Object.assign(process.env, {
   JWT_SECRET: qaSecrets.jwt,
   JWT_REFRESH_SECRET: qaSecrets.refresh,
   PUBLIC_SITE_URL: origin,
+  // Local copy only: accounts from before this time see the welcome to the new VowLink once.
+  WELCOME_TOUR_LAUNCH_AT: "2026-12-21T09:00:00Z",
 });
 // Optional local WhatsApp live test. Off unless server/.env sets WHATSAPP_LIVE_TEST=true
 // and WHATSAPP_LIVE_TEST_NUMBERS. Only the WhatsApp settings are copied from that file,

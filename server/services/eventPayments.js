@@ -22,6 +22,9 @@ const { matchPrice, splitCharge } = require("../utils/paystackAmount");
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 const PAYMENT_TYPE = "event_activation";
 const PENDING = new Set(["ongoing", "pending", "processing", "queued", "abandoned", "send_birthday", "send_otp", "send_pin", "send_phone", "send_address", "open_url"]);
+// Paystack lets a customer retry a declined card on the same checkout, so a payment we
+// have recorded as failed can still succeed. Both states accept a later success.
+const UNSETTLED = ["initialized", "failed"];
 const TRANSACTION = { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, readPreference: "primary" };
 const ready = (accountId, id) => require("./workspaceInvitations").ready(accountId, id);
 const site = () => (process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || process.env.FRONTEND_URL || "https://vowlink.co").replace(/\/+$/, "");
@@ -124,7 +127,7 @@ function assess(purchase, transaction, secret, expectedMode) {
 }
 
 async function settle(purchase, transaction, via) {
-  if (purchase.status !== "initialized") return purchase;
+  if (!UNSETTLED.includes(purchase.status)) return purchase;
   const client = paystack();
   let verdict = assess(purchase, transaction, client.secret(), client.mode());
   // A webhook without fee details is confirmed against Paystack's verify API before deciding.
@@ -142,15 +145,15 @@ async function settle(purchase, transaction, via) {
     if (verdict.outcome === "rejected") console.warn(`[EVENT PAYMENT] Rejected ${purchase.reference}: ${verdict.reason}`);
     // Paystack took money but VowLink could not apply it: a person must decide.
     const paidButRejected = verdict.outcome === "rejected" && transaction?.status === "success";
-    return (await EventPurchase.findOneAndUpdate({ _id: purchase._id, status: "initialized" },
+    return (await EventPurchase.findOneAndUpdate({ _id: purchase._id, status: { $in: UNSETTLED } },
       { $set: { status: verdict.outcome, providerStatus: String(transaction?.status || ""), failureReason: verdict.reason, lastCheckedAt: now,
         ...(paidButRejected ? { review: flag(`Paid but not applied: ${verdict.reason}`, now) } : {}) } }, { returnDocument: "after" })) || EventPurchase.findById(purchase._id);
   }
   // Activation: purchase transition and entitlement creation commit together.
   // Concurrent verify + webhook deliveries race on the purchase document; the
-  // loser sees a non-initialized purchase and returns it unchanged.
+  // loser sees a settled purchase and returns it unchanged.
   await mongoose.connection.transaction(async (session) => {
-    const current = await EventPurchase.findOne({ _id: purchase._id, status: "initialized" }).session(session);
+    const current = await EventPurchase.findOne({ _id: purchase._id, status: { $in: UNSETTLED } }).session(session);
     if (!current) return;
     const workspace = await EventWorkspace.findOne({ _id: purchase.workspaceId, ownerUserId: purchase.userId, dataSource: "workspace" }).session(session);
     const owner = await User.exists({ _id: purchase.userId, role: "user" }).session(session);
@@ -178,6 +181,7 @@ async function settle(purchase, transaction, via) {
       return;
     }
     current.status = "success";
+    current.failureReason = "";
     await current.save({ session });
     if (isUpgrade) {
       const applied = await EventEntitlement.updateOne({ _id: existing._id, tier: purchase.fromTier },
@@ -202,6 +206,11 @@ async function verify(accountId, id, reference) {
   if (!purchase) throw fail(404, "Payment not found.");
   let settled = purchase;
   if (purchase.status === "initialized") settled = await settle(purchase, await paystack().verify(reference), "verify");
+  // A checkout that never reached Paystack cannot be looked up there; it simply stays failed.
+  else if (purchase.status === "failed") {
+    const transaction = await paystack().verify(reference).catch(() => null);
+    if (transaction?.status === "success") settled = await settle(purchase, transaction, "verify");
+  }
   const event = await ready(accountId, id);
   return { purchase: purchaseView(settled), plan: require("./workspaceInvitations").planSummary(event) };
 }

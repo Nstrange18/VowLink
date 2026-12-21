@@ -4,6 +4,7 @@ import api from "../../utils/api";
 import Skeleton from "../../components/common/Skeleton";
 import { Icon } from "@iconify/react";
 import GuidedTour from "../../components/GuidedTour";
+import { automaticToursQuiet } from "../../components/welcome/welcomeStore";
 
 const CATEGORIES = ["VIP", "Family", "Friend", "Colleague", "Guest"];
 
@@ -664,7 +665,7 @@ const AdminDashboardPage = () => {
           setTourTitle("Getting started");
           setTourSteps(dashboardTourConfig.steps);
           setTourStorageKey(dashboardTourConfig.storageKey);
-          window.setTimeout(() => setTourOpen(true), 500);
+          window.setTimeout(() => { if (!automaticToursQuiet()) setTourOpen(true); }, 500);
         }
       } catch (err) {
         const status = err.response?.status;

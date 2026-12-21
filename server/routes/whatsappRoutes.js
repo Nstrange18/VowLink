@@ -276,7 +276,7 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
       return res.status(503).json({ message: "Paystack secret key is not configured." });
     }
 
-    const response = await axios.get(`https://api.paystack.co/transaction/verify/${reference}`, {
+    const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${secretKey}` },
     });
 
@@ -288,6 +288,12 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     const metadata = paystackData.metadata || {};
     if (metadata.paymentType !== "whatsapp_send_pack" || metadata.packId !== pack.id) {
       return res.status(400).json({ message: "Payment metadata does not match this WhatsApp send pack." });
+    }
+    // Only the account that paid can add the sends.
+    const paidByAccount = metadata.userId ? String(metadata.userId) === String(req.user.id)
+      : paystackData.customer?.email?.toLowerCase() === String(req.user.email || "").toLowerCase();
+    if (!paidByAccount || paystackData.reference !== reference) {
+      return res.status(400).json({ message: "This payment belongs to a different account." });
     }
 
     if (paystackData.currency !== "NGN") {

@@ -15,6 +15,7 @@ import NetworkStatusBanner from './components/NetworkStatusBanner'
 import { trackVisit } from './utils/visitTracker'
 import { vendorMarketplaceEnabled } from './utils/features'
 
+const WelcomeHost = lazy(() => import('./components/welcome/WelcomeHost'))
 const InvitePage = lazy(() => import('./pages/InvitePage'))
 const CheckInPage = lazy(() => import('./pages/CheckInPage'))
 const CheckInStaffPage = lazy(() => import('./pages/CheckInStaffPage'))
@@ -200,6 +201,7 @@ function AppContent() {
       {!location.pathname.startsWith('/event-invite/') && !location.pathname.startsWith('/event-register/') && !location.pathname.startsWith('/event-check-in/') && <><Analytics /><SpeedInsights /></>}
       <RouteMetadata />
       <ScrollToTop />
+      {/^\/(events|admin)(\/|$)/.test(location.pathname) && <Suspense fallback={null}><WelcomeHost /></Suspense>}
       <ThemeControlContext.Provider value={{ theme, toggleTheme }}>
       <Suspense fallback={<RouteFallback />}>
         <Routes>

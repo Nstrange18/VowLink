@@ -189,6 +189,27 @@ test("failed, wrong-amount, wrong-currency, tampered and unsigned payments never
   assert.equal((await verify(token, event, forged)).body.plan.tier, "pro");
 });
 
+// Real Paystack behaviour (seen in test mode, 21 Dec 2026): a declined card can be retried on the
+// same checkout, so one reference can be "failed" first and "success" later.
+test("a declined card retried on the same checkout activates once, by webhook or by checking again", async () => {
+  const { user, token } = await owner("retry-card@example.test");
+  for (const via of ["webhook", "verify"]) {
+    const event = await readyEvent(user, "birthday");
+    const { reference } = (await checkout(token, event, "plus")).body;
+    outcomes.set(reference, { status: "failed", gateway_response: "Declined" });
+    assert.equal((await verify(token, event, reference)).body.purchase.status, "failed");
+    assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 0);
+    outcomes.set(reference, {});
+    if (via === "webhook") assert.equal((await webhook(transactionFor(reference))).status, 200);
+    const again = await verify(token, event, reference);
+    assert.equal(again.body.purchase.status, "success"); assert.equal(again.body.plan.tier, "plus");
+    assert.equal((await webhook(transactionFor(reference))).status, 200);
+    assert.equal(await Entitlement.countDocuments({ workspaceId: event._id }), 1);
+    const saved = await Purchase.findOne({ reference });
+    assert.equal(saved.failureReason, ""); assert.equal(saved.activatedVia, via);
+  }
+});
+
 test("customer-paid Paystack fees activate exactly once; underpaid, unexplained or manipulated amounts never do", async () => {
   const { user, token } = await owner("fees@example.test");
   // Business pays the fee: Paystack reports requested_amount equal to amount.

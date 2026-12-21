@@ -4,6 +4,7 @@ const rateLimit = require("express-rate-limit");
 const { protect } = require("../middleware/auth");
 const { validateIdentityRegistration } = require("../utils/eventContracts");
 const { accountPublic, accountSession } = require("../utils/accountSession");
+const { welcomeState } = require("../utils/welcomeTour");
 const router = express.Router();
 const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false });
 router.post("/register", registerLimiter, async (req, res) => {
@@ -27,5 +28,21 @@ router.get("/session", protect, async (req, res) => {
     if (user.accountStatus?.state === "suspended") return res.status(403).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
     return res.json(accountPublic(user));
   } catch { return res.status(500).json({ message: "Could not load account." }); }
+});
+// The one-time welcome to the new VowLink for accounts that existed before launch.
+router.get("/welcome", protect, async (req, res) => {
+  try {
+    const user = await require("../models/User").findById(req.user.id).select("accountMode partner1Name partner2Name createdAt welcomeSeenAt accountStatus").lean();
+    if (!user) return res.status(401).json({ message: "Account no longer exists." });
+    const wedding = user.accountMode !== "events" && Boolean(user.partner1Name && user.partner2Name);
+    const hasSomething = user.accountStatus?.state !== "suspended" && (wedding || Boolean(await require("../models/EventWorkspace").exists({ ownerUserId: user._id })));
+    return res.json({ ...welcomeState(user, hasSomething), wedding });
+  } catch { return res.status(500).json({ message: "Could not load the welcome." }); }
+});
+router.post("/welcome/seen", protect, async (req, res) => {
+  try {
+    await require("../models/User").updateOne({ _id: req.user.id, welcomeSeenAt: null }, { $set: { welcomeSeenAt: new Date() } });
+    return res.status(204).end();
+  } catch { return res.status(500).json({ message: "Could not save that." }); }
 });
 module.exports = router;

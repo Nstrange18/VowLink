@@ -95,14 +95,14 @@ function AccountEvents() {
       <h1 className="eyebrow">Your events{firstName ? <span aria-hidden="true"> · {firstName}</span> : null}</h1>
       <p className="display">{featured ? 'Every celebration, beautifully in hand.' : 'Your celebrations, all in one place.'}</p>
       <p>Each occasion has its own guests, invitation and plan. Pick up where you left off, or start something new.</p>
-      <div className="portfolio-actions"><button type="button" className="btn is-primary" onClick={() => setCreating(true)} aria-haspopup="dialog"><Icon icon="lucide:plus" aria-hidden="true" />Create an event</button></div>
+      <div className="portfolio-actions"><button type="button" className="btn is-primary" data-tour="welcome-create" onClick={() => setCreating(true)} aria-haspopup="dialog"><Icon icon="lucide:plus" aria-hidden="true" />Create an event</button></div>
     </section>
     {creating && <Sheet title="Start another occasion" className="sheet-wide sheet-create" onClose={() => { if (!busy) setCreating(false) }}>{creationForm}</Sheet>}
     {featured && <FeaturedEvent item={featured} />}
     {(others.length > 0 || data.legacyWedding) && <section aria-labelledby="occasions-heading">
       <div className="section-head"><h2 id="occasions-heading">{featured ? 'More occasions' : 'Your occasions'}<span className="count">{others.length + (data.legacyWedding ? 1 : 0)}</span></h2></div>
-      <ul className="portfolio-list">
-        {data.legacyWedding && <li className="event-tile persona-wedding"><div className="tile-art"><div className="event-art is-wedding" aria-hidden="true" /><div className="tile-chips"><span className="chip is-accent">Existing wedding</span>{data.legacyPlan && <span className="chip">{data.legacyPlan} plan</span>}</div></div>
+      <ul className="portfolio-list" data-tour="welcome-events">
+        {data.legacyWedding && <li className="event-tile persona-wedding" data-tour="welcome-wedding"><div className="tile-art"><div className="event-art is-wedding" aria-hidden="true" /><div className="tile-chips"><span className="chip is-accent">Existing wedding</span>{data.legacyPlan && <span className="chip">{data.legacyPlan} plan</span>}</div></div>
           <div className="tile-body"><p className="eyebrow">Wedding</p><h3>Your wedding</h3><p className="tile-date">{data.legacyPlan ? `Your ${data.legacyPlan} plan, original tools and guest details stay here.` : 'Your original tools, purchases and guest details.'}</p><Link className="tile-link" to="/admin/dashboard">Open wedding dashboard<Icon icon="lucide:arrow-up-right" aria-hidden="true" /></Link></div></li>}
         {others.map(item => <EventTile key={item.id} item={item} />)}
       </ul>
@@ -137,7 +137,7 @@ const subtitle = item => item.type === 'wedding' ? eventNames(item).join(' & ') 
 function FeaturedEvent({ item }) {
   const days = daysUntil(item.shared.eventDate)
   const summary = item.summary || {}
-  return <article className={`feature-event persona-${persona(item.type)} rise-2`} aria-labelledby={`feature-${item.id}`}>
+  return <article data-tour="welcome-events" className={`feature-event persona-${persona(item.type)} rise-2`} aria-labelledby={`feature-${item.id}`}>
     <div className="feature-art"><EventArt event={item} monogram /><p className="countdown-badge"><strong>{days === 0 ? 'Today' : days.toLocaleString()}</strong><span>{countdownLabel(days)}</span></p></div>
     <div className="feature-copy">
       <div className="hero-facts"><span className="eyebrow">Next up · {typeLabel(item)}</span></div>

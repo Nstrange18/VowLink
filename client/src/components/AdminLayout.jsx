@@ -5,6 +5,8 @@ import { toast } from '../utils/toast'
 import { Icon } from '@iconify/react'
 import api from '../utils/api'
 import { hasAdminConsole } from '../utils/adminSession'
+import { SUPPORT_EMAIL } from '../utils/support'
+import { replayWelcomeTour, useWelcomeAvailable } from './welcome/welcomeStore'
 
 const sidebarGroups = [
   { type: 'link', to: '/admin/dashboard', label: 'Dashboard', icon: 'lucide:layout-dashboard', tourId: 'admin-nav-dashboard' },
@@ -25,8 +27,6 @@ const sidebarGroups = [
   { type: 'link', to: '/admin/settings', label: 'Settings', icon: 'lucide:settings', tourId: 'admin-nav-settings' },
 ]
 
-const SUPPORT_EMAIL = 'hello@vowlink.co'
-
 const getInitials = (name) =>
   name?.split(' ').map((n) => n[0]).join('').toUpperCase() || '?'
 
@@ -45,6 +45,7 @@ const getTierBadgeClass = (tier) => {
 
 const AdminLayout = () => {
   const navigate = useNavigate()
+  const canReplayWelcome = useWelcomeAvailable()
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [openGroups, setOpenGroups] = useState({ invitations: true })
@@ -280,6 +281,15 @@ const AdminLayout = () => {
           >
             <Icon icon="lucide:headphones" className="w-4 h-4 shrink-0" /> Contact support
           </a>
+          {canReplayWelcome && (
+            <button
+              type="button"
+              onClick={replayWelcomeTour}
+              className="mb-1 flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-white/50 transition hover:bg-white/5 hover:text-white"
+            >
+              <Icon icon="lucide:map" className="w-4 h-4 shrink-0" /> Tour the new VowLink
+            </button>
+          )}
           <button
             onClick={handleLogout}
             className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-white/50 transition hover:bg-white/5 hover:text-white"
