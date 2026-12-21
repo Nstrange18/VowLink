@@ -657,3 +657,44 @@ test("wedding guest capacity: exact and over-limit imports, party sizes, plus-on
   assert.equal((await bulk(olderPlus, rows(41, 1, "Too"), true)).body.summary.fits, false);
   assert.equal(await Invitation.countDocuments({ userId: olderPlus._id }), 60);
 });
+
+test("a send pack and its credits are saved together, once, even when saving is interrupted", async () => {
+  const credits = require("../utils/whatsappCredits"), Purchase = require("../models/WhatsAppSendPackPurchase");
+  const user = await couple("pack-atomic@example.test", { tier: "pro" });
+  const pack = credits.getWhatsAppSendPack("whatsapp_100"), reference = "synthetic-pack-atomic";
+  const apply = () => credits.applyWhatsAppSendPackPurchase({ userId: user._id, reference, pack });
+  const extra = async () => (await User.findById(user._id).lean()).whatsappCloudExtraSends || 0;
+  const update = User.findByIdAndUpdate;
+  User.findByIdAndUpdate = () => { throw new Error("Synthetic interruption"); };
+  try { await assert.rejects(apply(), /Synthetic interruption/); } finally { User.findByIdAndUpdate = update; }
+  assert.equal(await Purchase.countDocuments({ reference }), 0, "no purchase is left without its credits");
+  const results = await Promise.all([apply(), apply(), apply()]);
+  assert.equal(results.filter((result) => !result.alreadyApplied).length, 1);
+  assert.equal(await extra(), 100);
+});
+
+test("a wedding plan payment interrupted before the plan changed is finished once", async () => {
+  const { applyLegacyPlanPayment } = require("../services/legacyPlanPayments"), Purchase = require("../models/LegacyPlanPurchase");
+  await Purchase.init();
+  for (const [name, tierNow] of [["before-grant", "unpaid"], ["after-grant", "pro"]]) {
+    const user = await couple(`interrupted-${name}@example.test`, { tier: tierNow });
+    const reference = `synthetic-${name}`;
+    await Purchase.create({ userId: user._id, reference, kind: "first", tier: "pro", tierBefore: "unpaid", amountKobo: 500000, pricingVersion: "synthetic", verifiedVia: "verify", paidAt: new Date() });
+    const pay = (via) => applyLegacyPlanPayment({ user, transaction: { reference, amount: 500000, metadata: {} }, tier: "pro", via });
+    await assert.rejects(pay("webhook"), (error) => error.statusCode === 503, "a payment just recorded is left to finish");
+    await Purchase.collection.updateOne({ reference }, { $set: { createdAt: new Date(Date.now() - 10 * 60 * 1000) } });
+    assert.equal((await pay("webhook")).outcome, "applied");
+    assert.equal((await User.findById(user._id).lean()).tier, "pro");
+    assert.equal((await Purchase.findOne({ reference }).lean()).status, "applied");
+    assert.equal((await pay("webhook")).outcome, "already_recorded");
+  }
+});
+
+test("guests sharing one network can all reply, while one invitation is still limited", async () => {
+
+  const reply = (invitationId) => request(server).post("/rsvps").set("X-Forwarded-For", "203.0.113.9").send({ invitationId: String(invitationId), guestName: "Guest", phone: "+2348000000000", attending: "Maybe" });
+  const ids = Array.from({ length: 8 }, () => new mongoose.Types.ObjectId());
+  for (const id of ids) assert.equal((await reply(id)).status, 400, "each invitation has its own allowance");
+  for (let attempt = 0; attempt < 4; attempt++) assert.equal((await reply(ids[0])).status, 400);
+  assert.equal((await reply(ids[0])).status, 429);
+});

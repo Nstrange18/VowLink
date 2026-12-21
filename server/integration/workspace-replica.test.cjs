@@ -477,9 +477,9 @@ test("unpublishing, deadline, revocation and default-closed commercial gate prev
 
 test("public workspace RSVP endpoint enforces its write rate limit without accepting forged ownership", async () => {
   const event = journeyEvents[0];
-  // Two real submissions earlier; malformed requests consume the same IP budget.
+  // One real submission to this invitation earlier; malformed requests use the same allowance.
   const url = `/public-events/invitations/${event.guest.token}/rsvp`;
-  for (let attempt = 0; attempt < 3; attempt++) assert.equal((await request(server).post(url).send({ workspaceId: journeyEvents[1].id })).status, 400);
+  for (let attempt = 0; attempt < 4; attempt++) assert.equal((await request(server).post(url).send({ workspaceId: journeyEvents[1].id })).status, 400);
   assert.equal((await request(server).post(url).send(event.response)).status, 429);
 });
 

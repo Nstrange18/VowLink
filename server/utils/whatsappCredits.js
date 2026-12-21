@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const User = require("../models/User");
 const WhatsAppSendLedger = require("../models/WhatsAppSendLedger");
 const WhatsAppSendPackPurchase = require("../models/WhatsAppSendPackPurchase");
+const { ensureIndexes } = require("./ensureIndexes");
+const { runRsvpTransaction: runTransaction } = require("./rsvpTransactions");
 
 const DEFAULT_INCLUDED_WHATSAPP_SENDS = 100;
 const WALLET_FIELDS = "tier whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed whatsappEventSendsUsed";
@@ -184,7 +186,7 @@ const recordWhatsAppSend = async ({ userId, invitation, normalizedPhone, message
   });
 };
 
-const addWhatsAppExtraSends = async (userId, sends) => {
+const addWhatsAppExtraSends = async (userId, sends, session = null) => {
   const quantity = Number(sends);
   if (!Number.isFinite(quantity) || quantity <= 0) {
     throw new Error("Invalid WhatsApp send pack quantity.");
@@ -195,7 +197,7 @@ const addWhatsAppExtraSends = async (userId, sends) => {
     {
       $inc: { whatsappCloudExtraSends: quantity },
     },
-    { new: true },
+    { new: true, ...(session ? { session } : {}) },
   );
 
   if (!user) {
@@ -251,15 +253,22 @@ const applyWhatsAppSendPackPurchase = async ({ userId, reference, pack, workspac
     throw new Error("Invalid WhatsApp send pack.");
   }
 
+  // The purchase and its credits are saved together or not at all, so an interruption
+  // can never leave a payment recorded without its credits.
+  await ensureIndexes(WhatsAppSendPackPurchase);
   try {
-    await WhatsAppSendPackPurchase.create({
-      reference,
-      userId,
-      packId: pack.id,
-      sends: pack.sends,
-      amountInNgn: pack.priceInNgn,
-      ...(workspaceId ? { workspaceId } : {}),
+    const user = await runTransaction(userId, async (session) => {
+      await new WhatsAppSendPackPurchase({
+        reference,
+        userId,
+        packId: pack.id,
+        sends: pack.sends,
+        amountInNgn: pack.priceInNgn,
+        ...(workspaceId ? { workspaceId } : {}),
+      }).save({ session });
+      return addWhatsAppExtraSends(userId, pack.sends, session);
     });
+    return { alreadyApplied: false, user };
   } catch (error) {
     if (error.code === 11000) {
       const existing = await WhatsAppSendPackPurchase.findOne({ reference }).select("userId");
@@ -275,12 +284,6 @@ const applyWhatsAppSendPackPurchase = async ({ userId, reference, pack, workspac
     }
     throw error;
   }
-
-  const user = await addWhatsAppExtraSends(userId, pack.sends);
-  return {
-    alreadyApplied: false,
-    user,
-  };
 };
 
 module.exports = {

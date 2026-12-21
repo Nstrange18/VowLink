@@ -914,6 +914,9 @@ router.post("/make-admin-dev", (req, res) => res.status(410).json({ message: "Ad
 
 
 // ── POST /api/auth/forgot-password ───────────────────────────────────────────
+// Only a fingerprint of a reset code is stored, so the database never holds a usable link.
+const resetFingerprint = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+
 router.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || "")
@@ -934,7 +937,7 @@ router.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
     }
 
     const token = crypto.randomBytes(32).toString("hex");
-    user.resetPasswordToken = token;
+    user.resetPasswordToken = resetFingerprint(token);
     user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
     await user.save();
     console.log("[forgot-password] Reset token saved to database");
@@ -975,7 +978,7 @@ router.post("/reset-password/:token", resetPasswordLimiter, async (req, res) => 
         .json({ message: "Password must be at least 6 characters." });
 
     const user = await User.findOne({
-      resetPasswordToken: req.params.token,
+      resetPasswordToken: resetFingerprint(req.params.token),
       resetPasswordExpires: { $gt: new Date() },
     });
 

@@ -1,3 +1,4 @@
+const { setSuspended } = require("../utils/suspendedAccounts");
 const { getWhatsAppWallet } = require("../utils/whatsappCredits");
 const mongoose = require("mongoose");
 const User = require("../models/User");
@@ -118,6 +119,7 @@ async function setStatus(admin, id, input = {}, { fromCase = false } = {}) {
   const before = user.accountStatus?.state || "active";
   if (before === state) return detail(id);
   await User.updateOne({ _id: user._id }, { $set: { accountStatus: { state, reason, changedAt: new Date(), changedBy: admin.id } } });
+  setSuspended(user._id, state === "suspended");
   await audit.record(admin, { action: state === "suspended" ? "user.suspend" : "user.reactivate", targetType: "user", targetId: user._id,
     summary: `${state === "suspended" ? "Suspended" : "Reactivated"} ${user.email}${fromCase ? " (moderation case)" : ""}`, reason, before: { status: before }, after: { status: state } });
   return detail(id);

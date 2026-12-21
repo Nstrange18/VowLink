@@ -1,15 +1,19 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = rateLimit;
 const service = require("../services/workspaceInvitations");
 const router = express.Router();
 router.use((req, res, next) => { res.set("Cache-Control", "no-store"); res.set("Referrer-Policy", "no-referrer"); next(); });
 const readLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
-const writeLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { message: "Too many responses. Please try again later." } });
+// Guests at one venue, or on one mobile network, share an address: allow many of them,
+// but only a few tries for each invitation.
+const addressLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { message: "Too many responses. Please try again later." } });
+const writeLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 5, keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${req.params.token.slice(0, 100)}`, standardHeaders: true, legacyHeaders: false, message: { message: "Too many responses. Please try again later." } });
 function failure(error, res) { res.status(error.status || 500).json({ message: error.status ? error.message : "Could not save your response. Please retry.", ...(error.status && error.code ? { code: error.code } : {}) }); }
 router.get("/invitations/:token", readLimit, async (req, res) => {
   try { res.json(await service.publicView(req.params.token)); } catch (error) { failure(error, res); }
 });
-router.post("/invitations/:token/rsvp", writeLimit, async (req, res) => {
+router.post("/invitations/:token/rsvp", addressLimit, writeLimit, async (req, res) => {
   try { res.json({ response: await service.respond(req.params.token, req.body) }); } catch (error) { failure(error, res); }
 });
 // Open registration for public events. Attendees often share one venue or

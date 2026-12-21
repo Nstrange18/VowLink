@@ -25,6 +25,27 @@ function decide({ current = "unpaid", kind, fromTier, tier }) {
   return { grant: tier, status: "applied" };
 }
 
+// A payment recorded but never finished (the server stopped in between) is completed from
+// what was recorded. The plan only moves from the one held when the payment was verified,
+// so finishing it twice, or after a later change, cannot grant anything extra.
+const INTERRUPTED_AFTER_MS = 2 * 60 * 1000;
+async function resumeInterrupted(record, user) {
+  const decision = decide({ current: record.tierBefore, kind: record.kind, fromTier: record.fromTier, tier: record.tier });
+  let updated = user, status = decision.status, reason = decision.reason || "";
+  if (decision.grant) {
+    const model = RANK[record.tierBefore] === 0 && !user.planLimitModel ? modelForFirstPurchase(record.paidAt) : undefined;
+    const held = record.tierBefore === "unpaid" ? { $in: [null, "unpaid"] } : record.tierBefore;
+    updated = await User.findOneAndUpdate({ _id: user._id, tier: held }, { $set: { tier: decision.grant, ...(model ? { planLimitModel: model } : {}) } }, { new: true });
+    if (!updated) {
+      updated = await User.findById(user._id);
+      // Already on the paid plan: the grant itself had finished before the interruption.
+      if (updated?.tier !== decision.grant) { status = "needs_review"; reason = "plan_changed_during_payment"; }
+    }
+  }
+  await LegacyPlanPurchase.updateOne({ _id: record._id, status: "pending" }, { $set: { status, reviewReason: reason, tierAfter: updated?.tier || record.tierBefore } });
+  return { outcome: status, reason, user: updated };
+}
+
 async function applyLegacyPlanPayment({ user, transaction, tier, via }) {
   const metadata = transaction.metadata || {};
   const kind = metadata.kind === "upgrade" ? "upgrade" : "first";
@@ -38,6 +59,11 @@ async function applyLegacyPlanPayment({ user, transaction, tier, via }) {
     if (error.code !== 11000) throw error;
     const existing = await LegacyPlanPurchase.findOne({ reference: transaction.reference }).lean();
     if (!existing || String(existing.userId) !== String(user._id)) throw Object.assign(new Error("This payment reference has already been used."), { statusCode: 409 });
+    if (existing.status === "pending") {
+      if (Date.now() - new Date(existing.createdAt).getTime() >= INTERRUPTED_AFTER_MS) return resumeInterrupted(existing, user);
+      // Being applied right now, or just interrupted. A failed webhook makes Paystack try again later.
+      if (via === "webhook") throw Object.assign(new Error("This payment is still being applied."), { statusCode: 503 });
+    }
     return { outcome: "already_recorded", status: existing.status, reason: existing.reviewReason, user: await User.findById(user._id) };
   }
   const decision = decide({ current, kind, fromTier: metadata.fromTier, tier });

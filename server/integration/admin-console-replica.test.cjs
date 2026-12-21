@@ -118,6 +118,8 @@ test("B: roles limit what each admin can change", async () => {
 test("C: suspending an account needs a reason, blocks sign-in and is audited; it can be reversed", async () => {
   const { user } = await organizer("suspend-me@example.test");
   assert.equal((await as(request(server).post(`/api/admin/users/${user._id}/status`), superToken).send({ state: "suspended" })).status, 400, "a reason is required");
+  const openSession = jwt.sign({ id: user._id, email: user.email, role: "user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  assert.equal((await as(request(server).get("/api/notifications"), openSession)).status, 200);
   const done = await as(request(server).post(`/api/admin/users/${user._id}/status`), superToken).send({ state: "suspended", reason: "Synthetic fraud check" });
   assert.equal(done.status, 200);
   assert.equal(done.body.user.status, "suspended");
@@ -126,6 +128,8 @@ test("C: suspending an account needs a reason, blocks sign-in and is audited; it
   const login = await request(server).post("/api/auth/login").send({ email: user.email, password: "Synthetic123!" });
   assert.equal(login.status, 403);
   assert.equal(login.body.code, "ACCOUNT_SUSPENDED");
+  const blocked = await as(request(server).get("/api/notifications"), openSession);
+  assert.equal(blocked.body.code, "ACCOUNT_SUSPENDED", "a session that is already open ends at once");
   const refresh = await request(server).post("/api/auth/refresh").send({ refreshToken: jwt.sign({ id: user._id }, process.env.JWT_REFRESH_SECRET) });
   assert.equal(refresh.status, 401, "existing sessions end at the next refresh");
   await as(request(server).post(`/api/admin/users/${user._id}/status`), superToken).send({ state: "active" });

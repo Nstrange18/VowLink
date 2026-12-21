@@ -7,6 +7,7 @@ const { currentSort, findCurrentRsvp, currentRsvps } = require("../utils/rsvpSta
 const { persistRsvp } = require("../services/rsvpPersistence");
 const { protect } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = rateLimit;
 const { sendRsvpCoupleAlert, sendRsvpGuestConfirmation, sendRsvpLimitReachedAlert } = require("../utils/email");
 
 const router = express.Router();
@@ -14,9 +15,23 @@ const router = express.Router();
 // ── Rate limiter for RSVP submissions ────────────────────────────────────────
 // Protects the RSVP form from spam/bot submissions.
 
+// Guests at one venue, or on one mobile network, share an address: allow many of them,
+// but only a few tries for each invitation.
+
+const rsvpAddressLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many RSVP attempts. Please wait 10 minutes and try again.",
+  },
+});
+
 const rsvpLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 5, // 5 RSVP attempts per IP every 10 minutes
+  max: 5, // 5 attempts per invitation from one address every 10 minutes
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(req.body?.invitationId).slice(0, 100)}`,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -33,7 +48,7 @@ const getInvitedGuestCount = (invitation, plusOnePolicy) => {
 };
 
 // PUBLIC: Submit RSVP (guests don't need to be logged in)
-router.post("/", rsvpLimiter, async (req, res) => {
+router.post("/", rsvpAddressLimiter, rsvpLimiter, async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
     const { invitationId, guestName, guestEmail, phone, attending, mealPreference, message } = req.body;
