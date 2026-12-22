@@ -42,7 +42,7 @@ function CardDetails({ event, design, guest, lifecycle, poster, children }) {
 // the gallery and the downloaded image.
 export default function EventInvitationCard({ event, settings, guest = {}, lifecycle, children, poster = false }) {
   const design = { ...DESIGN, ...settings }
-  if (templateOf(design.template).front) return <article className={`event-invitation-card is-designed${templateOf(design.template).original ? ' is-original-card' : ''} event-template-${design.template} persona-${persona(event.type)} font-${design.font} tone-${design.tone}${design.photo?.url ? ' has-photo' : ''}${poster ? ' is-poster' : ''}`} style={{ '--invitation-accent': design.accent }}>
+  if (templateOf(design.template).front) return <article className={`event-invitation-card is-designed${templateOf(design.template).original ? ' is-original-card' : ''} event-template-${design.template} persona-${persona(event.type)} font-${design.font} tone-${design.tone}${design.photo?.url ? ' has-photo' : ''}${poster ? ' is-poster' : ''}${design.artwork === 'classic' ? '' : ' is-rich'}`} style={{ '--invitation-accent': design.accent }}>
     <InvitationFront event={event} settings={design} lifecycle={lifecycle} />
     {(!poster || (design.template === 'artwork' && design.photo?.url)) && <CardDetails event={event} design={design} guest={guest} lifecycle={lifecycle} poster={poster}>{children}</CardDetails>}
   </article>
