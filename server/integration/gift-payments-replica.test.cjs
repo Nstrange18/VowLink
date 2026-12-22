@@ -306,3 +306,23 @@ test("with the switch off, nothing about online gifts is available and pages kee
     assert.equal((await as(request(server).post("/gifts/payout-account/check"), user).send({ bankCode: "057", accountNumber: "0123456789" })).status, 404);
   } finally { process.env.ONLINE_GIFTS_ENABLED = "true"; }
 });
+
+test("deleting the account removes the payout account and the guests' details, and keeps the money record", async () => {
+  const user = await organizer("erase@example.com");
+  const { token } = await paidEvent(user);
+  await withPayout(user);
+  const event = await Workspace.findOne({ ownerUserId: user._id });
+  await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+  // Started through the service: the guest route's rate limit is spent by the earlier tests.
+  const started = { body: await require("../services/giftPayments").start("event", token, { amount: 10000, guestName: "Kemi", guestEmail: "kemi@example.com", message: "Congratulations!" }) };
+  outcomes.set(started.body.reference, {});
+  await webhook({ reference: started.body.reference, status: "success", metadata: { paymentType: "cash_gift" } });
+  assert.equal((await Gift.findOne({ reference: started.body.reference })).status, "paid");
+
+  await require("../services/accountDeletion").eraseAccount(user._id);
+  assert.equal(await Payout.countDocuments({ userId: user._id }), 0, "the payout account is removed");
+  const kept = await Gift.findOne({ reference: started.body.reference }).lean();
+  assert.ok(kept, "the gift record stays for the books");
+  assert.deepEqual([kept.guestName, kept.guestEmail, kept.message], ["Deleted account", "deleted@invalid", ""]);
+  assert.deepEqual([kept.giftKobo, kept.vowlinkFeeKobo, kept.status], [1000000, 50000, "paid"]);
+});
