@@ -1,13 +1,11 @@
 // Opt-in local FAQ QA. Never loads dotenv or starts the production server/scheduler.
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const net = require("node:net");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
-const binary = process.argv[2] || path.join(os.homedir(), ".cache", "mongodb-binaries", "mongod-x64-win32-8.2.6.exe");
-if (!fs.existsSync(binary)) throw new Error("Pass the path to a locally installed mongod executable as the first argument.");
+const checkOnly = process.argv.includes("--check");
+const binary = process.argv.slice(2).find((arg) => arg !== "--check");
 // Strip inherited provider configuration before loading any application modules.
 for (const key of Object.keys(process.env)) {
   if (!/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOME)$/i.test(key)) delete process.env[key];
@@ -33,6 +31,7 @@ globalThis.fetch = (url, options) => {
 
 const children = [];
 let server;
+let replica;
 async function available(port) {
   await new Promise((resolve, reject) => {
     const probe = net.createServer(); probe.once("error", reject);
@@ -40,16 +39,10 @@ async function available(port) {
   });
 }
 async function main() {
-  await available(27027); await available(5055); await available(5188);
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "vowlink-faq-qa-"));
-  const mongo = spawn(binary, ["--bind_ip", "127.0.0.1", "--port", "27027", "--dbpath", directory, "--logpath", path.join(directory, "mongo.log")], { windowsHide: true, stdio: "ignore" });
-  children.push(mongo);
-  mongo.on("error", () => { console.error("Could not start local mongod."); shutdown(1); });
+  if (!checkOnly) { await available(27027); await available(5055); await available(5188); }
+  replica = await require("./local-replica.cjs").startLocalReplica({ binary, port: checkOnly ? 0 : 27027, database: "vowlink_faq_qa" });
   const mongoose = require("mongoose");
-  for (let attempt = 0; ; attempt++) {
-    try { await mongoose.connect("mongodb://127.0.0.1:27027/vowlink_faq_qa", { serverSelectionTimeoutMS: 1000 }); break; }
-    catch { if (attempt >= 15 || mongo.exitCode !== null) throw new Error("Isolated local MongoDB did not start."); }
-  }
+  await mongoose.connect(replica.uri, { serverSelectionTimeoutMS: 10000 });
   const User = require("../models/User");
   const Invitation = require("../models/Invitation");
   const user = await User.create({ partner1Name: "Local", partner2Name: "QA Couple", email: "faq-qa@example.test",
@@ -63,16 +56,22 @@ async function main() {
   app.use(express.json());
   // Use real handlers, limited to FAQ editing and guest reads. No messaging/payment endpoints.
   app.use((req, res, next) => {
-    const allowed = (req.method === "POST" && ["/api/auth/login", "/api/auth/refresh"].includes(req.path)) ||
+    const allowed = (req.method === "POST" && ["/api/auth/signup", "/api/auth/login", "/api/auth/refresh"].includes(req.path)) ||
       (["GET", "PUT"].includes(req.method) && req.path === "/api/auth/me") ||
       (req.method === "GET" && /^\/api\/invitations\/slug\/local-faq-qa(?:\/wishes)?$/.test(req.path));
     return allowed ? next() : res.status(404).json({ message: "This local QA server supports FAQ settings and guest reads only." });
   });
   app.use("/api/auth", require("../routes/authRoutes"));
   app.use("/api/invitations", require("../routes/invitationRoutes"));
-  server = await new Promise((resolve) => { const listener = app.listen(5055, "127.0.0.1", () => resolve(listener)); });
+  server = await new Promise((resolve) => { const listener = app.listen(checkOnly ? 0 : 5055, "127.0.0.1", () => resolve(listener)); });
   // Self-check the complete real API / database / public-projection round trip.
-  const base = "http://127.0.0.1:5055/api";
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const signup = await fetch(`${base}/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ partner1Name: "Local", partner2Name: "Signup QA", email: "signup-qa@example.test", password: "FaqLocalOnly123!" }) });
+  if (signup.status !== 201) throw new Error("Local replica-set signup check failed.");
+  const newAccount = await User.findOne({ email: "signup-qa@example.test" }).select("+defaultWorkspaceId");
+  const Workspace = require("../models/EventWorkspace");
+  if (!newAccount?.defaultWorkspaceId || await Workspace.countDocuments({ ownerUserId: newAccount._id }) !== 1) throw new Error("Local signup workspace mapping check failed.");
   const login = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: user.email, password: "FaqLocalOnly123!" }) }).then((r) => r.json());
   const faq = { enabled: true, items: [{ question: "Local API check?", answer: "Saved through the real settings handler." }] };
   const save = async (value) => {
@@ -86,20 +85,23 @@ async function main() {
   guest = await fetch(`${base}/invitations/slug/local-faq-qa`).then((r) => r.json());
   if (guest.userId?.weddingSite) throw new Error("Draft FAQ omission check failed.");
   await save(faq);
+  console.log("Local replica-set signup, workspace mapping, API/database/projection checks passed (published and disabled).");
+  if (checkOnly) { await shutdown(); return; }
   const vite = spawn(process.execPath, [path.resolve(__dirname, "../../client/node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", "5188", "--strictPort"], {
     cwd: path.resolve(__dirname, "../../client"), windowsHide: true, stdio: "inherit",
     env: { ...process.env, VITE_API_URL: `${base}`, VITE_GOOGLE_MAPS_API_KEY: "" },
   });
   children.push(vite);
   vite.on("error", () => shutdown(1));
-  console.log("Local API/database/projection checks passed (published and disabled).");
   console.log("Login: http://localhost:5188/admin/login — faq-qa@example.test / FaqLocalOnly123!");
   console.log("Guest: http://localhost:5188/invite/local-faq-qa");
   console.log("Synthetic session only. Restart creates a fresh database. Ctrl+C stops all QA processes.");
 }
-function shutdown(code = 0) {
-  server?.close();
+async function shutdown(code = 0) {
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
   for (const child of children) child.kill();
+  await require("mongoose").disconnect();
+  await replica?.stop();
   process.exit(code);
 }
 process.on("SIGINT", () => shutdown());

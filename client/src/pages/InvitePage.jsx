@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
 import { getTemplateLayout, getBlockStyles } from "../utils/templateLayouts";
@@ -17,6 +17,8 @@ import {
 import { Icon } from "@iconify/react";
 import { buildPublicUrl } from "../utils/siteUrl";
 import MapSelector from "../components/invitation/MapSelector";
+import MadeWithVowLink from "../components/invitation/MadeWithVowLink";
+import { guestPageOf } from "../utils/guestPage";
 import MusicControls from "../components/invitation/MusicControls";
 import Countdown from "../components/invitation/Countdown";
 import { WISHES_PAGE_SIZE, getUniqueWishes } from "../utils/invitationWishes";
@@ -35,6 +37,19 @@ import WeddingDayParticles from "../components/invitation/WeddingDayParticles";
 import FrameBorder from "../components/invitation/FrameBorder";
 import OrnamentDivider from "../components/invitation/OrnamentDivider";
 import TemplateBackgroundGraphics from "../components/invitation/TemplateBackgroundGraphics";
+// Library designs (the shared VowLink designs) render with the same card, openings and
+// image download as Your events. Without one, the original card below is unchanged.
+import useFitToScreen from "../utils/useFitToScreen";
+import EventInvitationCard from "./events/EventInvitationCard";
+import InvitationOpening from "./events/InvitationOpening";
+import { openingOf } from "./events/invitationOpenings";
+import { weddingEventFromAccount, designSettings } from "./events/weddingAccountEvent";
+import "./events/eventSetup.css";
+import "./events/eventStudio.css";
+import "./events/weddingDesignLibrary.css";
+
+const LIBRARY_MESSAGE = "You are cordially invited to celebrate our wedding.";
+const prefersLessMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const getGuestThemeStorageKey = (slug) => `vowlink_guest_theme_${slug}`;
 
@@ -72,11 +87,12 @@ const InvitePage = ({ setThemePreference }) => {
   const [showScrollIndicator, setShowScrollIndicator] = useState(true);
   const [rsvpFormActive, setRsvpFormActive] = useState(false);
   const [scale, setScale] = useState(1);
+  // Library designs fit the screen the same way as on event invitations.
+  const { ref: libraryFitRef, style: libraryFitStyle } = useFitToScreen({ reserve: 100 });
   const [cardHeight, setCardHeight] = useState(0);
 
   // Premium state features
   const [showSpotifyPlayer, setShowSpotifyPlayer] = useState(false);
-  const [galleryIndex, setGalleryIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [audioReady, setAudioReady] = useState(false); // true once browser can start playing
@@ -321,16 +337,6 @@ const InvitePage = ({ setThemePreference }) => {
     };
   }, [isPlaying, isOpen]);
 
-  // Autoplay slideshow for the love story gallery
-  useEffect(() => {
-    if (galleryPhotos.length <= 1) return;
-    const interval = setInterval(() => {
-      setGalleryIndex((prev) =>
-        prev === galleryPhotos.length - 1 ? 0 : prev + 1,
-      );
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [galleryPhotos]);
 
   // Handle page scroll to show/hide the floating scroll down indicator
   // Pill persists until the user reaches the bottom of the page
@@ -385,9 +391,9 @@ const InvitePage = ({ setThemePreference }) => {
 
       let newScale;
       if (viewportWidth < 640) {
-        // On mobile viewports, prioritize width so the card stays readable
-        // and doesn't get squeezed into an ultra-thin column.
-        newScale = scaleX;
+        // On phones the whole card fits the screen too, but it never shrinks below
+        // 60% of the full-width size, so the writing stays readable on very tall cards.
+        newScale = Math.min(scaleX, Math.max(scaleY, scaleX * 0.6));
       } else {
         // On larger screens (tablets/laptops), fit the most constrained dimension
         newScale = Math.min(scaleX, scaleY);
@@ -423,6 +429,12 @@ const InvitePage = ({ setThemePreference }) => {
       timers.forEach(clearTimeout);
     };
   }, [isOpen, invitation, customTextSize]);
+
+  // A library design with no opening (or a guest who prefers less motion) opens straight away.
+  useEffect(() => {
+    const choice = invitation?.userId?.inviteDesign;
+    if (choice?.template && (openingOf(choice) === "direct" || prefersLessMotion())) setIsOpen(true);
+  }, [invitation]);
 
   const handleOpenInvitation = () => {
     setIsOpen(true);
@@ -471,6 +483,11 @@ const InvitePage = ({ setThemePreference }) => {
   const deadlinePassed = rsvpDeadline
     ? new Date(rsvpDeadline) < new Date()
     : false;
+  // Postponed or cancelled weddings (December 2026): a notice for guests; a cancelled
+  // wedding takes no new replies.
+  const lifecycle = invitation?.lifecycle;
+  const weddingCancelled = lifecycle?.state === "cancelled";
+  const rsvpClosed = deadlinePassed || weddingCancelled;
 
   const {
     register,
@@ -609,6 +626,19 @@ const InvitePage = ({ setThemePreference }) => {
 
   const handleDownload = async () => {
     if (downloadingRef.current) return;
+    const libraryChoice = invitation?.userId?.inviteDesign;
+    if (libraryChoice?.template) {
+      // The same picture as Your events: the design with the wedding details, never the guest's name.
+      downloadingRef.current = true; setDownloading(true);
+      try {
+        const tools = await import("./events/invitationImage");
+        const options = { event: weddingEventFromAccount(invitation.userId), settings: designSettings(libraryChoice, LIBRARY_MESSAGE) };
+        try { await tools.downloadInvitation(options); toast.success("Invitation image saved."); }
+        catch (error) { toast.error(tools.imageError(error, options.settings)); }
+      } catch { toast.error("We couldn't prepare the invite image. Please try again."); }
+      finally { downloadingRef.current = false; setDownloading(false); }
+      return;
+    }
 
     const cardElement = cardRef.current;
     if (!cardElement) return;
@@ -990,7 +1020,9 @@ const InvitePage = ({ setThemePreference }) => {
     tertiary: terHex,
     selectedBgHex,
   } = resolveWeddingColors(weddingColors, WEDDING_COLORS);
-  const isFreeUser = invitation.userId?.tier === "free";
+  // Ornament colours, maps and the footer follow the couple's guest page options (utils/guestPage.js).
+  const guestPage = guestPageOf(invitation.userId);
+  const plainColours = !guestPage.colours;
 
   // Plan-based Card Theme styling configuration
   const cardStyles = getInvitationCardStyles({ activeFont, cardTheme, selectedBgHex, customTextColor, secHex, customCardBg });
@@ -1000,7 +1032,7 @@ const InvitePage = ({ setThemePreference }) => {
   const accentColor =
     cardTheme === "navy" || cardTheme === "forest" || cardTheme === "stardust"
       ? secHex
-      : isFreeUser
+      : plainColours
         ? "#B8963A"
         : priHex;
 
@@ -1087,10 +1119,14 @@ const InvitePage = ({ setThemePreference }) => {
   };
   const envelopeAccentColor = isEnvelopeDark
     ? secHex
-    : isFreeUser
+    : plainColours
       ? "#B8963A"
       : priHex;
   const pulseColor = isEnvelopeDark ? envelopeAccentColor : envelopeTextColor;
+
+  // The couple's chosen library design, if any (see WeddingDesignLibrary on the dashboard).
+  const libraryDesign = invitation.userId?.inviteDesign?.template ? designSettings(invitation.userId.inviteDesign, LIBRARY_MESSAGE) : null;
+  const libraryEvent = libraryDesign ? weddingEventFromAccount(invitation.userId) : null;
 
   const isTodayWeddingDay =
     weddingDate &&
@@ -1343,7 +1379,12 @@ const InvitePage = ({ setThemePreference }) => {
       {/* Audio is managed programmatically via audioRef (see useEffect above) */}
 
       {/* Fullscreen Envelope Welcome Overlay */}
-      {!hiddenOverlay && (
+      {libraryDesign && !isOpen && openingOf(libraryDesign) !== "direct" && (
+        <div className="event-onboarding event-embedded">
+          <InvitationOpening event={libraryEvent} settings={libraryDesign} guest={{ guestName: invitation.guestName }} onDone={handleOpenInvitation} />
+        </div>
+      )}
+      {!hiddenOverlay && !libraryDesign && (
         <div
           className={`fixed inset-0 z-50 flex flex-col items-center justify-center transition-all duration-1000 ease-in-out select-none ${
             isOpen
@@ -1355,7 +1396,7 @@ const InvitePage = ({ setThemePreference }) => {
             fontFamily: cardStyles.fontFamily,
           }}
         >
-          {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={isFreeUser} />}
+          {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={plainColours} />}
 
           <div className="max-w-md w-full px-8 text-center flex flex-col items-center justify-center z-10">
             <p
@@ -1537,6 +1578,11 @@ const InvitePage = ({ setThemePreference }) => {
         {/* Section 1: Invitation Card centered vertically in viewport */}
         <section className="download-card-section flex flex-col items-center justify-center py-0 px-4 relative z-10 w-full min-h-screen">
           {/* ═══ THE CARD (this gets downloaded) ═══ */}
+          {libraryDesign ? (
+            <div className="event-onboarding event-embedded legacy-library-card" ref={libraryFitRef} style={libraryFitStyle}>
+              <EventInvitationCard event={libraryEvent} settings={libraryDesign} guest={{ guestName: invitation.guestName, greeting: invitation.greeting, customMessage: invitation.customMessage }} />
+            </div>
+          ) : (
           <div
             className="w-full flex items-start justify-center relative"
             style={{
@@ -1581,7 +1627,7 @@ const InvitePage = ({ setThemePreference }) => {
                     key={`${cardTheme}__${customCardBg}`}
                     className={isProTemplate ? "animate-pro-float" : ""}
                   >
-                    {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={isFreeUser} />}
+                    {<ThemeOrnaments theme={cardTheme} pri={priHex} sec={secHex} ter={terHex} isFreeUser={plainColours} />}
                     {cardTheme === "custom" &&
                       <TemplateBackgroundGraphics customCardBg={customCardBg} />}
                   </div>
@@ -1797,7 +1843,7 @@ const InvitePage = ({ setThemePreference }) => {
 
                       {/* Venue (clickable -> Maps Selector Modal) */}
                       {venue &&
-                        (isFreeUser ? (
+                        (!guestPage.directions ? (
                           <div
                             {...getBlockProps("details", "1700ms")}
                             className={`${getBlockProps("details", "1700ms").className} invite-card-location-text block w-full px-2`}
@@ -1828,7 +1874,7 @@ const InvitePage = ({ setThemePreference }) => {
                         ))}
 
                       {receptionLocation &&
-                        (isFreeUser ? (
+                        (!guestPage.directions ? (
                           <div
                             {...getBlockProps("reception", "1800ms")}
                             className={`${getBlockProps("reception", "1800ms").className} invite-card-location-text invite-card-reception block w-full px-2`}
@@ -1937,7 +1983,7 @@ const InvitePage = ({ setThemePreference }) => {
                       </p>
                     </div>
 
-                    {isFreeUser && (
+                    {guestPage.footer === "legacy-mark" && (
                       <div className="absolute bottom-2.5 left-0 right-0 text-center select-none pointer-events-none opacity-45 z-20">
                         <span
                           className="text-[10px] font-mono tracking-widest uppercase"
@@ -1952,6 +1998,7 @@ const InvitePage = ({ setThemePreference }) => {
               </div>
             </div>
           </div>
+          )}
           {/* ═══ END CARD ═══ */}
         </section>
 
@@ -1961,7 +2008,7 @@ const InvitePage = ({ setThemePreference }) => {
           className="flex flex-col items-center justify-center py-10 px-4 gap-6 relative z-10 w-full download-exclude"
         >
           {/* ── Countdown (outside card, not downloaded) ── */}
-          {countdown &&
+          {countdown && !weddingCancelled && !lifecycle?.dateToBeAnnounced &&
             (countdown.days > 0 ||
               countdown.hours > 0 ||
               countdown.minutes > 0) && (
@@ -1971,8 +2018,20 @@ const InvitePage = ({ setThemePreference }) => {
               />
             )}
 
+          {/* Postponed or cancelled notice */}
+          {lifecycle?.notice && (
+            <div role="status" className={`invite-lifecycle-notice download-exclude flex max-w-md items-start gap-3 rounded-2xl border px-5 py-4 text-left ${weddingCancelled ? "border-red-400/30 bg-red-400/10 text-red-200" : "border-[#D8B76A]/40 bg-[#D8B76A]/10 text-[#F2D894]"}`}>
+              <Icon icon={weddingCancelled ? "lucide:calendar-x" : "lucide:calendar-clock"} className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div className="text-sm">
+                <p className="font-semibold">{weddingCancelled ? "Wedding cancelled" : "Wedding postponed"}</p>
+                <p className="mt-1 opacity-90">{lifecycle.notice}</p>
+                {lifecycle.note && <p className="mt-2 italic opacity-90">“{lifecycle.note}”</p>}
+              </div>
+            </div>
+          )}
+
           {/* RSVP Deadline badge */}
-          {rsvpDeadline && (
+          {rsvpDeadline && !weddingCancelled && (
             <div
               className={`invite-rsvp-deadline flex items-center gap-2 rounded-xl border px-5 py-2.5 download-exclude ${
                 deadlinePassed
@@ -2006,13 +2065,13 @@ const InvitePage = ({ setThemePreference }) => {
                 <Icon icon="lucide:check" className="h-4 w-4" />
                 We've received your RSVP. Thank you!
               </p>
-              {!deadlinePassed && <button type="button" onClick={() => setShowForm(true)} className="mt-3 rounded-full border border-emerald-400/30 px-4 py-2 text-sm text-emerald-400">Update RSVP</button>}
+              {!rsvpClosed && <button type="button" onClick={() => setShowForm(true)} className="mt-3 rounded-full border border-emerald-400/30 px-4 py-2 text-sm text-emerald-400">Update RSVP</button>}
             </div>
-          ) : deadlinePassed ? (
+          ) : rsvpClosed ? (
             <div className="invite-rsvp-status invite-rsvp-status-closed rounded-2xl border border-red-400/20 bg-red-400/10 px-8 py-4 download-exclude">
               <p className="flex items-center justify-center gap-1.5 text-sm text-red-400">
                 <Icon icon="lucide:lock" className="h-4 w-4" />
-                RSVP is now closed.
+                {weddingCancelled ? "Replies are closed." : "RSVP is now closed."}
               </p>
             </div>
           ) : (
@@ -2063,8 +2122,8 @@ const InvitePage = ({ setThemePreference }) => {
         {galleryPhotos.length > 0 && (
           <GallerySection
             galleryPhotos={galleryPhotos}
-            galleryIndex={galleryIndex}
-            setGalleryIndex={setGalleryIndex}
+            galleryCaptions={invitation.userId?.galleryCaptions}
+            settings={invitation.userId?.gallerySettings}
           />
         )}
 
@@ -2077,7 +2136,7 @@ const InvitePage = ({ setThemePreference }) => {
         {/* Details Section */}
         <EventDetails
           invitation={invitation}
-          isFreeUser={isFreeUser}
+          isFreeUser={!guestPage.directions}
           venue={venue}
           venueName={venueName}
           receptionLocation={receptionLocation}
@@ -2095,7 +2154,7 @@ const InvitePage = ({ setThemePreference }) => {
         <FAQSection faq={invitation.userId?.weddingSite?.faq} />
 
         {/* RSVP MODAL */}
-        {showForm && (
+        {showForm && !weddingCancelled && (
           <RsvpModal
             setShowForm={setShowForm}
             handleSubmit={handleSubmit}
@@ -2127,6 +2186,8 @@ const InvitePage = ({ setThemePreference }) => {
           wishes={wishes}
         />
       )}
+
+      {guestPage.footer === "footer" && <MadeWithVowLink className="invite-made-with" />}
 
       {/* Map Selector Modal */}
       {mapSelectAddress && (

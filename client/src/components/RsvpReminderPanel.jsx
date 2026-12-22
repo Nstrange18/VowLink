@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import api from "../utils/api";
 import { failureMessages } from "../utils/whatsappDelivery";
 import { Icon } from "@iconify/react";
+import useErrorToast from "../utils/useErrorToast";
 
 const isBlocked = (record) =>
   record &&
@@ -17,6 +18,7 @@ export default function RsvpReminderPanel({ invitations, user, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  useErrorToast(historyError, { title: "Reminder history did not load" });
   const [visibleGuests, setVisibleGuests] = useState(10);
   const keys = useRef(new Map());
   const sending = useRef(false);
@@ -268,11 +270,6 @@ export default function RsvpReminderPanel({ invitations, user, onChanged }) {
               {deadlineValid ? "Edit deadline" : "Set RSVP deadline"}
             </a>
           </div>
-          {historyError && (
-            <p role="alert" className="text-sm text-red-300">
-              {historyError}
-            </p>
-          )}
           <div className="flex flex-wrap gap-3">
             <button
               type="button"

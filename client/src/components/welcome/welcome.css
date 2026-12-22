@@ -1,0 +1,49 @@
+.welcome {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 36px 36px 28px;
+  overflow-y: auto;
+  border: 1px solid rgba(216, 183, 106, 0.32);
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 0, #1d2a45, #101827 62%);
+  color: #f4efe5;
+  font-family: "Jost", system-ui, sans-serif;
+  text-align: center;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.55);
+}
+.welcome::backdrop { background: rgba(5, 8, 15, 0.76); backdrop-filter: blur(4px); }
+.drawn-heart { display: block; width: 132px; height: 132px; margin: 0 auto 18px; }
+.drawn-heart-line { fill: none; stroke: #fff; stroke-width: 76; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2; }
+.welcome h2 { margin: 0; font: 500 clamp(30px, 8vw, 40px) / 1.08 "Cormorant Garamond", Georgia, serif; color: inherit; }
+.welcome h2 em { color: #d8b76a; white-space: nowrap; }
+.welcome p { margin: 14px auto 0; max-width: 36ch; font-size: 16px; line-height: 1.55; color: #c3cad6; }
+.welcome-actions { display: grid; gap: 10px; margin-top: 26px; }
+.welcome-actions button { min-height: 48px; padding: 10px 20px; border-radius: 999px; border: 1px solid transparent; font: 600 15px/1.2 "Jost", system-ui, sans-serif; cursor: pointer; }
+.welcome-main { background: #d8b76a; color: #16202f; }
+.welcome-main:hover { background: #ecd08f; }
+.welcome-actions .welcome-skip { border-color: #33425c; background: transparent; color: #f4efe5; }
+.welcome-skip:hover { background: rgba(255, 255, 255, 0.06); }
+.welcome-actions button:focus-visible { outline: 2px solid #ecd08f; outline-offset: 3px; }
+.welcome p.welcome-note { margin-top: 16px; font-size: 13px; color: #a9b3c2; }
+
+html.vowlink-light .welcome { background: radial-gradient(circle at 50% 0, #fff, #fbf6ea 70%); border-color: #e2d3ab; color: #1c2638; box-shadow: 0 32px 90px rgba(60, 45, 15, 0.25); }
+html.vowlink-light .welcome h2 em { color: #8a6a1f; }
+html.vowlink-light .welcome p { color: #4c586b; }
+html.vowlink-light .welcome p.welcome-note { color: #626d7e; }
+html.vowlink-light .welcome-actions .welcome-skip { border-color: #cdbf9b; color: #1c2638; }
+html.vowlink-light .welcome-skip:hover { background: rgba(28, 38, 56, 0.05); }
+html.vowlink-light .welcome-actions button:focus-visible { outline-color: #8a6a1f; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome { animation: welcome-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .welcome::backdrop { animation: welcome-fade 0.45s ease both; }
+  .drawn-heart-line { animation: welcome-draw 1.9s 0.35s cubic-bezier(0.5, 0.1, 0.25, 1) both; }
+  .drawn-heart-whole { animation: welcome-fade 0.35s 2.1s ease both; }
+  .welcome h2, .welcome > p, .welcome-actions { animation: welcome-rise 0.6s 0.5s ease both; }
+}
+@keyframes welcome-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+@keyframes welcome-fade { from { opacity: 0; } }
+@keyframes welcome-draw { from { stroke-dashoffset: 1.02; } to { stroke-dashoffset: 0; } }
+@keyframes welcome-rise { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 480px) { .welcome { padding: 28px 22px 22px; } .drawn-heart { width: 112px; height: 112px; } }

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { toast } from 'react-toastify'
+import { toast } from '../../utils/toast'
 import api from '../../utils/api'
 import CustomSelect from '../../components/CustomSelect'
 import InternationalPhoneInput from '../../components/InternationalPhoneInput'
@@ -10,7 +10,7 @@ import { invitationSchema } from '../../utils/schemas'
 import AiMessageAssist from '../../components/AiMessageAssist'
 import { Icon } from '@iconify/react'
 import { buildPublicUrl } from '../../utils/siteUrl'
-import { getInvitationLimit, getPlanLabel } from '../../utils/planLimits'
+import { describeAllowance, getInvitationAllowance } from '../../utils/planLimits'
 
 const CATEGORIES = [
   { value: 'Guest', label: 'Guest' },
@@ -39,16 +39,14 @@ const AdminNewInvitationPage = () => {
     const checkLimit = async () => {
       try {
         const res = await api.get('/invitations')
-        const count = res.data.length
         const tier = user.tier || 'unpaid'
         if (tier === 'unpaid') {
           toast.info('Choose Classic, Plus, or Pro to activate live invitations.', { toastId: 'activate-plan-new' })
           navigate('/admin/billing')
           return
         }
-        const limit = getInvitationLimit(tier)
-        if (count >= limit) {
-          toast.warning(`${getPlanLabel(tier)} allows ${limit} invitation${limit === 1 ? '' : 's'}. Existing guests stay saved, but creating more requires a higher plan.`, { toastId: 'limit-reached-redirect' })
+        if (getInvitationAllowance(user, res.data).atLimit) {
+          toast.warning(`${describeAllowance(tier)} Existing guests stay saved, but creating more requires a higher plan.`, { toastId: 'limit-reached-redirect' })
           navigate('/admin/billing')
         }
       } catch (err) {
@@ -56,7 +54,7 @@ const AdminNewInvitationPage = () => {
       }
     }
     checkLimit()
-  }, [navigate, user.tier])
+  }, [navigate, user])
 
   const { register, handleSubmit, control, watch, setValue, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(invitationSchema),

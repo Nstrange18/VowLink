@@ -26,14 +26,17 @@ const RsvpModal = ({
   invitedCount,
   isSubmitting,
   rsvpSubmitting,
+  embedded = false,
+  eventNeutral = false,
 }) => (
-  <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 px-0 sm:px-4 backdrop-blur-sm">
+  <div className={embedded ? 'event-rsvp-fields' : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 px-0 sm:px-4 backdrop-blur-sm"}>
     <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-[#D8B76A]/20 bg-white p-6 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto">
       <div className="mb-6 flex items-center justify-between">
         <h2 className="font-serif text-2xl text-[#1A2E4A]">
           Your RSVP
         </h2>
         <button
+          type="button" aria-label="Close RSVP" disabled={isSubmitting || rsvpSubmitting}
           onClick={() => setShowForm(false)}
           className="text-[#1A2E4A]/40 hover:text-[#1A2E4A] transition text-lg"
         >
@@ -52,8 +55,9 @@ const RsvpModal = ({
         className="space-y-4"
       >
         {/* Name */}
+        <fieldset disabled={isSubmitting || rsvpSubmitting} className="space-y-4 min-w-0">
         <div>
-          <label className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
+          <label htmlFor="rsvp-name" className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
             Name *
           </label>
           <input
@@ -70,7 +74,7 @@ const RsvpModal = ({
 
         {/* Phone */}
         <div>
-          <label className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
+          <label htmlFor="rsvp-phone" className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
             Phone Number *
           </label>
           <input
@@ -88,10 +92,10 @@ const RsvpModal = ({
 
         {/* Optional Email for confirmation */}
         <div>
-          <label className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
+          <label htmlFor="rsvp-email" className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
             Email{" "}
             <span className="text-[#1A2E4A]/30 normal-case">
-              (optional — for confirmation)
+              {eventNeutral ? '(optional)' : '(optional — for confirmation)'}
             </span>
           </label>
           <input
@@ -123,6 +127,7 @@ const RsvpModal = ({
                     key={opt}
                     type="button"
                     onClick={() => field.onChange(opt)}
+                    aria-pressed={field.value === opt}
                     className={`flex-1 rounded-xl border py-3 text-sm font-medium transition ${
                       field.value === opt
                         ? opt === "Yes"
@@ -193,18 +198,19 @@ const RsvpModal = ({
 
         {/* Message */}
         <div>
-          <label className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
+          <label htmlFor="rsvp-message" className="mb-2 block text-xs uppercase tracking-widest text-[#1A2E4A]/50">
             Message (optional)
           </label>
           <textarea
             id="rsvp-message"
             rows={3}
-            placeholder="A note for the couple..."
+            placeholder={eventNeutral ? 'A note for the organizer…' : 'A note for the couple...'}
             {...register("message")}
             className={`${inputClass} resize-none`}
           />
         </div>
 
+        </fieldset>
         <button
           type="submit"
           id="rsvp-submit-btn"

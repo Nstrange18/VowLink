@@ -1,20 +1,22 @@
 import SettingsTabGuide from "../../components/settings/SettingsTabGuide";
+import { confirmDialog } from "../../components/ui/alert-dialog";
+import WeddingStatusPanel from "../../components/admin/WeddingStatusPanel";
 import WeddingFAQEditor from "../../components/settings/WeddingFAQEditor";
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Controller } from "react-hook-form";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import ColorPicker from "../../components/ColorPicker";
 import CustomSelect from "../../components/CustomSelect";
 import InternationalPhoneInput from "../../components/InternationalPhoneInput";
 import { SettingsProvider, useSettings } from "../../context/SettingsContext";
 import InvitationCardPreview from "../../components/settings/InvitationCardPreview";
+import GuestPageOptions from "../../components/settings/GuestPageOptions";
 import ThemeSelector from "../../components/settings/ThemeSelector";
 import MusicSelector from "../../components/settings/MusicSelector";
 import ImageEditorModal from "../../components/ImageEditorModal";
 import { Icon } from "@iconify/react";
 import api from "../../utils/api";
-import { PREMADE_TEMPLATES } from "../../utils/templateLayouts";
 import PageMiniTour from "../../components/PageMiniTour";
 
 const SETTINGS_TOUR_STEPS = [
@@ -90,7 +92,7 @@ const SETTINGS_TAB_GUIDES = {
       "Use the live preview to check spacing before saving.",
     ],
     reminder:
-      "Some templates are plan-limited; preview first, then upgrade only if needed.",
+      "Every plan includes all 88 designs. Preview a few before you save.",
   },
   media: {
     icon: "lucide:music-2",
@@ -149,21 +151,31 @@ const TimelineBuilder = ({ timeline, setTimeline }) => {
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [icon, setIcon] = React.useState("mdi:ring");
+  const [endTime, setEndTime] = React.useState("");
+  const [nextDay, setNextDay] = React.useState(false);
+  const [endsNextDay, setEndsNextDay] = React.useState(false);
 
+  // Same rules as the event schedule (the server checks them too): the end comes after the
+  // start, late moments can start after midnight or run past it, and the list stays in time order.
   const handleAddEvent = () => {
-    if (!time || !title) {
+    if (!time || !title.trim()) {
       toast.warning("Time and Event Title are required.");
       return;
     }
-    const newItem = { time, title, description, icon };
+    if (endTime && endTime === time) { toast.warning("The end time is the same as the start. Change it or leave it empty."); return; }
+    if (endTime && !endsNextDay && endTime < time) { toast.warning("This moment ends before it starts. Correct the times, or tick “Ends after midnight”."); return; }
+    if (endTime && endsNextDay && endTime > time) { toast.warning("That would last more than 24 hours. Correct the end time."); return; }
+    const newItem = { time, title: title.trim(), description, icon, ...(endTime ? { endTime } : {}), ...(nextDay ? { nextDay: true } : {}), ...(endTime && endsNextDay && !nextDay ? { endsNextDay: true } : {}) };
+    const order = (item) => `${item.nextDay ? 1 : 0}${item.time}`;
     const newTimeline = [...timeline, newItem].sort((a, b) =>
-      a.time.localeCompare(b.time),
+      order(a).localeCompare(order(b)),
     );
     setTimeline(newTimeline);
     setTime("");
     setTitle("");
     setDescription("");
     setIcon("mdi:ring");
+    setEndTime(""); setNextDay(false); setEndsNextDay(false);
     toast.success("Event added to timeline! Remember to save customizations.");
   };
 
@@ -189,7 +201,7 @@ const TimelineBuilder = ({ timeline, setTimeline }) => {
                 />
                 <div>
                   <p className="text-xs font-semibold text-white">
-                    {item.time} - {item.title}
+                    {item.time}{item.endTime ? `–${item.endTime}` : ""}{item.nextDay ? " (after midnight)" : item.endsNextDay ? " (ends next day)" : ""} - {item.title}
                   </p>
                   {item.description && (
                     <p className="text-[10px] text-white/40 mt-0.5">
@@ -238,6 +250,24 @@ const TimelineBuilder = ({ timeline, setTimeline }) => {
               onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-[#070A13] px-3 py-2 text-xs text-white outline-none focus:border-[#D8B76A]/60"
             />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[9px] uppercase tracking-wider text-white/50 mb-1">
+              End time (optional)
+            </label>
+            <input
+              type="time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#070A13] px-3 py-2 text-xs text-white outline-none focus:border-[#D8B76A]/60"
+            />
+          </div>
+          <div className="flex flex-col justify-end gap-1.5 text-[11px] text-white/70">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={nextDay} onChange={(e) => { setNextDay(e.target.checked); if (e.target.checked) setEndsNextDay(false); }} className="accent-[#D8B76A]" />Starts after midnight</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={endsNextDay} disabled={!endTime || nextDay} onChange={(e) => setEndsNextDay(e.target.checked)} className="accent-[#D8B76A]" />Ends after midnight</label>
           </div>
         </div>
 
@@ -300,9 +330,7 @@ const AdminSettingsPageContent = () => {
   const navigate = useNavigate();
   const {
     storedUser,
-    isUnpaid,
     isFree,
-    isPlus,
 
     customBgInputRef,
     couplePhotoInputRef,
@@ -311,8 +339,6 @@ const AdminSettingsPageContent = () => {
     setWeddingColors,
     cardTheme,
     customCardBg,
-    savedCardBg,
-    savedCardTheme,
     customTextColor,
     setCustomTextColor,
     setUserHasCustomTextColor,
@@ -390,24 +416,9 @@ const AdminSettingsPageContent = () => {
     weddingDate,
     weddingTime,
   } = useSettings();
-  const previewTemplateTier = PREMADE_TEMPLATES.find(
-    (template) => template.url === customCardBg,
-  )?.tier;
-  const hasPendingTemplatePreview =
-    cardTheme === "custom" &&
-    Boolean(customCardBg) &&
-    (savedCardTheme !== "custom" || savedCardBg !== customCardBg);
-  const hasLockedTemplatePreview =
-    hasPendingTemplatePreview &&
-    ((isUnpaid && previewTemplateTier === "free") ||
-      (isFree && previewTemplateTier !== "free") ||
-      (isPlus && previewTemplateTier === "pro"));
-  const lockedTemplatePlanLabel =
-    !previewTemplateTier || previewTemplateTier === "pro"
-      ? "Upgrade to Pro"
-      : previewTemplateTier === "plus"
-        ? "Upgrade to Plus"
-        : "Activate Classic";
+  // Every design is open on every plan (19 December 2026), so no preview is locked.
+  const hasLockedTemplatePreview = false;
+  const lockedTemplatePlanLabel = "";
   const changedSettingsLabel = changedSettingsSections.length
     ? changedSettingsSections.join(", ")
     : "settings";
@@ -478,6 +489,14 @@ const AdminSettingsPageContent = () => {
       return;
     }
 
+    // Changing the PIN signs every usher out, so ask first.
+    if (checkInPinStatus.enabled && !(await confirmDialog({
+      title: "Change the check-in PIN?",
+      description: "Ushers who are signed in now will be signed out and need the new PIN to keep checking guests in.",
+      confirmLabel: "Change PIN",
+      icon: "lucide:key-round",
+    }))) return;
+
     setSavingCheckInPin(true);
     try {
       const res = await api.put("/auth/check-in-pin", { pin: normalizedPin });
@@ -502,6 +521,14 @@ const AdminSettingsPageContent = () => {
       navigate("/admin/billing");
       return;
     }
+
+    if (!(await confirmDialog({
+      title: "Turn off the check-in PIN?",
+      description: "Ushers who are signed in now will be signed out, and nobody can use usher check-in until you set a new PIN.",
+      confirmLabel: "Turn off PIN",
+      tone: "danger",
+      icon: "lucide:lock-open",
+    }))) return;
 
     setDisablingCheckInPin(true);
     try {
@@ -937,6 +964,7 @@ const AdminSettingsPageContent = () => {
               {activeTab === "design" && (
                 <div className="space-y-6">
                   <ThemeSelector />
+                  <GuestPageOptions />
 
                   <div className="settings-colour-panel min-w-0 rounded-2xl border border-[#D8B76A]/20 bg-[#111827] p-3 shadow-[0_18px_50px_rgba(0,0,0,0.18)] sm:p-5">
                     <button
@@ -1471,6 +1499,7 @@ const AdminSettingsPageContent = () => {
           {/* TAB 4: Security & Danger Zone */}
           {activeTab === "security" && (
             <div className="grid grid-cols-1 gap-6 pb-16 animate-fade-in xl:grid-cols-2 xl:items-start">
+              <WeddingStatusPanel />
               {/* Change Password Card */}
               <div className="p-3 sm:p-5 rounded-2xl border border-white/10 bg-[#0D1220] space-y-4">
                 <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">
@@ -1690,8 +1719,9 @@ const AdminSettingsPageContent = () => {
                       9. Danger Zone
                     </h3>
                     <p className="text-[10px] text-red-200/50 mt-1 max-w-xs leading-relaxed">
-                      Permanently purge your VowLink account, invitations, and
-                      guest RSVPs. This action is irreversible.
+                      Permanently delete your account, invitations, guest lists,
+                      replies and photos, including your events. Payment records
+                      are kept. This cannot be undone.
                     </p>
                   </div>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import { Icon } from "@iconify/react";
 import { CURRENCIES, RATE_DATE, RATE_SOURCE, formatNgnPrice } from "../../utils/pricingCurrencies";
@@ -42,16 +42,18 @@ const PLANS = [
     description: "A polished starter invitation package for intimate weddings.",
     color: "border-white/10 bg-white/5",
     features: [
-      { text: "1 generic invitation link", enabled: true },
-      { text: "Up to 20 RSVP responses", enabled: true },
+      { text: "1 invitation link, or up to 20 guests across several links", enabled: true },
+      { text: "Up to 20 RSVP responses on a single link", enabled: true },
       { text: "Basic invitation dashboard", enabled: true },
-      { text: "Classic Floral and Modern Minimalist templates", enabled: true },
+      { text: "All 88 invitation designs, colours, lettering and custom artwork", enabled: true },
       { text: "Basic event details section", enabled: true },
-      { text: "VowLink watermark visible", enabled: true },
-      { text: "Guest entry QR and check-in tools", enabled: false },
+      { text: "Your colours, maps and guest directions", enabled: true },
+      { text: "Option to hide the Made with VowLink footer", enabled: true },
+      { text: "QR check-in and usher access", enabled: false },
       { text: "Personalized guest links", enabled: false },
-      { text: "Bulk guest import", enabled: false },
-      { text: "Photo gallery and music", enabled: false },
+      { text: "Guest CSV import and export", enabled: true },
+      { text: "Photo gallery up to 3 images", enabled: true },
+      { text: "Background music", enabled: false },
       { text: "Premium guest tools", enabled: false },
     ],
   },
@@ -60,26 +62,26 @@ const PLANS = [
     name: "Plus Plan",
     priceInNgn: 2000,
     period: "one-time",
-    description: "Unlock richer guest tools, premium templates, and stronger sharing controls.",
+    description: "Unlock richer guest tools, personalized links and stronger sharing controls.",
     color: "border-[#7FA6D9]/30 bg-[#7FA6D9]/5 hover:border-[#7FA6D9]/60",
     badge: "Most Popular",
     features: [
       { text: "Up to 100 personalized guest links", enabled: true },
       { text: "Up to 100 RSVP responses", enabled: true },
-      { text: "Bulk guest import from CSV", enabled: true },
+      { text: "Guest CSV import and export", enabled: true },
       { text: "Guest categories and sender groups", enabled: true },
-      { text: "Remove VowLink watermark", enabled: true },
+      { text: "Option to hide the Made with VowLink footer", enabled: true },
       { text: "Individual guest entry QR codes", enabled: true },
-      { text: "Event PIN check-in from each QR", enabled: true },
-      { text: "Premium templates and page backgrounds", enabled: true },
+      { text: "Check-in mode: scan QR passes, search guests, check in by hand and undo", enabled: true },
+      { text: "Usher PIN access with QR scanning", enabled: true },
+      { text: "All 88 invitation designs and page backgrounds", enabled: true },
       { text: "Couple photo overlay and background music", enabled: true },
-      { text: "Photo gallery up to 5 images", enabled: true },
-      { text: "Full venue contacts, pricing and maps", enabled: true },
-      { text: "Staff check-in search mode", enabled: false },
-      { text: "Printable QR sheet and check-in reset", enabled: false },
-      { text: "RSVP CSV export", enabled: false },
+      { text: "Photo gallery up to 10 images", enabled: true },
+      { text: "Full venue contacts and pricing", enabled: true },
+      { text: "Advanced usher guest search", enabled: false },
+      { text: "Seating chart and table management", enabled: false },
+      { text: "Printable guest QR sheets", enabled: false },
       { text: "Bulk WhatsApp invite sender", enabled: false },
-      { text: "Custom design upload", enabled: false },
     ],
   },
   {
@@ -94,17 +96,14 @@ const PLANS = [
       { text: "Up to 500 personalized guest links", enabled: true },
       { text: "Up to 500 RSVP responses", enabled: true },
       { text: "Everything in Plus", enabled: true },
-      { text: "Staff mode for ushers with event PIN", enabled: true },
+      { text: "Advanced usher guest search", enabled: true },
       { text: "Printable guest QR sheets", enabled: true },
-      { text: "Check-in history and reset controls", enabled: true },
-      { text: "RSVP CSV export", enabled: true },
       { text: "Seating chart and table management", enabled: true },
       { text: `${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp invite sends`, enabled: true },
       { text: "Manual WhatsApp opening remains unlimited", enabled: true },
       { text: "WhatsApp sent-status tracking", enabled: true },
-      { text: "All Pro templates and animated themes", enabled: true },
-      { text: "Custom invitation design upload", enabled: true },
-      { text: "Photo gallery up to 15 images", enabled: true },
+      { text: "All 88 invitation designs, including animated themes", enabled: true },
+      { text: "Photo gallery up to 25 images", enabled: true },
       { text: "AI tools coming soon", enabled: false },
       { text: "Venue shortlist and direct inquiries", enabled: true },
     ],
@@ -142,15 +141,15 @@ const PLAN_LABELS = {
 const ACTIVATION_COPY = {
   free: {
     title: "Classic activated",
-    body: "You can now create your invitation, collect up to 20 RSVPs, and use the Classic templates.",
+    body: "You can now create your invitation, collect up to 20 RSVPs, import and export your guest list as CSV, and use every invitation design.",
   },
   plus: {
     title: "Plus activated",
-    body: "You can now use personalized guest links, guest QR codes, event PIN check-in, gallery photos, music, and full venue details.",
+    body: "You can now use personalized guest links, CSV guest import and export, guest QR codes, check-in mode with guest search, manual check-in and undo, usher PIN access, gallery photos, music, and full venue details.",
   },
   pro: {
     title: "Pro activated",
-    body: "You can now use staff mode, printable QR sheets, RSVP export, seating, bulk WhatsApp, and custom designs. AI tools are coming soon.",
+    body: "You can now use advanced usher guest search, seating, printable QR sheets and bulk WhatsApp. AI tools are coming soon.",
   },
 };
 
@@ -232,6 +231,9 @@ const AdminBillingPage = () => {
   const getFormattedNgnPrice = (priceInNgn) => formatNgnPrice(priceInNgn, currency);
 
   const getFormattedPrice = (plan) => getFormattedNgnPrice(plan.priceInNgn);
+  // An upgrade pays only the difference from the plan already held (the server decides).
+  const heldPlan = PLANS.find(item => item.id === currentTier);
+  const payableNgn = (plan) => heldPlan && plan.priceInNgn > heldPlan.priceInNgn ? plan.priceInNgn - heldPlan.priceInNgn : plan.priceInNgn;
 
   const handleOpenCheckout = async (plan) => {
     if (checkoutSubmittingRef.current) return;
@@ -252,7 +254,7 @@ const AdminBillingPage = () => {
     try {
       const { data: checkout } = await api.post("/auth/upgrade/initialize", { tier: plan.id });
       // A stale cached page must not charge an amount different from its display.
-      if (checkout.currency !== "NGN" || checkout.amount !== plan.priceInNgn * 100) {
+      if (checkout.currency !== "NGN" || checkout.amount !== payableNgn(plan) * 100) {
         throw new Error("Prices have changed. Reload this page before paying.");
       }
       const loaded = await loadPaystackScript();
@@ -416,7 +418,7 @@ const AdminBillingPage = () => {
           <p className="text-xs uppercase tracking-[0.3em] text-[#D8B76A] mb-1">Pricing Plans</p>
           <h2 className="font-serif text-3xl sm:text-4xl text-white">Billing & Subscription</h2>
           <p className="text-white/40 text-sm mt-2 max-w-2xl">
-            Upgrade your wedding workspace to unlock beautiful designs, customizable themes, bulk guest creation, and suggested venue details.
+            Every invitation design is open on every plan. Guest CSV import and export are on every plan. Upgrade for more guests, check-in tools and suggested venue details.
           </p>
           <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50">
             <Icon icon="lucide:badge-check" className="h-3.5 w-3.5 text-[#D8B76A]" />
@@ -437,7 +439,7 @@ const AdminBillingPage = () => {
               </option>
             ))}
           </select>
-          <p className="text-xs text-white/60">Checkout is charged in NGN. Other currencies are estimates; your bank sets its exchange rate. <a className="rounded-sm text-white/50 underline underline-offset-2 hover:text-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8B76A]" href={RATE_SOURCE} target="_blank" rel="noreferrer" aria-label="Exchange rates provided by ExchangeRate-API" title={`ExchangeRate-API · rates verified ${RATE_DATE}`}>Exchange rates</a></p>
+          <p className="text-xs text-white/60">Checkout is charged in NGN. Paystack may add a processing fee to this price. You will see the final amount on Paystack’s checkout before you pay. Other currencies are estimates; your bank sets its exchange rate. <a className="rounded-sm text-white/50 underline underline-offset-2 hover:text-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8B76A]" href={RATE_SOURCE} target="_blank" rel="noreferrer" aria-label="Exchange rates provided by ExchangeRate-API" title={`ExchangeRate-API · rates verified ${RATE_DATE}`}>Exchange rates</a></p>
         </div>
         </div>
       </div>
@@ -498,7 +500,7 @@ const AdminBillingPage = () => {
                   Pick the package that matches your guest list, not just your budget.
                 </h3>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/60">
-                  VowLink keeps the wedding experience polished from first invite to gate check-in. Start simple for intimate events, or move to Pro when you need guest-specific links, RSVP control, seating, exports, and WhatsApp delivery from one dashboard.
+                  VowLink keeps the wedding experience polished from first invite to gate check-in. Start simple for intimate events, or move to Pro when you need guest-specific links, RSVP control, seating and WhatsApp delivery from one dashboard.
                 </p>
               </div>
             </div>
@@ -507,7 +509,7 @@ const AdminBillingPage = () => {
               {[
                 ["Classic", "Best for one beautiful invite and a small RSVP list."],
                 ["Plus", "Best when every guest needs their own link and QR code."],
-                ["Pro", "Best for larger weddings with staff, seating, exports, and WhatsApp sending."],
+                ["Pro", "Best for larger weddings with usher guest search, seating and WhatsApp sending."],
               ].map(([label, copy]) => (
                 <div key={label} className="rounded-2xl border border-white/10 bg-white/4 p-4">
                   <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-white/35">{label}</p>
@@ -545,9 +547,9 @@ const AdminBillingPage = () => {
       <div className="mb-6 grid gap-3 md:grid-cols-4">
         {[
           ["Trial", "Account preview. Compare plans and activate billing."],
-          ["Classic", "NGN 1,500. 1 invite, 20 RSVPs, 6 Classic templates, no check-in."],
-          ["Plus", "NGN 2,000. 100 guests, personalized links, QR codes, event PIN check-in."],
-          ["Pro", `NGN 5,000. Staff mode, seating, exports, custom design, and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
+          ["Classic", "NGN 1,500. 1 invitation link or up to 20 guests, every design, CSV import and export, no check-in."],
+          ["Plus", "NGN 2,000. 100 guests, personalized links, check-in mode with search, manual check-in and usher PIN access."],
+          ["Pro", `NGN 5,000. Everything in Plus, advanced usher search, seating and ${INCLUDED_WHATSAPP_SENDS} one-click WhatsApp sends.`],
         ].map(([label, copy]) => (
           <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#D8B76A]">{label}</p>
@@ -584,7 +586,8 @@ const AdminBillingPage = () => {
                   </span>
                   <span className="text-white/40 text-xs">/ {plan.period}</span>
                 </div>
-                {currency !== "NGN" && <p className="mb-6 text-sm text-white/60">Estimated conversion · charged {formatNgnPrice(plan.priceInNgn, "NGN")}</p>}
+                {!isActive && !isIncluded && payableNgn(plan) !== plan.priceInNgn && <p className="mb-6 -mt-4 text-sm text-[#D8B76A]">Upgrade from {heldPlan.name.replace(" Plan", "")} for {getFormattedNgnPrice(payableNgn(plan))}. You only pay the difference.</p>}
+                {currency !== "NGN" && <p className="mb-6 text-sm text-white/60">Estimated conversion · charged {formatNgnPrice(payableNgn(plan), "NGN")}</p>}
                 <hr className="border-white/10 mb-6" />
 
                 {/* Features */}

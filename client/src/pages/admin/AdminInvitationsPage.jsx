@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import Skeleton from "../../components/common/Skeleton";
 import { Icon } from "@iconify/react";
@@ -12,15 +12,15 @@ import {
   canBulkImport,
   canUseGuestCheckIn,
   canUseStaffMode,
-  getInvitationLimit,
-  getPlanLabel,
+  getInvitationAllowance,
+  describeAllowance,
 } from "../../utils/planLimits";
 
 const INVITATIONS_TOUR_STEPS = [
   {
     target: '[data-tour="invitations-header"]',
     title: "Invitation tools",
-    body: "Create new invitations, import guests, print QR sheets on Pro, and open staff mode for event-day check-in.",
+    body: "Create new invitations, import or export your guest list as CSV on any plan, print QR sheets on Pro, and open check-in mode to scan guests in yourself on event day.",
   },
   {
     target: '[data-tour="invitations-checkin"]',
@@ -312,8 +312,8 @@ const AdminInvitationsPage = () => {
 
   const handleResetCheckIn = async (invitation) => {
     if (!invitation?.checkedIn || resettingCheckInId) return;
-    if (!canUseAdvancedCheckIn) {
-      toast.info("Check-in reset controls are a Pro plan feature.");
+    if (!canUseCheckIn) {
+      toast.info("Undoing a check-in is available on Plus and Pro.");
       navigate("/admin/billing");
       return;
     }
@@ -359,14 +359,14 @@ const AdminInvitationsPage = () => {
 
   const tier = user.tier || "unpaid";
   const isUnpaid = tier === "unpaid";
-  const planLabel = getPlanLabel(tier);
-  const limit = getInvitationLimit(tier);
+  const allowance = getInvitationAllowance(user, invitations);
+  const limit = allowance.limit;
   const canUseCheckIn = canUseGuestCheckIn(tier);
   const canUseAdvancedCheckIn = canUseStaffMode(tier);
   const count = invitations.length;
-  const progressPercent = limit > 0 ? Math.min((count / limit) * 100, 100) : 0;
-  const isAtPlanLimit = limit > 0 && count >= limit;
-  const isOverPlanLimit = limit > 0 && count > limit;
+  const progressPercent = allowance.percent;
+  const isAtPlanLimit = allowance.atLimit;
+  const isOverPlanLimit = allowance.overLimit;
   const checkedInCount = invitations.filter((inv) => inv.checkedIn).length;
   const notCheckedInCount = Math.max(count - checkedInCount, 0);
   const checkInPercent =
@@ -544,7 +544,7 @@ const AdminInvitationsPage = () => {
               />
             </div>
             <span className="text-[10px] text-white/40 uppercase tracking-wider">
-              {count} / {limit} invitations
+              {allowance.used} / {limit} {allowance.unit}
             </span>
           </div>
         </div>
@@ -554,27 +554,37 @@ const AdminInvitationsPage = () => {
             storageKey="vowlink-tour-invitations"
             steps={INVITATIONS_TOUR_STEPS}
           />
-          {canUseAdvancedCheckIn ? (
+          {canUseCheckIn ? (
             <Link
-              to="/check-in/staff"
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/65 transition hover:bg-white/10 hover:text-white whitespace-nowrap"
+              to="/check-in/organizer"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#D8B76A] px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:bg-[#e3c57f] whitespace-nowrap"
             >
-              <Icon icon="lucide:scan-line" className="h-4 w-4" />
-              Staff Mode
+              <Icon icon="lucide:scan-qr-code" className="h-4 w-4" />
+              Check-in mode
             </Link>
           ) : (
             <button
               type="button"
               onClick={() => {
-                toast.info("Staff check-in mode is available on the Pro plan.");
+                toast.info("Guest check-in is available on the Plus and Pro plans.");
                 navigate("/admin/billing");
               }}
-              title={isUnpaid ? "Choose a paid plan before using staff check-in." : "Staff mode is available on Pro."}
+              title="Guest check-in is available on Plus and Pro."
               className="inline-flex items-center justify-center gap-2 rounded-full border border-dashed border-white/15 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/35 transition whitespace-nowrap"
             >
               <Icon icon="lucide:lock" className="h-4 w-4" />
-              Staff Mode
+              Check-in mode
             </button>
+          )}
+          {canUseCheckIn && (
+            <Link
+              to="/check-in/staff"
+              title={canUseAdvancedCheckIn ? "The page your ushers use with the event PIN: scan passes and search guests" : "The page your ushers use with the event PIN to scan passes. Usher guest search is included in Pro."}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white/65 transition hover:bg-white/10 hover:text-white whitespace-nowrap"
+            >
+              <Icon icon="lucide:users" className="h-4 w-4" />
+              Usher page
+            </Link>
           )}
           <button
             type="button"
@@ -610,9 +620,7 @@ const AdminInvitationsPage = () => {
             title={
               isUnpaid
                 ? "Choose a paid plan before importing guests."
-                : tier === "free"
-                  ? "Bulk import is available on Plus and Pro."
-                  : undefined
+                : undefined
             }
             className={`rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-widest transition duration-300 whitespace-nowrap ${
               !canBulkImport(tier)
@@ -622,11 +630,7 @@ const AdminInvitationsPage = () => {
             onClick={(e) => {
               if (!canBulkImport(tier)) {
                 e.preventDefault();
-                toast.info(
-                  isUnpaid
-                    ? "Choose a plan to activate your wedding workspace."
-                    : `Bulk creation is not available on ${planLabel}. Existing guests stay saved, but new bulk imports require Plus or Pro.`,
-                );
+                toast.info("Choose a plan to activate your wedding workspace.");
                 navigate("/admin/billing");
               }
             }}
@@ -650,7 +654,7 @@ const AdminInvitationsPage = () => {
                   toast.info("Choose Classic, Plus, or Pro to activate live invitations.", { toastId: "activate-plan-new" });
                 } else {
                   toast.warning(
-                    `${planLabel} allows ${limit} invitation${limit === 1 ? "" : "s"}. Existing guests stay saved, but creating more requires a higher plan.`,
+                    `${describeAllowance(tier)} Existing guests stay saved, but creating more requires a higher plan.`,
                     { toastId: "limit-reached-new" },
                   );
                 }
@@ -686,7 +690,7 @@ const AdminInvitationsPage = () => {
                   Existing guests are preserved
                 </h3>
                 <p className="mt-1 max-w-3xl text-sm leading-relaxed text-white/60">
-                  This workspace has {count} invitations, while {planLabel} allows {limit}. Nothing has been deleted, but new guest links and bulk imports stay locked until the plan supports this guest count.
+                  This workspace has {count} invitations for {allowance.people} guests. {describeAllowance(tier)} Nothing has been deleted, but new guest links and bulk imports stay locked until the plan supports this guest count.
                 </p>
               </div>
             </div>
@@ -739,7 +743,7 @@ const AdminInvitationsPage = () => {
               <p className="mt-1 text-xs text-white/45">
                 {canUseCheckIn
                   ? `${notCheckedInCount} guests still pending entrance check-in.`
-                  : "Guest QR codes and event PIN check-in are available from the Plus plan. Staff mode and QR sheets are available on Pro."}
+                  : "Plus adds guest QR codes, check-in mode with guest search, manual check-in and undo, and usher PIN access. Pro adds usher guest search and seating."}
               </p>
             </div>
           </div>
@@ -1141,7 +1145,7 @@ const AdminInvitationsPage = () => {
                               className="h-4 w-4"
                             />
                           </button>
-                          {canUseAdvancedCheckIn && inv.checkedIn && (
+                          {canUseCheckIn && inv.checkedIn && (
                             <button
                               onClick={() => handleResetCheckIn(inv)}
                               disabled={resettingCheckInId === inv._id}
@@ -1350,7 +1354,7 @@ const AdminInvitationsPage = () => {
                         className="h-4 w-4"
                       />
                     </button>
-                    {canUseAdvancedCheckIn && inv.checkedIn && (
+                    {canUseCheckIn && inv.checkedIn && (
                       <button
                         onClick={() => handleResetCheckIn(inv)}
                         disabled={resettingCheckInId === inv._id}

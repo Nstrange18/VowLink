@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import Skeleton from "../../components/common/Skeleton";
 import { showConfirmToast } from "../../utils/toastConfirm";
@@ -1031,7 +1031,7 @@ const AdminBulkWhatsAppPage = () => {
               <p className="mt-4 text-[10px] leading-relaxed text-white/40">
                 Sends are counted once WhatsApp accepts the submission. Failed
                 submissions that WhatsApp rejects immediately are returned
-                automatically.
+                automatically. Paystack may add a processing fee to this price. You will see the final amount on Paystack’s checkout before you pay.
               </p>
             </div>
           </div>

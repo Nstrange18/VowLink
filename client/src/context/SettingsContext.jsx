@@ -2,10 +2,12 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
+import { confirmDialog } from "../components/ui/alert-dialog";
 import api from "../utils/api";
 import { settingsSchema } from "../utils/schemas";
 import { WEDDING_COLORS, isHexColor } from "../components/ColorPicker";
+import { guestPageOf } from "../utils/guestPage";
 import { normalizePublicImageUrl } from "../utils/publicAssets";
 
 const SettingsContext = createContext(null);
@@ -79,6 +81,8 @@ export const SettingsProvider = ({ children }) => {
   const isFree = tier === "free" || isUnpaid;
   const isPlus = tier === "plus";
   const isPro = tier === "pro";
+  // Gallery photos per plan (Classic 3, Plus 10, Pro 25); nobody loses photos they already have.
+  const GALLERY_PLAN_LIMITS = { free: 3, plus: 10, pro: 25 };
 
   const [weddingColors, setWeddingColors] = useState(storedUser.weddingColors || []);
   // Refs for file inputs
@@ -129,6 +133,14 @@ export const SettingsProvider = ({ children }) => {
   const [coupleOverlayOpacity, setCoupleOverlayOpacity] = useState(storedUser.coupleOverlayOpacity ?? 0.45);
   const [musicUrl, setMusicUrl] = useState(storedUser.musicUrl || "");
   const [galleryPhotos, setGalleryPhotos] = useState(storedUser.galleryPhotos || []);
+  const galleryLimit = GALLERY_PLAN_LIMITS[tier] ? Math.max(GALLERY_PLAN_LIMITS[tier], (savedProfile.galleryPhotos || []).length) : 0;
+  // Slideshow of Memories settings and captions (shared Gallery & Memories).
+  const gallerySettingsOf = (user) => ({ visible: user?.gallerySettings?.hidden !== true, heading: user?.gallerySettings?.heading || "", subheading: user?.gallerySettings?.subheading || "", layout: user?.gallerySettings?.layout || "slideshow" });
+  const [gallerySettings, setGallerySettings] = useState(() => gallerySettingsOf(storedUser));
+  const [galleryCaptions, setGalleryCaptions] = useState(storedUser.galleryCaptions || []);
+  // Guest page options the couple has chosen (colours, maps, footer); unset keeps the page as it was.
+  const guestPageChoiceOf = (user) => ({ ...(user?.guestPage || {}) });
+  const [guestPageChoice, setGuestPageChoice] = useState(() => guestPageChoiceOf(storedUser));
   const mediaLoaded = useRef(false); // tracks whether media fields have been fetched from server
 
   // Registry & Honeymoon Fund states
@@ -313,7 +325,10 @@ export const SettingsProvider = ({ children }) => {
       normalizeString(customShareMessage) !== normalizeString(baseline.customShareMessage) ||
       Number(coupleOverlayOpacity) !== Number(baseline.coupleOverlayOpacity ?? 0.45) ||
       normalizeString(musicUrl) !== normalizeString(baseline.musicUrl) ||
-      !sameJson(galleryPhotos, baseline.galleryPhotos)
+      !sameJson(galleryPhotos, baseline.galleryPhotos) ||
+      !sameJson(gallerySettings, gallerySettingsOf(baseline)) ||
+      !sameJson(guestPageChoice, guestPageChoiceOf(baseline)) ||
+      !sameJson(galleryCaptions.filter((item) => item.caption?.trim()), (baseline.galleryCaptions || []).filter((item) => item.caption?.trim()))
     ) {
       sections.push("media");
     }
@@ -343,6 +358,9 @@ export const SettingsProvider = ({ children }) => {
         const freshUser = res.data;
         setSavedProfile(freshUser);
         if (freshUser.galleryPhotos?.length) setGalleryPhotos(freshUser.galleryPhotos);
+        setGallerySettings(gallerySettingsOf(freshUser));
+        setGalleryCaptions(freshUser.galleryCaptions || []);
+        setGuestPageChoice(guestPageChoiceOf(freshUser));
         setCustomCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         setSavedCardBg(normalizePublicImageUrl(freshUser.customCardBg));
         if (freshUser.couplePhotoUrl) setCouplePhotoUrl(freshUser.couplePhotoUrl);
@@ -443,12 +461,22 @@ export const SettingsProvider = ({ children }) => {
       return;
     }
 
+    const approved = await confirmDialog({
+      title: "Delete your account for good?",
+      description: "Your invitations, guest lists, replies and photos will be removed, including your events, and guest links will stop working. This cannot be undone.",
+      confirmLabel: "Delete my account",
+      cancelLabel: "Keep my account",
+      tone: "danger",
+    });
+    if (!approved) return;
+
     try {
       setSubmittingDelete(true);
       await api.delete("/auth/delete-account", { data: { confirmPassword: deletePassword } });
       toast.success("Your account has been deleted. Goodbye!");
 
       localStorage.removeItem("token");
+      localStorage.removeItem("refreshToken");
       localStorage.removeItem("user");
 
       navigate("/");
@@ -545,11 +573,20 @@ export const SettingsProvider = ({ children }) => {
       const mediaPayload = mediaLoaded.current
         ? {
             galleryPhotos,
+            gallerySettings,
+            galleryCaptions: galleryCaptions.filter((item) => galleryPhotos.includes(item.url) && item.caption?.trim()),
             couplePhotoUrl,
             pageBgTemplate,
           }
         : {};
 
+      // Files of replaced gallery photos are deleted just before the new list is saved (the
+      // server only deletes photos that are still in the saved gallery).
+      if (mediaLoaded.current) {
+        for (const url of replacedGalleryPhotos.current.splice(0)) {
+          await api.delete("/auth/gallery-photo", { data: { photoUrl: url } }).catch(() => {});
+        }
+      }
       const res = await api.put("/auth/me", {
         ...data,
         weddingColors,
@@ -557,6 +594,7 @@ export const SettingsProvider = ({ children }) => {
         defaultGuestTheme: normalizedDefaultGuestTheme,
         customCardBg,
         ...mediaPayload,
+        ...(Object.keys(guestPageChoice).length ? { guestPage: guestPageChoice } : {}),
         customShareMessage,
         coupleOverlayOpacity,
         customTextColor,
@@ -591,6 +629,7 @@ export const SettingsProvider = ({ children }) => {
 
       localStorage.setItem("token", res.data.accessToken);
       localStorage.setItem("user", JSON.stringify(res.data.user));
+
       const savedSections = changedSettingsSections.length
         ? changedSettingsSections.join(", ")
         : "settings";
@@ -615,38 +654,12 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
-  const convertDataUrlToWebp = (dataUrl, quality = 0.88) =>
-    new Promise((resolve) => {
-      if (!dataUrl || !dataUrl.startsWith("data:image/")) {
-        resolve(dataUrl);
-        return;
-      }
-
-      const image = new Image();
-      image.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth || image.width;
-        canvas.height = image.naturalHeight || image.height;
-        const context = canvas.getContext("2d");
-        if (!context) {
-          resolve(dataUrl);
-          return;
-        }
-        context.drawImage(image, 0, 0);
-        try {
-          resolve(canvas.toDataURL("image/webp", quality));
-        } catch {
-          resolve(dataUrl);
-        }
-      };
-      image.onerror = () => resolve(dataUrl);
-      image.src = dataUrl;
-    });
-
-  const uploadToCloudinary = async (base64Str) => {
-    const toastId = toast.loading("Uploading file to Cloudinary...");
+  // Couple photo, card background and music go to the server, which checks the real file,
+  // optimizes images (removing location data) and records the upload as this couple's.
+  const uploadToCloudinary = async (base64Str, purpose) => {
+    const toastId = toast.loading("Uploading...");
     try {
-      const res = await api.post("/auth/upload", { file: base64Str });
+      const res = await api.post("/auth/media", { file: base64Str, purpose });
       toast.update(toastId, {
         render: "Upload complete! ",
         type: "success",
@@ -665,18 +678,32 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
+  // Gallery photos go to the server, which checks, resizes and optimizes them and strips their
+  // metadata (including location) before storing them.
+  const uploadGalleryPhoto = async (dataUrl) => {
+    const toastId = toast.loading("Uploading photo...");
+    try {
+      const res = await api.post("/auth/gallery-photo", { image: dataUrl });
+      toast.update(toastId, { render: "Photo uploaded. Save to show it to guests.", type: "success", isLoading: false, autoClose: 2500 });
+      return res.data.url;
+    } catch (err) {
+      toast.update(toastId, { render: "Photo not uploaded: " + (err.response?.data?.message || "please try again."), type: "error", isLoading: false, autoClose: 4000 });
+      throw err;
+    }
+  };
+
   const handlePhotoUpload = (e) => {
     const files = Array.from(e.target.files);
-    const maxPhotos = isPlus ? 5 : isPro ? 15 : 0;
+    const maxPhotos = galleryLimit;
 
-    if (isFree) {
-      toast.warning("Photo galleries are a Plus and Pro plan feature! Upgrade to unlock.");
+    if (!maxPhotos) {
+      toast.warning("Choose a plan to add gallery photos.");
       e.target.value = "";
       return;
     }
 
     if (galleryPhotos.length + files.length > maxPhotos) {
-      toast.warning(`Your ${tier.toUpperCase()} plan limit is up to ${maxPhotos} photos.`);
+      toast.warning(`Your plan includes up to ${maxPhotos} gallery photos.`);
       e.target.value = "";
       return;
     }
@@ -687,8 +714,7 @@ export const SettingsProvider = ({ children }) => {
       title: "Crop Gallery Photo",
       defaultAspect: 1, // 1:1 default aspect ratio
       callback: async (croppedDataUrl) => {
-        const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-        const url = await uploadToCloudinary(webpDataUrl);
+        const url = await uploadGalleryPhoto(croppedDataUrl);
         setGalleryPhotos((prev) => [...prev, url]);
       }
     }));
@@ -696,6 +722,38 @@ export const SettingsProvider = ({ children }) => {
     setCropperQueue((prev) => [...prev, ...newItems]);
     e.target.value = "";
   };
+
+  // Replacing keeps the photo's place and caption. The old file is deleted when the couple
+  // saves, so an unsaved replacement leaves the live gallery untouched.
+  const replacedGalleryPhotos = useRef([]);
+  const replaceGalleryPhoto = (index, file) => {
+    if (!file) return;
+    if (!galleryLimit) { toast.warning("Choose a plan to change gallery photos."); return; }
+    setCropperQueue((prev) => [...prev, {
+      file,
+      title: "Crop Replacement Photo",
+      defaultAspect: 1,
+      callback: async (croppedDataUrl) => {
+        const url = await uploadGalleryPhoto(croppedDataUrl);
+        setGalleryPhotos((prev) => {
+          const old = prev[index];
+          if (old) {
+            replacedGalleryPhotos.current.push(old);
+            setGalleryCaptions((captions) => captions.map((item) => (item.url === old ? { ...item, url } : item)));
+          }
+          return prev.map((photo, i) => (i === index ? url : photo));
+        });
+        toast.info("Photo replaced. Save to show it to guests.");
+      },
+    }]);
+  };
+  const moveGalleryPhoto = (index, by) => setGalleryPhotos((prev) => {
+    const next = [...prev];
+    if (index + by < 0 || index + by >= next.length) return prev;
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    return next;
+  });
+  const setGalleryCaption = (url, caption) => setGalleryCaptions((prev) => [...prev.filter((item) => item.url !== url), { url, caption }]);
 
   const removePhoto = (index) => {
     toast.dismiss();
@@ -749,10 +807,7 @@ export const SettingsProvider = ({ children }) => {
   };
 
   const handleCustomCardBgUpload = (e) => {
-    if (!isPro) {
-      toast.warning("Custom design backgrounds are a Pro feature! Upgrade to unlock.");
-      return;
-    }
+    // Custom artwork is open on every plan (19 December 2026).
     const file = e.target.files[0];
     if (file) {
       const newItem = {
@@ -760,8 +815,7 @@ export const SettingsProvider = ({ children }) => {
         title: "Crop Background Card",
         defaultAspect: 608 / 580, // Card ratio
         callback: async (croppedDataUrl) => {
-          const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-          const url = await uploadToCloudinary(webpDataUrl);
+          const url = await uploadToCloudinary(croppedDataUrl, "cardBackground");
           setCustomCardBg(url);
           setCustomTextColor("#FFFFFF");
         }
@@ -783,8 +837,7 @@ export const SettingsProvider = ({ children }) => {
         title: "Crop Couple Portrait",
         defaultAspect: 9 / 16, // Ideal vertical aspect ratio
         callback: async (croppedDataUrl) => {
-          const webpDataUrl = await convertDataUrlToWebp(croppedDataUrl);
-          const url = await uploadToCloudinary(webpDataUrl);
+          const url = await uploadToCloudinary(croppedDataUrl, "couplePhoto");
           setCouplePhotoUrl(url);
           setPageBgTemplate("");
           toast.success("Couple photo uploaded! It will appear as the page background.");
@@ -802,15 +855,19 @@ export const SettingsProvider = ({ children }) => {
     }
     const file = e.target.files[0];
     if (!file) return;
-    const maxSize = 30 * 1024 * 1024;
+    const maxSize = 15 * 1024 * 1024;
     if (file.size > maxSize) {
-      toast.error("Audio file is too large. Please use a file under 30MB.");
+      toast.error("Audio file is too large. Please use a file under 15 MB.");
+      return;
+    }
+    if (!/\.(mp3|m4a|aac|ogg|oga|opus|wav)$/i.test(file.name)) {
+      toast.error("Use an MP3, M4A, OGG or WAV audio file.");
       return;
     }
     const reader = new FileReader();
     reader.onloadend = async () => {
       try {
-        const url = await uploadToCloudinary(reader.result);
+        const url = await uploadToCloudinary(reader.result, "music");
         localStorage.setItem(`vowlink_local_audio_url_${storedUser._id}`, url);
         localStorage.setItem(`vowlink_local_audio_name_${storedUser._id}`, file.name);
         setLocalAudioUrl(url);
@@ -1077,7 +1134,9 @@ export const SettingsProvider = ({ children }) => {
   const activeFont = fontMap[customFontFamily] || fontMap.classic;
 
   const { primary: priHex, secondary: secHex, tertiary: terHex, selectedBgHex } = resolveWeddingColors(weddingColors, WEDDING_COLORS);
-  const isFreeUser = storedUser.tier === "free" || storedUser.tier === "unpaid";
+  // The preview follows the guest page options being edited (utils/guestPage.js).
+  const guestPage = guestPageOf({ ...storedUser, guestPage: guestPageChoice });
+  const isFreeUser = !guestPage.colours;
 
   let cardStyles = {
     background: "radial-gradient(circle, #FFFDF9 60%, #FAF6F0 100%)",
@@ -1260,7 +1319,11 @@ export const SettingsProvider = ({ children }) => {
         customShareMessage, setCustomShareMessage,
         coupleOverlayOpacity, setCoupleOverlayOpacity,
         musicUrl, setMusicUrl,
-        galleryPhotos, setGalleryPhotos,
+        galleryPhotos, setGalleryPhotos, galleryLimit,
+        gallerySettings, setGallerySettings,
+        guestPage, guestPageChoice, setGuestPageChoice,
+        galleryCaptions, setGalleryCaptions,
+        replaceGalleryPhoto, moveGalleryPhoto, setGalleryCaption,
         localAudioUrl, setLocalAudioUrl,
         localAudioName, setLocalAudioName,
         registryEnabled, setRegistryEnabled,

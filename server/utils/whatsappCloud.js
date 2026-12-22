@@ -197,6 +197,16 @@ const sendInvitationTemplate = async ({ to, guestName, coupleNames, inviteLink, 
     urlButtonValueMode: status.urlButtonValueMode,
   });
 
+  return postCloudMessage(payload, [to, normalizedPhone, guestName, coupleNames,
+    couplePhotoUrl, getInvitationHeaderImageUrl(couplePhotoUrl),
+    ...String(coupleNames || "").split(" and "), inviteLink,
+    ...String(inviteLink || "").split(/[/?#=&]/).filter(Boolean)]);
+};
+
+// Posts one prepared message payload to the Cloud API. Shared by the legacy
+// wedding sender and the event One-Send live transport. Errors keep redacted
+// diagnostics; a missing HTTP response means delivery is unknown.
+const postCloudMessage = async (payload, sensitiveValues = []) => {
   let response;
   try {
     response = await fetch(
@@ -219,10 +229,9 @@ const sendInvitationTemplate = async ({ to, guestName, coupleNames, inviteLink, 
   }
 
   if (!response.ok) {
-    throw await parseCloudApiError(response, [to, normalizedPhone, guestName, coupleNames,
-      couplePhotoUrl, getInvitationHeaderImageUrl(couplePhotoUrl),
-      ...String(coupleNames || "").split(" and "), inviteLink,
-      ...String(inviteLink || "").split(/[/?#=&]/).filter(Boolean)]);
+    const error = await parseCloudApiError(response, sensitiveValues);
+    error.providerRejected = true;
+    throw error;
   }
 
   let data;
@@ -243,6 +252,10 @@ const sendInvitationTemplate = async ({ to, guestName, coupleNames, inviteLink, 
 };
 
 module.exports = {
+  GRAPH_API_VERSION,
+  DEFAULT_TEMPLATE_NAME,
+  getInvitationHeaderImageUrl,
+  postCloudMessage,
   getWhatsAppConfigStatus,
   isWhatsAppCloudConfigured,
   normalizeWhatsAppPhone,

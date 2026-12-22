@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
+const { isSuspended } = require("../utils/suspendedAccounts");
 
-const protect = (req, res, next) => {
+const protect = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -12,10 +13,13 @@ const protect = (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded; // { id, partner1Name, partner2Name, email }
-    next();
   } catch {
     return res.status(401).json({ message: "Not authorised. Invalid token." });
   }
+  if (await isSuspended(req.user.id)) {
+    return res.status(403).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
+  }
+  next();
 };
 
 module.exports = { protect };

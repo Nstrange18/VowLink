@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import api from "../utils/api";
 import CheckInSuccessToast from "../components/CheckInSuccessToast";
+import useQrScanner from "../utils/useQrScanner";
 
 const getAccessKey = (eventId) => `vowlink_checkin_access_${eventId}`;
 
@@ -47,6 +48,8 @@ const CheckInStaffPage = () => {
   const [eventId, setEventId] = useState(initialEventId);
   const [accessToken, setAccessToken] = useState(() => (initialEventId ? sessionStorage.getItem(getAccessKey(initialEventId)) || "" : ""));
   const [unlockLink, setUnlockLink] = useState(initialCheckInToken);
+  // Plus: the PIN unlocks scanning; finding guests by name on this page is Pro.
+  const [canSearch, setCanSearch] = useState(() => !initialEventId || sessionStorage.getItem(`${getAccessKey(initialEventId)}:search`) !== "false");
   const [pin, setPin] = useState("");
   const [unlocking, setUnlocking] = useState(false);
   const [query, setQuery] = useState("");
@@ -54,16 +57,10 @@ const CheckInStaffPage = () => {
   const [guests, setGuests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [checkingId, setCheckingId] = useState("");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [scannerStarting, setScannerStarting] = useState(false);
-  const [scannerMessage, setScannerMessage] = useState("");
+  const [scanNote, setScanNote] = useState("");
   const [scanChecking, setScanChecking] = useState(false);
   const [undoGuest, setUndoGuest] = useState(null);
   const videoRef = useRef(null);
-  const scanStreamRef = useRef(null);
-  const scanFrameRef = useRef(null);
-  const scannerActiveRef = useRef(false);
-  const lastScanRef = useRef({ token: "", at: 0 });
 
   const isUnlocked = Boolean(eventId && accessToken);
   const homeTarget = useMemo(() => getPortalHomeTarget(), []);
@@ -81,7 +78,7 @@ const CheckInStaffPage = () => {
   }, [searchParams]);
 
   const searchGuests = useCallback(async () => {
-    if (!eventId || !accessToken) return;
+    if (!eventId || !accessToken || !canSearch) return;
     setLoading(true);
     try {
       const res = await api.post("/invitations/check-in/staff/search", {
@@ -92,35 +89,23 @@ const CheckInStaffPage = () => {
       });
       setGuests(res.data?.invitations || []);
     } catch (err) {
+      if (err.response?.data?.code === "USHER_SEARCH_PRO") {
+        sessionStorage.setItem(`${getAccessKey(eventId)}:search`, "false");
+        setCanSearch(false);
+        setGuests([]);
+        return;
+      }
       toast.error(err.response?.data?.message || "Unable to search guests.");
       setGuests([]);
     } finally {
       setLoading(false);
     }
-  }, [accessToken, eventId, query, status]);
+  }, [accessToken, eventId, query, status, canSearch]);
 
   useEffect(() => {
     if (isUnlocked) searchGuests();
   }, [isUnlocked, searchGuests]);
 
-  const stopScanner = useCallback(() => {
-    scannerActiveRef.current = false;
-    if (scanFrameRef.current) {
-      cancelAnimationFrame(scanFrameRef.current);
-      scanFrameRef.current = null;
-    }
-    if (scanStreamRef.current) {
-      scanStreamRef.current.getTracks().forEach((track) => track.stop());
-      scanStreamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setScannerOpen(false);
-    setScannerStarting(false);
-  }, []);
-
-  useEffect(() => () => stopScanner(), [stopScanner]);
 
   const handleUnlock = async () => {
     const token = extractCheckInToken(unlockLink);
@@ -146,14 +131,16 @@ const CheckInStaffPage = () => {
       if (!nextAccessToken) throw new Error("Missing access token");
 
       sessionStorage.setItem(getAccessKey(nextEventId), nextAccessToken);
+      sessionStorage.setItem(`${getAccessKey(nextEventId)}:search`, accessRes.data?.search === false ? "false" : "true");
+      setCanSearch(accessRes.data?.search !== false);
       setEventId(nextEventId);
       setAccessToken(nextAccessToken);
       setSearchParams({ event: nextEventId });
       setUnlockLink("");
       setPin("");
-      toast.success("Staff check-in mode unlocked for this wedding.");
+      toast.success("Usher check-in unlocked for this wedding.");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Unable to unlock staff mode.");
+      toast.error(err.response?.data?.message || "Unable to unlock usher check-in.");
     } finally {
       setUnlocking(false);
     }
@@ -194,12 +181,8 @@ const CheckInStaffPage = () => {
   const handleScannedToken = useCallback(async (token) => {
     if (!token || !accessToken || scanChecking) return;
 
-    const now = Date.now();
-    if (lastScanRef.current.token === token && now - lastScanRef.current.at < 2500) return;
-    lastScanRef.current = { token, at: now };
-
     setScanChecking(true);
-    setScannerMessage("Checking guest...");
+    setScanNote("Checking guest...");
     try {
       const res = await api.post(`/invitations/check-in/${token}`, { accessToken });
       const updated = res.data?.invitation;
@@ -211,85 +194,24 @@ const CheckInStaffPage = () => {
         });
       }
       toast.success(<CheckInSuccessToast guest={updated} message={res.data?.message || "Guest checked in."} />);
-      setScannerMessage(updated?.guestName ? `${updated.guestName} checked in. Table: ${updated.tableName || "No table assigned"}. Guests: ${updated.partySize || updated.allowedGuests || 1}.` : "Guest checked in. Scan the next QR.");
+      setScanNote(updated?.guestName ? `${updated.guestName} checked in. Table: ${updated.tableName || "No table assigned"}. Guests: ${updated.partySize || updated.allowedGuests || 1}.` : "Guest checked in. Scan the next QR.");
       searchGuests();
     } catch (err) {
       const message = err.response?.data?.message || "Unable to check in this QR code.";
       toast.error(message);
-      setScannerMessage(message);
+      setScanNote(message);
     } finally {
       setScanChecking(false);
     }
   }, [accessToken, scanChecking, searchGuests]);
 
-  const startScanner = async () => {
-    if (!accessToken) return;
-
-    if (!window.BarcodeDetector) {
-      setScannerOpen(true);
-      setScannerMessage("This browser does not support in-app QR scanning. Use the phone camera once, or paste the check-in link/token.");
-      toast.info("In-app scanning is not supported on this browser.");
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerOpen(true);
-      setScannerMessage("Camera access is not available in this browser.");
-      toast.info("Camera access is not available in this browser.");
-      return;
-    }
-
-    setScannerOpen(true);
-    setScannerStarting(true);
-    setScannerMessage("Starting camera...");
-
-    try {
-      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-
-      scanStreamRef.current = stream;
-      scannerActiveRef.current = true;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-
-      setScannerStarting(false);
-      setScannerMessage("Point the camera at the next guest QR code.");
-
-      const scanLoop = async () => {
-        if (!scannerActiveRef.current) return;
-        const video = videoRef.current;
-
-        if (video?.readyState >= 2) {
-          try {
-            const codes = await detector.detect(video);
-            const rawValue = codes?.[0]?.rawValue;
-            const token = extractCheckInToken(rawValue);
-            if (token) {
-              await handleScannedToken(token);
-            }
-          } catch {
-            setScannerMessage("Scanning paused. Keep the QR code steady in the frame.");
-          }
-        }
-
-        scanFrameRef.current = requestAnimationFrame(scanLoop);
-      };
-
-      scanFrameRef.current = requestAnimationFrame(scanLoop);
-    } catch (err) {
-      stopScanner();
-      const message = err?.name === "NotAllowedError"
-        ? "Camera permission was denied. Allow camera access to scan QR codes inside VowLink."
-        : "Unable to start the camera scanner.";
-      toast.error(message);
-    }
-  };
+  // Shared camera scanner: BarcodeDetector where supported, jsQR elsewhere (iPhone Safari).
+  const scanner = useQrScanner((raw) => handleScannedToken(extractCheckInToken(raw)), { videoRef });
+  const scannerOpen = scanner.state !== "idle";
+  const scannerStarting = scanner.state === "starting";
+  const startScanner = () => { if (accessToken) { setScanNote(""); scanner.start(); } };
+  const stopScanner = scanner.stop;
+  const scannerMessage = scanNote || scanner.message;
 
   const summary = useMemo(() => {
     const checked = guests.filter((guest) => guest.checkedIn).length;
@@ -338,10 +260,10 @@ const CheckInStaffPage = () => {
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#D8B76A]">VowLink Staff Mode</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#D8B76A]">VowLink usher check-in</p>
             <h1 className="mt-2 font-serif text-3xl sm:text-4xl">Entrance Check-in</h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/50">
-              Search guests by name, phone, invite slug, or category after unlocking this device with the event PIN.
+              Unlock this device with the event PIN, then scan guests' entry passes. On Pro you can also search guests by name, phone, invite slug or category.
             </p>
           </div>
           <Link to={homeTarget.to} className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white/65 transition hover:bg-white/10 hover:text-white">
@@ -357,7 +279,7 @@ const CheckInStaffPage = () => {
                 <Icon icon="lucide:key-round" className="h-5 w-5" />
               </span>
               <div>
-                <h2 className="font-serif text-2xl">Unlock Staff Check-in</h2>
+                <h2 className="font-serif text-2xl">Unlock usher check-in</h2>
                 <p className="mt-1 text-xs leading-relaxed text-white/50">
                   Paste any guest check-in QR link for this wedding, then enter the event PIN from the couple.
                 </p>
@@ -386,7 +308,7 @@ const CheckInStaffPage = () => {
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#D8B76A] px-5 py-3 text-xs font-bold uppercase tracking-widest text-[#070A13] transition hover:bg-[#F2D894] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               <Icon icon={unlocking ? "lucide:loader-2" : "lucide:unlock"} className={`h-4 w-4 ${unlocking ? "animate-spin" : ""}`} />
-              {unlocking ? "Unlocking..." : "Unlock Staff Mode"}
+              {unlocking ? "Unlocking..." : "Unlock"}
             </button>
           </section>
         ) : (
@@ -415,7 +337,7 @@ const CheckInStaffPage = () => {
                       sessionStorage.removeItem(getAccessKey(eventId));
                       setAccessToken("");
                       setGuests([]);
-                      toast.info("Staff mode locked on this device.");
+                      toast.info("Usher check-in locked on this device.");
                     }}
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-white/70 transition hover:bg-white/10"
                   >
@@ -452,6 +374,11 @@ const CheckInStaffPage = () => {
               </section>
             )}
 
+            {!canSearch ? (
+              <p className="rounded-3xl border border-white/10 bg-[#0D1220] p-5 text-sm leading-relaxed text-white/55">
+                Use Scan Next QR to check in each guest from their entry pass. Finding guests by name on this page is included in Pro.
+              </p>
+            ) : (
             <section className="rounded-3xl border border-white/10 bg-[#0D1220] p-4 sm:p-5">
               <div className="grid gap-3 sm:grid-cols-[1fr_180px_120px]">
                 <div className="relative">
@@ -536,6 +463,7 @@ const CheckInStaffPage = () => {
                 )}
               </div>
             </section>
+            )}
           </>
         )}
       </div>

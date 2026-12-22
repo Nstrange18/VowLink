@@ -1,57 +1,27 @@
 import React from "react";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import { useSettings } from "../../context/SettingsContext";
 import { Icon } from "@iconify/react";
+import { CURATED_SOUNDTRACKS } from "./soundtracks";
+import MemoriesGallery, { GALLERY_LAYOUTS, legacyGalleryPhotos } from "../invitation/MemoriesGallery";
 
-const CURATED_SOUNDTRACKS = [
-  {
-    name: "Lovely Piano Song",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f4c6f76656c79205069616e6f20536f6e672e6d7033",
-    icon: "mdi:piano",
-    mood: "Soft romance",
-  },
-  {
-    name: "Burt's Requiem",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f427572742773205265717569656d2e6d7033",
-    icon: "mdi:music-clef-treble",
-    mood: "Classical strings",
-  },
-  {
-    name: "Isolation Waltz",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f49736f6c6174696f6e2057616c747a2e6d7033",
-    icon: "mdi:music-clef-treble",
-    mood: "Slow waltz",
-  },
-  {
-    name: "Champ de tournesol",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f4368616d7020646520746f75726e65736f6c2e6d7033",
-    icon: "mdi:flower-tulip-outline",
-    mood: "Romantic classical",
-  },
-  {
-    name: "Horizon Flare",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f486f72697a6f6e20466c6172652e6d7033",
-    icon: "mdi:violin",
-    mood: "Elegant instrumental",
-  },
-  {
-    name: "Brothers Unite",
-    url: "https://en.freepd.cn/api/music/526f6d616e63652f42726f746865727320556e6974652e6d7033",
-    icon: "lucide:heart",
-    mood: "Processional feel",
-  },
-];
+
 
 const MusicSelector = () => {
   const {
     galleryPhotos,
+    galleryLimit,
+    gallerySettings,
+    setGallerySettings,
+    galleryCaptions,
+    replaceGalleryPhoto,
+    moveGalleryPhoto,
+    setGalleryCaption,
     musicUrl,
     setMusicUrl,
     localAudioUrl,
     localAudioName,
     isFree,
-    isPlus,
-    isPro,
     galleryInputRef,
     localAudioInputRef,
     handlePhotoUpload,
@@ -60,6 +30,7 @@ const MusicSelector = () => {
     clearLocalAudio,
     getSpotifyEmbedUrl,
   } = useSettings();
+  const galleryLocked = !galleryLimit;
   const handleCuratedSelect = (url) => {
     const curatedUrls = CURATED_SOUNDTRACKS.map((track) => track.url);
     const isCustom = localAudioUrl || (musicUrl && !curatedUrls.includes(musicUrl));
@@ -112,8 +83,8 @@ const MusicSelector = () => {
       {/* Photo Gallery */}
       <div className="p-5 rounded-2xl border border-white/10 bg-[#0D1220] space-y-6">
         <div className="flex justify-between items-center">
-          <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">5. Love Story Photo Gallery</h3>
-          {isFree && (
+          <h3 className="text-sm font-semibold uppercase tracking-widest text-[#D8B76A]">5. Gallery &amp; Memories</h3>
+          {galleryLocked && (
             <span className="text-[9px] uppercase font-bold tracking-wider text-white/30 bg-white/5 px-2 py-0.5 rounded">
               Locked
             </span>
@@ -122,11 +93,11 @@ const MusicSelector = () => {
 
         <div>
           <label className="block text-[10px] text-white/50 uppercase mb-2">
-            Upload Gallery Photos ({galleryPhotos.length} / {isPro ? 15 : isPlus ? 5 : 0})
+            Upload Gallery Photos ({galleryPhotos.length} / {galleryLimit})
           </label>
           <input
             ref={galleryInputRef}
-            disabled={isFree}
+            disabled={galleryLocked}
             type="file"
             multiple
             accept="image/*"
@@ -134,25 +105,86 @@ const MusicSelector = () => {
             className="w-full text-xs text-white/40 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#D8B76A]/10 file:text-[#D8B76A] hover:file:bg-[#D8B76A]/20 disabled:opacity-30 disabled:cursor-not-allowed"
           />
           <p className="text-[9px] text-white/30 mt-1">
-            {isPro ? "Upload up to 15 high-res photos." : isPlus ? "Upload up to 5 photos." : "Gallery is locked. Upgrade to Plus/Pro."}
+            {galleryLocked ? "Choose a plan to add gallery photos." : `Up to ${galleryLimit} photos. Large photos are resized and optimized, and location data is removed.`}
           </p>
 
-          {/* Photos grid */}
+          {/* Photos, in guest order, with captions */}
           {galleryPhotos.length > 0 && (
-            <div className="grid grid-cols-3 gap-3 mt-4">
-              {galleryPhotos.map((photo, index) => (
-                <div key={index} className="h-16 rounded-xl border border-white/10 overflow-hidden relative group">
-                  <img src={photo} alt={`Couple ${index + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removePhoto(index)}
-                    className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-black/70 text-red-200 hover:bg-red-300 flex items-center justify-center transition shadow-lg md:opacity-0 md:group-hover:opacity-100 cursor-pointer text-[10px] font-bold"
-                    title="Delete photo"
-                  >
-                    <Icon icon="lucide:trash-2" className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
+            <ol className="mt-4 space-y-3">
+              {galleryPhotos.map((photo, index) => {
+                const caption = galleryCaptions.find((item) => item.url === photo)?.caption || "";
+                return (
+                  <li key={`${photo}-${index}`} className="flex gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
+                    <img src={photo} alt={caption || `Gallery photo ${index + 1}`} className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <label className="block text-[10px] uppercase tracking-wider text-white/45">
+                        Caption for photo {index + 1} (optional)
+                        <input
+                          type="text"
+                          maxLength={140}
+                          disabled={galleryLocked}
+                          value={caption}
+                          onChange={(e) => setGalleryCaption(photo, e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" disabled={galleryLocked || index === 0} onClick={() => moveGalleryPhoto(index, -1)} aria-label={`Move photo ${index + 1} earlier`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-up" className="h-3.5 w-3.5" /></button>
+                        <button type="button" disabled={galleryLocked || index === galleryPhotos.length - 1} onClick={() => moveGalleryPhoto(index, 1)} aria-label={`Move photo ${index + 1} later`} className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] disabled:opacity-30"><Icon icon="lucide:arrow-down" className="h-3.5 w-3.5" /></button>
+                        <label className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-white/70 transition hover:border-[#D8B76A]/50 hover:text-[#D8B76A] ${galleryLocked ? "pointer-events-none opacity-30" : ""}`}>
+                          <Icon icon="lucide:replace" className="h-3.5 w-3.5" />Replace
+                          <input type="file" accept="image/*" className="sr-only" disabled={galleryLocked} aria-label={`Replace photo ${index + 1}`} onChange={(e) => { replaceGalleryPhoto(index, e.target.files?.[0]); e.target.value = ""; }} />
+                        </label>
+                        <button type="button" onClick={() => removePhoto(index)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 px-3 text-[11px] text-red-200/80 transition hover:border-red-300/50 hover:text-red-200"><Icon icon="lucide:trash-2" className="h-3.5 w-3.5" />Remove</button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+
+        {/* Section heading, layout and visibility */}
+        <div className="space-y-4 border-t border-white/5 pt-4">
+          <label className="flex items-center justify-between gap-3 text-xs text-white/80">
+            <span>Show the gallery on the invitation</span>
+            <input type="checkbox" role="switch" disabled={galleryLocked} checked={gallerySettings.visible} onChange={(e) => setGallerySettings((value) => ({ ...value, visible: e.target.checked }))} className="h-5 w-9 accent-[#D8B76A]" />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-[10px] uppercase tracking-wider text-white/45">
+              Section heading
+              <input type="text" maxLength={60} disabled={galleryLocked} placeholder="Our Gallery" value={gallerySettings.heading}
+                onChange={(e) => setGallerySettings((value) => ({ ...value, heading: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
+              <span className="mt-1 block normal-case tracking-normal text-white/30">{gallerySettings.heading ? `${gallerySettings.heading.length} / 60` : "Guests see “Love Story · Our Gallery” until you write your own, such as Our Memories."}</span>
+            </label>
+            <label className="block text-[10px] uppercase tracking-wider text-white/45">
+              Line under the heading (optional)
+              <input type="text" maxLength={120} disabled={galleryLocked} value={gallerySettings.subheading}
+                onChange={(e) => setGallerySettings((value) => ({ ...value, subheading: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-white/10 bg-[#070A13] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#D8B76A]/60" />
+            </label>
+          </div>
+          <div role="radiogroup" aria-label="Gallery layout" className="flex flex-wrap gap-2">
+            {GALLERY_LAYOUTS.map(([key, title, icon]) => (
+              <label key={key} className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs transition ${gallerySettings.layout === key ? "border-[#D8B76A] bg-[#D8B76A]/10 text-[#D8B76A]" : "border-white/10 text-white/70 hover:border-white/25"} ${galleryLocked ? "pointer-events-none opacity-40" : ""}`}>
+                <input type="radio" name="legacy-gallery-layout" value={key} disabled={galleryLocked} checked={gallerySettings.layout === key} onChange={() => setGallerySettings((value) => ({ ...value, layout: key }))} className="sr-only" />
+                <Icon icon={icon} className="h-3.5 w-3.5" />{title}
+              </label>
+            ))}
+          </div>
+          {galleryPhotos.length > 0 && (
+            <div className={`rounded-2xl border border-white/10 bg-[#090D19] px-3 py-8 ${gallerySettings.visible ? "" : "opacity-45"}`} aria-label="Guest preview">
+              <p className="mb-4 text-center text-[10px] uppercase tracking-widest text-white/35">{gallerySettings.visible ? "Guest preview" : "Hidden from guests"}</p>
+              <MemoriesGallery
+                photos={legacyGalleryPhotos(galleryPhotos, galleryCaptions)}
+                kicker={gallerySettings.heading ? "" : "Love Story"}
+                heading={gallerySettings.heading || "Our Gallery"}
+                subheading={gallerySettings.subheading}
+                layout={gallerySettings.layout}
+                headingClassName="font-serif text-2xl text-white"
+              />
             </div>
           )}
         </div>
@@ -215,7 +247,7 @@ const MusicSelector = () => {
             <input
               ref={localAudioInputRef}
               type="file"
-              accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"
+              accept=".mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
               disabled={isFree}
               onChange={handleLocalAudioUpload}
               className="w-full text-xs text-white/50 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-[10px] file:font-semibold file:bg-[#D8B76A]/15 file:text-[#D8B76A] hover:file:bg-[#D8B76A]/25 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -229,7 +261,7 @@ const MusicSelector = () => {
             <div className="bg-emerald-950/20 border border-emerald-500/20 rounded-lg p-2">
               <p className="flex items-start gap-1.5 text-[8px] text-emerald-200/70 leading-relaxed">
                 <Icon icon="lucide:cloud" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span><strong>Cloudinary Cloud Hosting:</strong> Your uploaded song is securely saved in the cloud. Unlike Spotify widgets, uploaded soundtracks **will automatically play** for guests as soon as they open the welcome envelope!</span>
+                <span><strong>Your own song:</strong> MP3, M4A, OGG or WAV up to 15 MB, checked and stored by VowLink. It starts when a guest opens the invitation or taps play, never before.</span>
               </p>
             </div>
           </div>
@@ -251,20 +283,20 @@ const MusicSelector = () => {
             <input
               type="text"
               disabled={isFree}
-              placeholder="e.g. Spotify playlist link or direct MP3 URL"
+              placeholder="Paste a Spotify track, album or playlist link"
               className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder-white/30 outline-none focus:border-[#D8B76A]/60 disabled:opacity-40"
               value={localAudioUrl ? "" : musicUrl}
               onChange={(e) => setMusicUrl(e.target.value)}
               readOnly={!!localAudioUrl}
             />
             <p className="text-[8px] text-white/30 mt-1">
-              Supports Spotify URLs or direct audio file URLs ending in .mp3, .m4a.
-              Only link music you have permission to use.
+              Spotify links only. To use your own song, upload the file above.
+              Only use music you have permission to use.
             </p>
             {musicUrl && musicUrl.includes("res.cloudinary.com") && (
               <div className="mt-2 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400 bg-emerald-950/30 border border-emerald-500/20 px-2 py-1 rounded-lg w-fit">
                 <Icon icon="lucide:cloud" className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Securely hosted on Cloudinary (Enables guest autoplay!)</span>
+                <span>Uploaded to VowLink. Plays when a guest taps play.</span>
               </div>
             )}
             {musicUrl && getSpotifyEmbedUrl(musicUrl) && (

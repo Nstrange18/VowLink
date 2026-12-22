@@ -64,6 +64,13 @@ test("before deadline stores actual confirmed count, meal and message", async ()
 });
 test("old clients default to one confirmed person, not the maximum allowance", async () => { await submit(); expect(records[0].numberOfGuests).toBe(1); });
 test("duplicate submission updates one response", async () => { await submit(); await submit(); expect(records).toHaveLength(1); });
+
+test("public RSVP acknowledgement excludes contacts and persistence internals", async () => {
+  const response = await submit({ guestEmail: "synthetic@example.test", numberOfGuests: 2 });
+  expect(response.status).toBe(201);
+  expect(response.headers["cache-control"]).toBe("no-store");
+  expect(response.body.data).toEqual({ guestName: "Synthetic Guest", attending: "Yes", numberOfGuests: 2, headcountConfirmed: true });
+});
 test("transaction commits both writes before email delivery", async () => {
   transaction.mockImplementationOnce(async (work) => {
     const result = await work(session);

@@ -10,9 +10,10 @@ The frontend uses React 19/Vite 7; the backend uses Express 5/Mongoose.
 - Node.js **22.12 or newer within the 22.x line** (CI uses 22.x), with npm 10.
   Node 18 is insufficient for the current Vite/Mongoose dependencies. Lockfiles
   use format 3; use `npm ci` for reproducible installs.
-- A separate development MongoDB database. Prefer MongoDB Atlas or a local replica
-  set so RSVP transactions behave like production. Production requires a replica
-  set or sharded cluster with transaction support.
+- A separate development MongoDB replica set or Atlas database. Event draft
+  creation and legacy wedding signup require transactions. Identity-only
+  registration creates just an account. Production also requires
+  a replica set or sharded cluster with transaction support.
 - A browser and two terminals. Docker, a global Vite/nodemon installation, and
   local MongoDB tools are not required when using Atlas.
 
@@ -72,8 +73,17 @@ On Bash, use `cp server/.env.example server/.env` and
 Before starting the server, set `MONGO_URI` to your **development** database and
 fill both JWT secrets with independent strong random values. Leave optional
 provider credentials blank until deliberately testing those integrations. The
-example's local MongoDB URI assumes you already have MongoDB running; copying it
+example's local MongoDB URI assumes a replica set is already running; copying it
 does not provision a database. Use `NODE_ENV=development` only locally.
+
+For a fresh local replica set, run `node scripts/local-replica.cjs` from `server/`
+in a separate terminal and use the printed `MONGO_URI`. It uses a cached Windows
+MongoDB executable when available; otherwise pass an installed `mongod` path as
+the first argument (or use `mongod` on PATH on non-Windows systems). It binds only
+to loopback port 27027 and stores data in a fresh OS temporary directory. Ctrl+C
+stops it; each launch starts a new dataset. No database binary is downloaded and
+no dependency is installed. Use an independently managed development replica set
+or isolated Atlas database if you need persistent development data.
 
 Terminal 1, from the repository root:
 
@@ -125,6 +135,20 @@ use an isolated DB and no live provider credentials for ordinary development.
 For the standalone loopback RSVP development fallback and production index /
 rollback requirements, read [RSVP operations](server/RSVP_OPERATIONS.md). Do not
 run maintenance scripts, repairs, or index changes as part of routine setup.
+The existing standalone RSVP fallback remains available for legacy local data;
+it is not a fallback for transactional wedding signup or event creation.
+
+For the new identity-only signup and Wedding/Birthday setup flow, use the
+isolated launcher `node scripts/event-local-qa.cjs` from `server/`, then open
+`http://localhost:5190/signup`. See [event onboarding QA](docs/event-onboarding-local-qa.md)
+for exact URLs, retry/resume steps and limits. The legacy wedding signup endpoint
+and `/signup/wedding` form remain available. No new event includes paid tools.
+
+For opt-in real database verification, run
+`node --test --test-concurrency=1 integration/workspace-replica.test.cjs` from
+`server/`. It starts its own temporary synthetic replica set on a free loopback
+port, uses real routes/indexes/transactions, blocks external services, and shuts
+the replica down afterward. It never reads `.env` or uses a configured database.
 
 ## Environment reference
 

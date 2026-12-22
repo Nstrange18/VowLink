@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '@iconify/react'
+import { CLOSE_TOURS_EVENT } from './welcome/welcomeStore'
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
@@ -71,7 +72,7 @@ const GuidedTour = ({ open, title = 'Guided tour', steps = [], storageKey, onClo
         return
       }
 
-      targetElement.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+      targetElement.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center', inline: 'nearest' })
       window.setTimeout(measureTarget, 360)
     }
 
@@ -84,6 +85,14 @@ const GuidedTour = ({ open, title = 'Guided tour', steps = [], storageKey, onClo
       window.removeEventListener('scroll', measureTarget, true)
     }
   }, [activeStep, open])
+
+  // The welcome to the new VowLink takes over from a tour that opened by itself.
+  useEffect(() => {
+    if (!open) return undefined
+    const close = () => onClose?.()
+    window.addEventListener(CLOSE_TOURS_EVENT, close)
+    return () => window.removeEventListener(CLOSE_TOURS_EVENT, close)
+  }, [open, onClose])
 
   const cardPosition = useMemo(() => {
     const isMobile = window.innerWidth < 760
@@ -172,7 +181,7 @@ const GuidedTour = ({ open, title = 'Guided tour', steps = [], storageKey, onClo
 
       {highlight && (
         <div
-          className="pointer-events-none absolute rounded-3xl border-2 border-[#D8B76A] shadow-[0_0_34px_rgba(216,183,106,0.35)] transition-all duration-300"
+          className="pointer-events-none absolute rounded-3xl border-2 border-[#D8B76A] shadow-[0_0_34px_rgba(216,183,106,0.35)] transition-all duration-300 motion-reduce:transition-none"
           style={{
             top: highlight.top,
             left: highlight.left,

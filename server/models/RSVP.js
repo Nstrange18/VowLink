@@ -4,6 +4,7 @@ const rsvpSchema = new mongoose.Schema(
   {
     // Legacy records omit this key and remain untouched. New writes claim one current response.
     currentKey: { type: String },
+    workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: "EventWorkspace" },
     invitationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Invitation",
@@ -21,6 +22,9 @@ const rsvpSchema = new mongoose.Schema(
       default: "No Preference",
     },
     message: { type: String, trim: true },
+    // Wish moderation. Blank on wedding wishes written before December 2026 (they stay shown).
+    // "removed" takes a wish off the wall and the review list; the RSVP and its message are kept.
+    wishStatus: { type: String, enum: ["pending", "approved", "hidden", "removed"] },
   },
   { timestamps: true }
 );

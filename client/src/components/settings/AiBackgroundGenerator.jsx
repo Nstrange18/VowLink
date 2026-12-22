@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import api from "../../utils/api";
 import { useSettings } from "../../context/SettingsContext";
 import { Icon } from "@iconify/react";
+import { confirmDialog } from "../ui/alert-dialog";
 
 const STYLE_PRESETS = [
   "Luxury Gold",
@@ -200,12 +201,13 @@ const AiBackgroundGenerator = () => {
   };
 
   const handleDeleteImage = async (imageId) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this AI generated image?",
-      )
-    )
-      return;
+    const ok = await confirmDialog({
+      title: "Delete this AI generated image?",
+      description: "It is removed from your generated images. This cannot be undone.",
+      confirmLabel: "Delete image",
+      tone: "danger",
+    });
+    if (!ok) return;
     setDeletingId(imageId);
     try {
       const res = await api.delete(`/ai/generated-image/${imageId}`);

@@ -1,0 +1,894 @@
+{
+ "me": {
+  "activated": true,
+  "profile": {
+   "id": "6b1d389af450918f93a19251",
+   "slug": "lagos-lens-co-a70e5d",
+   "revision": 10,
+   "status": "approved",
+   "businessName": "Lagos Lens Co.",
+   "tagline": "Calm, candid photography for weddings, birthdays and launches",
+   "description": "We are a small Lagos studio photographing weddings, birthdays and product launches with a calm, documentary style. Every booking includes a planning call and an online gallery within two weeks.",
+   "categories": [
+    "photography_video"
+   ],
+   "services": [
+    "Photography",
+    "Videography"
+   ],
+   "primaryCity": "Lagos",
+   "serviceAreas": [
+    "Abuja"
+   ],
+   "priceFromNgn": 250000,
+   "contacts": {
+    "publicEmail": "hello@lagoslens.example.test",
+    "phone": "2348031234567",
+    "whatsapp": "2348031234567",
+    "website": ""
+   },
+   "socials": {
+    "instagram": "lagoslens",
+    "facebook": "",
+    "tiktok": "",
+    "x": ""
+   },
+   "logo": null,
+   "cover": null,
+   "portfolio": [
+    {
+     "id": "6b1d38edf450918f93a19255",
+     "url": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a1925a",
+     "url": "http://127.0.0.1:5167/qa-media/4d354e89-bc73-4da8-a515-7e828bd249a3.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a19261",
+     "url": "http://127.0.0.1:5167/qa-media/60abad2b-7654-4eee-9727-b55f58287de4.png",
+     "caption": ""
+    }
+   ],
+   "packages": [
+    {
+     "id": "6b1d38ddf450918f93a19252",
+     "name": "Half day",
+     "priceNgn": 250000,
+     "description": "Up to 6 hours of coverage",
+     "includes": [
+      "6 hours",
+      "150 edited photos",
+      "Online gallery"
+     ]
+    }
+   ],
+   "verification": {
+    "note": "Synthetic test vendor. CAC number available on request.",
+    "verified": true
+   },
+   "review": {
+    "note": "",
+    "submittedAt": "2026-12-12T12:07:33.919Z",
+    "approvedAt": "2026-12-12T12:08:38.338Z"
+   },
+   "listing": {
+    "live": true,
+    "state": "trial",
+    "trialAvailable": false,
+    "trialEndsAt": "2027-01-11T12:09:32.283Z",
+    "paidThrough": null,
+    "visibleUntil": "2027-01-11T12:09:32.283Z",
+    "pausedAt": null,
+    "daysLeft": 30
+   },
+   "moderationHold": false,
+   "setup": {
+    "checks": [
+     {
+      "label": "Business name and description",
+      "done": true
+     },
+     {
+      "label": "Category and services",
+      "done": true
+     },
+     {
+      "label": "Location",
+      "done": true
+     },
+     {
+      "label": "A way to contact you",
+      "done": true
+     },
+     {
+      "label": "At least 3 portfolio photos",
+      "done": true
+     }
+    ],
+    "ready": true,
+    "done": 5,
+    "total": 5
+   },
+   "stats": {
+    "views": 6,
+    "inquiries": 1
+   },
+   "activity": [
+    {
+     "at": "2026-12-12T12:09:32.283Z",
+     "by": "vendor",
+     "action": "Started the free 30-day listing",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:08:38.378Z",
+     "by": "admin",
+     "action": "Approved; free listing slot 1 of 50 reserved",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:08:30.655Z",
+     "by": "admin",
+     "action": "Marked verified",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:07:33.927Z",
+     "by": "vendor",
+     "action": "Submitted for review",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:05:46.472Z",
+     "by": "vendor",
+     "action": "Vendor workspace created",
+     "note": ""
+    }
+   ],
+   "createdAt": "2026-12-12T12:05:46.522Z",
+   "updatedAt": "2026-12-12T12:47:16.525Z"
+  },
+  "unreadInquiries": 1,
+  "trialSlotsLeft": 49,
+  "catalog": {
+   "categories": [
+    {
+     "key": "venue",
+     "label": "Venues",
+     "services": [
+      "Event halls",
+      "Outdoor spaces",
+      "Inspection visits"
+     ]
+    },
+    {
+     "key": "photography_video",
+     "label": "Photography and video",
+     "services": [
+      "Photography",
+      "Videography",
+      "Drone coverage",
+      "Photo booth"
+     ]
+    },
+    {
+     "key": "catering",
+     "label": "Catering",
+     "services": [
+      "Buffet",
+      "Small chops",
+      "Drinks service",
+      "Cocktails"
+     ]
+    },
+    {
+     "key": "cakes_desserts",
+     "label": "Cakes and desserts",
+     "services": [
+      "Celebration cakes",
+      "Dessert tables",
+      "Cupcakes"
+     ]
+    },
+    {
+     "key": "decor",
+     "label": "Decor and flowers",
+     "services": [
+      "Event decor",
+      "Floral design",
+      "Stage styling",
+      "Lighting"
+     ]
+    },
+    {
+     "key": "beauty",
+     "label": "Beauty and makeup",
+     "services": [
+      "Makeup",
+      "Hair styling",
+      "Gele tying",
+      "Trial sessions"
+     ]
+    },
+    {
+     "key": "fashion",
+     "label": "Fashion and tailoring",
+     "services": [
+      "Bespoke outfits",
+      "Rentals",
+      "Aso ebi",
+      "Alterations"
+     ]
+    },
+    {
+     "key": "planning",
+     "label": "Planning and coordination",
+     "services": [
+      "Full planning",
+      "Day-of coordination",
+      "Vendor management"
+     ]
+    },
+    {
+     "key": "music_entertainment",
+     "label": "Music and entertainment",
+     "services": [
+      "DJ",
+      "Live band",
+      "Dancers",
+      "Sound and PA"
+     ]
+    },
+    {
+     "key": "mc_hosts",
+     "label": "MCs and hosts",
+     "services": [
+      "Master of ceremonies",
+      "Hype man",
+      "Bilingual hosting"
+     ]
+    },
+    {
+     "key": "rentals",
+     "label": "Rentals",
+     "services": [
+      "Chairs and tables",
+      "Canopies",
+      "Tableware",
+      "Generators"
+     ]
+    },
+    {
+     "key": "stationery",
+     "label": "Stationery and printing",
+     "services": [
+      "Printed invitations",
+      "Programmes",
+      "Signage",
+      "Souvenirs"
+     ]
+    },
+    {
+     "key": "transport",
+     "label": "Transport",
+     "services": [
+      "Guest shuttles",
+      "Wedding cars",
+      "Logistics"
+     ]
+    },
+    {
+     "key": "other",
+     "label": "Other services",
+     "services": [
+      "Event services"
+     ]
+    }
+   ],
+   "listing": {
+    "priceNgn": 3000,
+    "periodDays": 30,
+    "trialDays": 30,
+    "trialSlots": 50
+   },
+   "limits": {
+    "portfolio": 12,
+    "packages": 10,
+    "packageIncludes": 8,
+    "services": 15,
+    "serviceAreas": 10,
+    "categories": 3
+   }
+  }
+ },
+ "list": {
+  "vendors": [
+   {
+    "slug": "lagos-lens-co-a70e5d",
+    "businessName": "Lagos Lens Co.",
+    "tagline": "Calm, candid photography for weddings, birthdays and launches",
+    "categories": [
+     {
+      "key": "photography_video",
+      "label": "Photography and video"
+     }
+    ],
+    "primaryCity": "Lagos",
+    "serviceAreas": [
+     "Abuja"
+    ],
+    "priceFromNgn": 250000,
+    "verified": true,
+    "cover": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png",
+    "logo": null,
+    "packages": 1
+   },
+   {
+    "slug": "bloom-lace-decor-qa",
+    "businessName": "Bloom & Lace Decor",
+    "tagline": "Floral design and stage styling",
+    "categories": [
+     {
+      "key": "decor",
+      "label": "Decor and flowers"
+     }
+    ],
+    "primaryCity": "Port Harcourt",
+    "serviceAreas": [
+     "Lagos",
+     "Enugu"
+    ],
+    "priceFromNgn": 800000,
+    "verified": true,
+    "cover": "http://127.0.0.1:5167/qa-media/126a1378-40bb-4033-970e-980562dacca7.png",
+    "logo": null,
+    "packages": 0
+   },
+   {
+    "slug": "golden-hour-studios-qa",
+    "businessName": "Golden Hour Studios",
+    "tagline": "Warm, candid wedding and party photography",
+    "categories": [
+     {
+      "key": "photography_video",
+      "label": "Photography and video"
+     }
+    ],
+    "primaryCity": "Lagos",
+    "serviceAreas": [
+     "Abuja",
+     "Ibadan"
+    ],
+    "priceFromNgn": 350000,
+    "verified": true,
+    "cover": "http://127.0.0.1:5167/qa-media/68d2dcc7-e6e3-417f-bd9e-5b8d2f0467eb.png",
+    "logo": null,
+    "packages": 2
+   },
+   {
+    "slug": "ada-s-kitchen-qa",
+    "businessName": "Ada's Kitchen",
+    "tagline": "Party jollof, small chops and buffets for 50 to 1,000 guests",
+    "categories": [
+     {
+      "key": "catering",
+      "label": "Catering"
+     }
+    ],
+    "primaryCity": "Abuja",
+    "serviceAreas": [
+     "Lagos"
+    ],
+    "priceFromNgn": 4500,
+    "verified": false,
+    "cover": "http://127.0.0.1:5167/qa-media/2256897e-42eb-4c81-8dee-d2421224e8fc.png",
+    "logo": null,
+    "packages": 1
+   }
+  ],
+  "total": 4,
+  "page": 1,
+  "pages": 1,
+  "categories": [
+   {
+    "key": "venue",
+    "label": "Venues"
+   },
+   {
+    "key": "photography_video",
+    "label": "Photography and video"
+   },
+   {
+    "key": "catering",
+    "label": "Catering"
+   },
+   {
+    "key": "cakes_desserts",
+    "label": "Cakes and desserts"
+   },
+   {
+    "key": "decor",
+    "label": "Decor and flowers"
+   },
+   {
+    "key": "beauty",
+    "label": "Beauty and makeup"
+   },
+   {
+    "key": "fashion",
+    "label": "Fashion and tailoring"
+   },
+   {
+    "key": "planning",
+    "label": "Planning and coordination"
+   },
+   {
+    "key": "music_entertainment",
+    "label": "Music and entertainment"
+   },
+   {
+    "key": "mc_hosts",
+    "label": "MCs and hosts"
+   },
+   {
+    "key": "rentals",
+    "label": "Rentals"
+   },
+   {
+    "key": "stationery",
+    "label": "Stationery and printing"
+   },
+   {
+    "key": "transport",
+    "label": "Transport"
+   },
+   {
+    "key": "other",
+    "label": "Other services"
+   }
+  ],
+  "cities": [
+   "Abuja",
+   "Lagos",
+   "Port Harcourt"
+  ]
+ },
+ "page": {
+  "vendor": {
+   "slug": "lagos-lens-co-a70e5d",
+   "businessName": "Lagos Lens Co.",
+   "tagline": "Calm, candid photography for weddings, birthdays and launches",
+   "categories": [
+    {
+     "key": "photography_video",
+     "label": "Photography and video"
+    }
+   ],
+   "primaryCity": "Lagos",
+   "serviceAreas": [
+    "Abuja"
+   ],
+   "priceFromNgn": 250000,
+   "verified": true,
+   "cover": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png",
+   "logo": null,
+   "packages": [
+    {
+     "id": "6b1d38ddf450918f93a19252",
+     "name": "Half day",
+     "priceNgn": 250000,
+     "description": "Up to 6 hours of coverage",
+     "includes": [
+      "6 hours",
+      "150 edited photos",
+      "Online gallery"
+     ]
+    }
+   ],
+   "description": "We are a small Lagos studio photographing weddings, birthdays and product launches with a calm, documentary style. Every booking includes a planning call and an online gallery within two weeks.",
+   "services": [
+    "Photography",
+    "Videography"
+   ],
+   "contacts": {
+    "publicEmail": "hello@lagoslens.example.test",
+    "phone": "2348031234567",
+    "whatsapp": "2348031234567",
+    "website": ""
+   },
+   "socials": {
+    "instagram": "lagoslens",
+    "facebook": "",
+    "tiktok": "",
+    "x": ""
+   },
+   "portfolio": [
+    {
+     "id": "6b1d38edf450918f93a19255",
+     "url": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a1925a",
+     "url": "http://127.0.0.1:5167/qa-media/4d354e89-bc73-4da8-a515-7e828bd249a3.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a19261",
+     "url": "http://127.0.0.1:5167/qa-media/60abad2b-7654-4eee-9727-b55f58287de4.png",
+     "caption": ""
+    }
+   ],
+   "memberSince": "2026-12-12T12:08:38.338Z",
+   "isOwner": false
+  },
+  "reportReasons": [
+   {
+    "key": "fake_listing",
+    "label": "Fake or misleading listing"
+   },
+   {
+    "key": "wrong_photos",
+    "label": "Photos are not theirs"
+   },
+   {
+    "key": "scam_pricing",
+    "label": "Scam or suspicious payment request"
+   },
+   {
+    "key": "bad_contact",
+    "label": "Contact details do not work"
+   },
+   {
+    "key": "inappropriate",
+    "label": "Inappropriate content"
+   },
+   {
+    "key": "other",
+    "label": "Something else"
+   }
+  ]
+ },
+ "reviewList": {
+  "status": "approved",
+  "vendors": [
+   {
+    "id": "6b1d373ff450918f93a19225",
+    "slug": "golden-hour-studios-qa",
+    "businessName": "Golden Hour Studios",
+    "status": "approved",
+    "categories": [
+     "Photography and video"
+    ],
+    "primaryCity": "Lagos",
+    "submittedAt": "2026-12-12T11:59:59.495Z",
+    "verified": true,
+    "moderationHold": false,
+    "listing": {
+     "live": true,
+     "state": "paid",
+     "trialAvailable": false,
+     "trialEndsAt": null,
+     "paidThrough": "2027-01-11T11:59:59.495Z",
+     "visibleUntil": "2027-01-11T11:59:59.495Z",
+     "pausedAt": null,
+     "daysLeft": 30
+    },
+    "openReports": 0,
+    "updatedAt": "2026-12-12T12:15:26.809Z",
+    "cover": "http://127.0.0.1:5167/qa-media/68d2dcc7-e6e3-417f-bd9e-5b8d2f0467eb.png"
+   },
+   {
+    "id": "6b1d373ff450918f93a1922d",
+    "slug": "ada-s-kitchen-qa",
+    "businessName": "Ada's Kitchen",
+    "status": "approved",
+    "categories": [
+     "Catering"
+    ],
+    "primaryCity": "Abuja",
+    "submittedAt": "2026-12-12T11:59:59.568Z",
+    "verified": false,
+    "moderationHold": false,
+    "listing": {
+     "live": true,
+     "state": "paid",
+     "trialAvailable": false,
+     "trialEndsAt": null,
+     "paidThrough": "2027-01-11T11:59:59.568Z",
+     "visibleUntil": "2027-01-11T11:59:59.568Z",
+     "pausedAt": null,
+     "daysLeft": 30
+    },
+    "openReports": 0,
+    "updatedAt": "2026-12-12T11:59:59.576Z",
+    "cover": "http://127.0.0.1:5167/qa-media/2256897e-42eb-4c81-8dee-d2421224e8fc.png"
+   },
+   {
+    "id": "6b1d373ff450918f93a19234",
+    "slug": "bloom-lace-decor-qa",
+    "businessName": "Bloom & Lace Decor",
+    "status": "approved",
+    "categories": [
+     "Decor and flowers"
+    ],
+    "primaryCity": "Port Harcourt",
+    "submittedAt": "2026-12-12T11:59:59.631Z",
+    "verified": true,
+    "moderationHold": false,
+    "listing": {
+     "live": true,
+     "state": "paid",
+     "trialAvailable": false,
+     "trialEndsAt": null,
+     "paidThrough": "2027-01-11T11:59:59.631Z",
+     "visibleUntil": "2027-01-11T11:59:59.631Z",
+     "pausedAt": null,
+     "daysLeft": 30
+    },
+    "openReports": 0,
+    "updatedAt": "2026-12-12T11:59:59.639Z",
+    "cover": "http://127.0.0.1:5167/qa-media/126a1378-40bb-4033-970e-980562dacca7.png"
+   },
+   {
+    "id": "6b1d389af450918f93a19251",
+    "slug": "lagos-lens-co-a70e5d",
+    "businessName": "Lagos Lens Co.",
+    "status": "approved",
+    "categories": [
+     "Photography and video"
+    ],
+    "primaryCity": "Lagos",
+    "submittedAt": "2026-12-12T12:07:33.919Z",
+    "verified": true,
+    "moderationHold": false,
+    "listing": {
+     "live": true,
+     "state": "trial",
+     "trialAvailable": false,
+     "trialEndsAt": "2027-01-11T12:09:32.283Z",
+     "paidThrough": null,
+     "visibleUntil": "2027-01-11T12:09:32.283Z",
+     "pausedAt": null,
+     "daysLeft": 30
+    },
+    "openReports": 0,
+    "updatedAt": "2026-12-12T12:53:18.717Z",
+    "cover": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png"
+   }
+  ],
+  "totals": {
+   "approved": 4
+  },
+  "openReports": 0,
+  "trial": {
+   "slots": 50,
+   "left": 49
+  }
+ },
+ "detail": {
+  "vendor": {
+   "id": "6b1d389af450918f93a19251",
+   "slug": "lagos-lens-co-a70e5d",
+   "revision": 10,
+   "status": "approved",
+   "businessName": "Lagos Lens Co.",
+   "tagline": "Calm, candid photography for weddings, birthdays and launches",
+   "description": "We are a small Lagos studio photographing weddings, birthdays and product launches with a calm, documentary style. Every booking includes a planning call and an online gallery within two weeks.",
+   "categories": [
+    "photography_video"
+   ],
+   "services": [
+    "Photography",
+    "Videography"
+   ],
+   "primaryCity": "Lagos",
+   "serviceAreas": [
+    "Abuja"
+   ],
+   "priceFromNgn": 250000,
+   "contacts": {
+    "publicEmail": "hello@lagoslens.example.test",
+    "phone": "2348031234567",
+    "whatsapp": "2348031234567",
+    "website": ""
+   },
+   "socials": {
+    "instagram": "lagoslens",
+    "facebook": "",
+    "tiktok": "",
+    "x": ""
+   },
+   "logo": null,
+   "cover": null,
+   "portfolio": [
+    {
+     "id": "6b1d38edf450918f93a19255",
+     "url": "http://127.0.0.1:5167/qa-media/231b6199-4775-4d61-91e2-5282ca152858.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a1925a",
+     "url": "http://127.0.0.1:5167/qa-media/4d354e89-bc73-4da8-a515-7e828bd249a3.png",
+     "caption": ""
+    },
+    {
+     "id": "6b1d38edf450918f93a19261",
+     "url": "http://127.0.0.1:5167/qa-media/60abad2b-7654-4eee-9727-b55f58287de4.png",
+     "caption": ""
+    }
+   ],
+   "packages": [
+    {
+     "id": "6b1d38ddf450918f93a19252",
+     "name": "Half day",
+     "priceNgn": 250000,
+     "description": "Up to 6 hours of coverage",
+     "includes": [
+      "6 hours",
+      "150 edited photos",
+      "Online gallery"
+     ]
+    }
+   ],
+   "verification": {
+    "note": "Synthetic test vendor. CAC number available on request.",
+    "verified": true,
+    "checks": [
+     {
+      "key": "original_portfolio_samples",
+      "label": "Original portfolio samples",
+      "verified": true
+     },
+     {
+      "key": "business_or_identity_proof",
+      "label": "Business or identity proof",
+      "verified": true
+     },
+     {
+      "key": "active_website_or_social_profile",
+      "label": "Active website or social profile",
+      "verified": true
+     }
+    ]
+   },
+   "review": {
+    "note": "",
+    "submittedAt": "2026-12-12T12:07:33.919Z",
+    "approvedAt": "2026-12-12T12:08:38.338Z"
+   },
+   "listing": {
+    "live": true,
+    "state": "trial",
+    "trialAvailable": false,
+    "trialEndsAt": "2027-01-11T12:09:32.283Z",
+    "paidThrough": null,
+    "visibleUntil": "2027-01-11T12:09:32.283Z",
+    "pausedAt": null,
+    "daysLeft": 30
+   },
+   "moderationHold": false,
+   "setup": {
+    "checks": [
+     {
+      "label": "Business name and description",
+      "done": true
+     },
+     {
+      "label": "Category and services",
+      "done": true
+     },
+     {
+      "label": "Location",
+      "done": true
+     },
+     {
+      "label": "A way to contact you",
+      "done": true
+     },
+     {
+      "label": "At least 3 portfolio photos",
+      "done": true
+     }
+    ],
+    "ready": true,
+    "done": 5,
+    "total": 5
+   },
+   "stats": {
+    "views": 7,
+    "inquiries": 1
+   },
+   "activity": [
+    {
+     "at": "2026-12-12T12:09:32.283Z",
+     "by": "vendor",
+     "action": "Started the free 30-day listing",
+     "note": "No payment details were taken. Nothing is charged when it ends."
+    },
+    {
+     "at": "2026-12-12T12:08:38.378Z",
+     "by": "admin",
+     "action": "Approved; free listing slot 1 of 50 reserved",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:08:30.655Z",
+     "by": "admin",
+     "action": "Marked verified",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:07:33.927Z",
+     "by": "vendor",
+     "action": "Submitted for review",
+     "note": ""
+    },
+    {
+     "at": "2026-12-12T12:05:46.472Z",
+     "by": "vendor",
+     "action": "Vendor workspace created",
+     "note": ""
+    }
+   ],
+   "createdAt": "2026-12-12T12:05:46.522Z",
+   "updatedAt": "2026-12-12T12:53:18.717Z"
+  },
+  "owner": {
+   "email": "journey-qa@example.test",
+   "name": "Synthetic Event Owner",
+   "joinedAt": "2026-12-11T11:18:54.911Z"
+  },
+  "reports": [],
+  "payments": [],
+  "inquiries": 1,
+  "setup": {
+   "checks": [
+    {
+     "label": "Business name and description",
+     "done": true
+    },
+    {
+     "label": "Category and services",
+     "done": true
+    },
+    {
+     "label": "Location",
+     "done": true
+    },
+    {
+     "label": "A way to contact you",
+     "done": true
+    },
+    {
+     "label": "At least 3 portfolio photos",
+     "done": true
+    }
+   ],
+   "ready": true,
+   "done": 5,
+   "total": 5
+  }
+ },
+ "inquiries": {
+  "inquiries": [
+   {
+    "id": "6b1d39e0f450918f93a192d6",
+    "name": "Bisi Adeyemi",
+    "email": "bisi.planner@example.test",
+    "phone": "",
+    "eventType": "Wedding",
+    "eventDate": "2031-05-02",
+    "guests": 200,
+    "packageName": "Half day",
+    "message": "Hello! Are you free on 2 May 2031 for our wedding in Lekki? We would love the half day package.",
+    "status": "new",
+    "createdAt": "2026-12-12T12:11:12.136Z"
+   }
+  ],
+  "unread": 1
+ }
+}
