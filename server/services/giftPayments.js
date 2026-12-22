@@ -123,11 +123,13 @@ function assess(gift, transaction, expectedMode) {
   const charge = splitCharge(transaction);
   if (charge.status !== "ok" || charge.baseKobo !== gift.requestKobo) return { outcome: "held", reason: "Amount does not match the quote." };
   if (subaccountCodeOf(transaction) !== gift.subaccountCode) return { outcome: "held", reason: "The payment did not go to the couple's payout account." };
+  // Paystack sends some split numbers as text (in test mode, integration: "50000").
   const split = feesSplitOf(transaction);
-  if (!split || !Number.isSafeInteger(split.subaccount)) return { outcome: "held", reason: "Paystack did not report how the payment was split." };
-  if (split.subaccount !== gift.giftKobo) return { outcome: "held", reason: `The couple's share was ${split.subaccount / 100}, not the gift of ${gift.giftKobo / 100}.` };
-  return { outcome: "paid", feeKobo: Number.isSafeInteger(split.paystack) ? split.paystack : Number.isSafeInteger(transaction.fees) ? transaction.fees : undefined,
-    vowlinkShareKobo: Number.isSafeInteger(split.integration) ? split.integration : undefined, coupleShareKobo: split.subaccount };
+  const share = (value) => (Number.isSafeInteger(value) ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : undefined);
+  const couple = share(split?.subaccount);
+  if (couple === undefined) return { outcome: "held", reason: "Paystack did not report how the payment was split." };
+  if (couple !== gift.giftKobo) return { outcome: "held", reason: `The couple's share was ${couple / 100}, not the gift of ${gift.giftKobo / 100}.` };
+  return { outcome: "paid", feeKobo: share(split.paystack) ?? share(transaction.fees), vowlinkShareKobo: share(split.integration), coupleShareKobo: couple };
 }
 
 // Always asks Paystack's verify API, so a webhook body or a guest's request is never trusted on its own.

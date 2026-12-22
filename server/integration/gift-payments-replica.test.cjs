@@ -1,9 +1,9 @@
 // Real MongoDB (replica set) integration tests for online cash gifts with VowLink's 5%.
 // Run from server/: node --test integration/gift-payments-replica.test.cjs
 // Paystack is replaced by an in-process adapter that answers like Paystack test mode;
-// nothing leaves the machine. The adapter's split numbers follow Paystack's documented
-// fees_split shape. They are not yet confirmed against a real split payment, because
-// Paystack refused to create a test subaccount on 21 December 2026.
+// nothing leaves the machine. The adapter's numbers copy a real Paystack test-mode split
+// payment (22 December 2026): asked NGN 10,500 with a NGN 500 transaction charge, the guest
+// paid NGN 10,761.43 and the subaccount's share was exactly NGN 10,000.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -47,8 +47,10 @@ const transactionFor = (reference, overrides = {}) => {
   const fee = feeOn(c.amount);
   return { id: Math.floor(Math.random() * 1e9), reference, status: "success", domain: "test", currency: "NGN", channel: "card", paid_at: new Date().toISOString(),
     amount: c.amount + fee, requested_amount: c.amount, fees: fee, customer: { email: c.email }, metadata: { ...c.metadata },
-    subaccount: { subaccount_code: c.split.subaccount }, fees_split: { paystack: fee, integration: c.split.transactionCharge, subaccount: c.amount - c.split.transactionCharge,
-      params: { bearer: c.split.bearer, transaction_charge: String(c.split.transactionCharge), percentage_charge: "5" } }, ...overrides };
+    subaccount: { subaccount_code: c.split.subaccount }, // Shape seen on a real Paystack test split, 22 December 2026: integration arrives as text and
+    // the bearer is reported as "customer" because the account passes fees to customers.
+    fees_split: { paystack: fee, integration: String(c.split.transactionCharge), subaccount: c.amount - c.split.transactionCharge,
+      params: { bearer: "customer", transaction_charge: String(c.split.transactionCharge), percentage_charge: "5" } }, ...overrides };
 };
 const adapter = {
   configured: () => true, mode: () => "test", secret: () => SECRET,
