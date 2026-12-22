@@ -24,6 +24,7 @@ import Countdown from "../components/invitation/Countdown";
 import { WISHES_PAGE_SIZE, getUniqueWishes } from "../utils/invitationWishes";
 import WishWall from "../components/invitation/WishWall";
 import RegistrySection from "../components/invitation/RegistrySection";
+import { GiftReturnNotice } from "../components/gifts/SendGift";
 import RsvpModal from "../components/invitation/RsvpModal";
 import EventDetails from "../components/invitation/EventDetails";
 import ScheduleSection from "../components/invitation/ScheduleSection";
@@ -1137,6 +1138,7 @@ const InvitePage = ({ setThemePreference }) => {
       className={`invite-page min-h-screen relative ${isOpen ? "overflow-x-hidden" : "h-screen overflow-hidden"}`}
       style={{ background: "#070A13" }}
     >
+      <GiftReturnNotice />
       {showCheckInQr && (
         <div className="download-exclude fixed inset-0 z-90 flex items-end justify-center bg-black/65 px-4 pb-4 backdrop-blur-md sm:items-center sm:pb-0">
           <div className="w-full max-w-sm rounded-3xl border border-[#D8B76A]/25 bg-[#0D1220] p-5 text-white shadow-2xl">
@@ -2172,7 +2174,7 @@ const InvitePage = ({ setThemePreference }) => {
 
         {/* Gift Registry Section */}
         {invitation.userId?.registryEnabled && (
-          <RegistrySection invitation={invitation} />
+          <RegistrySection invitation={invitation} slug={slug} />
         )}
       </div>
 

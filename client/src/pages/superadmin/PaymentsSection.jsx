@@ -16,8 +16,8 @@ function Payments() {
   const set = useCallback((patch) => setParams(current => { const next = new URLSearchParams(current); for (const [k, v] of Object.entries(patch)) { if (v && v !== 'all') next.set(k, v); else next.delete(k) } if (!('page' in patch)) next.delete('page'); return next }, { replace: true }), [setParams])
   return <>
     <SectionHead eyebrow="Super Admin" title="Payments" intro="Read-only view of every payment. Refunds are issued in the Paystack dashboard and recorded here; nothing on this page moves money." />
-    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention']]} /></div>
-    {view === 'attention' ? <Attention /> : <Ledger params={params} set={set} />}
+    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention'], ['gifts', 'Gift commission']]} /></div>
+    {view === 'attention' ? <Attention /> : view === 'gifts' ? <GiftCommission params={params} set={set} /> : <Ledger params={params} set={set} />}
   </>
 }
 
@@ -142,5 +142,45 @@ function PaymentDetail({ reference, can }) {
       </section>
     </div>
     <section className="event-panel"><h2>Admin history</h2><AuditTrail entries={p.audit} /></section>
+  </>
+}
+
+// Online cash gifts: VowLink keeps 5% on top of each gift; the couple receives the gift itself.
+function GiftCommission({ params, set }) {
+  const from = params.get('from') || '', to = params.get('to') || ''
+  const { data, error, loading, reload } = useAdminData('/admin/gifts', { from: from || undefined, to: to || undefined }, { title: 'Could not load gift commission' })
+  const owner = (row, detail) => <Link className="sa-row-link" to={`/super-admin/users/${row.ownerUserId}`}><strong>{row.kind === 'event' ? 'Event' : 'Original wedding'}</strong>{detail && <small>{detail}</small>}</Link>
+  return <>
+    <div className="list-toolbar sa-toolbar"><div className="filter-row sa-filters">
+      <label className="select-field sa-select"><span>From</span><input type="date" value={from} onChange={event => set({ from: event.target.value, view: 'gifts' })} /></label>
+      <label className="select-field sa-select"><span>To</span><input type="date" value={to} onChange={event => set({ to: event.target.value, view: 'gifts' })} /></label>
+    </div></div>
+    {!data && !error && <Loading />}
+    {!data && error && <Failed retry={reload} />}
+    {data && <div className={loading ? 'is-refreshing' : undefined} style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <p className="sa-footnote"><Icon icon="lucide:info" aria-hidden="true" />Online gifts are {data.enabled ? 'on' : 'off'}{data.mode ? ` · Paystack ${data.mode} mode` : ''}. Paystack's own fee is paid by the guest and is not VowLink income.</p>
+      <div className="sa-tiles is-compact">
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>VowLink commission</small><strong>{naira(data.totals.commissionNgn)}</strong><em>{number(data.totals.gifts)} paid gifts</em></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paid to couples</small><strong>{naira(data.totals.giftsNgn)}</strong></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paystack fees (paid by guests)</small><strong>{naira(data.totals.paystackFeesNgn)}</strong></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Held for checking</small><strong>{number(data.held.length)}</strong></span></div>
+      </div>
+      {data.held.length > 0 && <><h3 className="sa-group-title">Held for checking</h3>
+        <div className="sa-table-wrap surface"><table className="sa-table">
+          <thead><tr><th scope="col">Reference</th><th scope="col">Owner</th><th scope="col" className="is-num">Gift</th><th scope="col" className="is-num">Paid</th><th scope="col">Reason</th></tr></thead>
+          <tbody>{data.held.map(row => <tr key={row.reference}><td><strong>{row.reference}</strong><small>{row.mode} · {dateTime(row.paidAt)}</small></td><td>{owner(row)}</td><td className="is-num">{naira(row.giftNgn)}</td><td className="is-num">{naira(row.paidNgn)}</td><td><Chip tone="is-warning">{label(row.reason || 'check')}</Chip></td></tr>)}</tbody></table></div></>}
+      <h3 className="sa-group-title">By day</h3>
+      {data.byDay.length === 0 ? <Empty icon="lucide:gift">No paid gifts in this range.</Empty> : <div className="sa-table-wrap surface"><table className="sa-table">
+        <thead><tr><th scope="col">Day</th><th scope="col" className="is-num">Gifts</th><th scope="col" className="is-num">To couples</th><th scope="col" className="is-num">Commission</th></tr></thead>
+        <tbody>{data.byDay.map(row => <tr key={row.day}><td>{shortDate(row.day)}</td><td className="is-num">{number(row.gifts)}</td><td className="is-num">{naira(row.giftsNgn)}</td><td className="is-num">{naira(row.commissionNgn)}</td></tr>)}</tbody></table></div>}
+      {data.byEvent.length > 0 && <><h3 className="sa-group-title">By event</h3>
+        <div className="sa-table-wrap surface"><table className="sa-table">
+          <thead><tr><th scope="col">Event</th><th scope="col" className="is-num">Gifts</th><th scope="col" className="is-num">To couple</th><th scope="col" className="is-num">Commission</th></tr></thead>
+          <tbody>{data.byEvent.map(row => <tr key={`${row.kind}-${row.workspaceId || row.ownerUserId}`}><td>{owner(row, row.workspaceId ? `Workspace …${row.workspaceId.slice(-6)} · owner account` : 'Owner account')}</td><td className="is-num">{number(row.gifts)}</td><td className="is-num">{naira(row.giftsNgn)}</td><td className="is-num">{naira(row.commissionNgn)}</td></tr>)}</tbody></table></div></>}
+      {data.refunded.length > 0 && <><h3 className="sa-group-title">Refunded</h3>
+        <div className="sa-table-wrap surface"><table className="sa-table">
+          <thead><tr><th scope="col">Reference</th><th scope="col" className="is-num">Gift</th><th scope="col" className="is-num">Refunded</th><th scope="col">Date</th></tr></thead>
+          <tbody>{data.refunded.map(row => <tr key={row.reference}><td>{row.reference}</td><td className="is-num">{naira(row.giftNgn)}</td><td className="is-num">{naira(row.refundedNgn)}</td><td>{shortDate(row.refundedAt)}</td></tr>)}</tbody></table></div></>}
+    </div>}
   </>
 }

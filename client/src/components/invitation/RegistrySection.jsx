@@ -1,9 +1,12 @@
 import { Icon } from "@iconify/react";
 
 import { toast } from "../../utils/toast";
+import SendGift from "../gifts/SendGift";
 
+// With online gifts live the server leaves the account number out and sends onlineGifts.
 const RegistrySection = ({
   invitation,
+  slug,
 }) => (
   <section className="invite-section px-4 sm:px-6 py-16 text-center bg-[#090D19] relative z-10 border-t border-white/5 flex flex-col items-center download-exclude">
     <p className="text-xs uppercase tracking-[0.35em] text-[#D8B76A] mb-3 font-semibold">
@@ -79,6 +82,11 @@ const RegistrySection = ({
         </div>
       )}
 
+      {invitation.userId?.onlineGifts && slug && (
+        <SendGift target={{ kind: "wedding", token: slug }} offer={invitation.userId.onlineGifts} />
+      )}
+
+      {invitation.userId?.registryAccountNumber && (
       <div className="space-y-3 pt-4 border-t border-white/5">
         <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white/50">
           <Icon icon="lucide:copy-check" className="h-4 w-4" />
@@ -90,6 +98,7 @@ const RegistrySection = ({
           app.
         </p>
       </div>
+      )}
     </div>
   </section>
 );

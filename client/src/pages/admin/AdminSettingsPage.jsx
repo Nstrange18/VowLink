@@ -1,4 +1,5 @@
 import SettingsTabGuide from "../../components/settings/SettingsTabGuide";
+import OnlineGiftsPanel from "../../components/gifts/OnlineGiftsPanel";
 import { confirmDialog } from "../../components/ui/alert-dialog";
 import WeddingStatusPanel from "../../components/admin/WeddingStatusPanel";
 import WeddingFAQEditor from "../../components/settings/WeddingFAQEditor";
@@ -1392,6 +1393,9 @@ const AdminSettingsPageContent = () => {
                         </div>
                       </div>
                     )}
+
+                    {/* Online gifts through Paystack (December 2026): payout account, switch and gifts received. */}
+                    <OnlineGiftsPanel scope={{ kind: "wedding" }} onOnlineChange={(enabled) => { if (enabled) setRegistryEnabled(true); }} />
 
                     {/* Recent Cash Gifts History */}
                     {registryEnabled && (
