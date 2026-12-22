@@ -46,6 +46,7 @@ before(async () => {
   const app = express();
   app.use(express.json({ limit: "2mb" }));
   app.use("/auth", require("../routes/authRoutes"));
+  app.use("/accounts", require("../routes/accountRoutes"));
   app.use("/invitations", require("../routes/invitationRoutes"));
   // Each synthetic guest replies from its own address, so the per-IP RSVP limit is not hit.
   app.set("trust proxy", true);
@@ -697,4 +698,61 @@ test("guests sharing one network can all reply, while one invitation is still li
   for (const id of ids) assert.equal((await reply(id)).status, 400, "each invitation has its own allowance");
   for (let attempt = 0; attempt < 4; attempt++) assert.equal((await reply(ids[0])).status, 400);
   assert.equal((await reply(ids[0])).status, 429);
+});
+
+test("deleting an account erases its events' guests, replies and photos, and keeps payment records", async () => {
+  const bcrypt = require("bcryptjs"), oid = () => new mongoose.Types.ObjectId();
+  const media = require("../services/mediaStorage"), removed = [];
+  const models = Object.fromEntries(["EventWorkspace", "WorkspaceInvitation", "RSVP", "LegacyPlanPurchase", "ModerationCase"].map((name) => [name, require(`../models/${name}`)]));
+  const { EventWorkspace, WorkspaceInvitation, RSVP, LegacyPlanPurchase, ModerationCase } = models;
+  await Promise.all(Object.values(models).map((model) => model.init()));
+  process.env.CLOUDINARY_CLOUD_NAME = "synthetic";
+  const url = (folder) => `https://res.cloudinary.com/synthetic/image/upload/v1/${folder}.jpg`;
+  const other = await couple("keeps@example.test", { galleryPhotos: [url("vowlink/couples/shared")] });
+  const owner = await couple("erase@example.test", { password: await bcrypt.hash("Synthetic123!", 4) });
+  await User.updateOne({ _id: owner._id }, { $set: {
+    galleryPhotos: [url("vowlink/couples/older"), url("vowlink/couples/shared"), url(`vowlink/couples/${other._id}/gallery/theirs`), url("vowlink/vendors/portfolio")],
+    mediaUploads: [{ url: url("x"), storageId: "synthetic-music", kind: "audio", purpose: "music" }] } });
+  // Two events: one ordinary, one an admin has restricted (kept as evidence).
+  const event = (title, extra = {}) => EventWorkspace.collection.insertOne({ _id: oid(), ownerUserId: owner._id, type: "birthday", dataSource: "workspace", shared: { title },
+    gallery: { photos: [{ url: url("g"), storageId: `synthetic-${title}` }] }, gifts: { enabled: true }, invitationSettings: { published: true }, ...extra }).then((result) => result.insertedId);
+  const open = await event("open"), held = await event("held", { adminRestriction: { restricted: true, at: new Date() } });
+  for (const workspaceId of [open, held]) {
+    await WorkspaceInvitation.collection.insertOne({ workspaceId, userId: owner._id, guestName: "Synthetic guest", slug: String(oid()), creationKey: String(oid()) });
+    await RSVP.collection.insertOne({ workspaceId, invitationId: oid(), guestName: "Synthetic guest", phone: "+2340000000000" });
+  }
+  await LegacyPlanPurchase.create({ userId: owner._id, reference: "synthetic-kept", kind: "first", tier: "pro", amountKobo: 500000, pricingVersion: "synthetic", verifiedVia: "verify" });
+  let broken = true;
+  media.setMediaStorage({ async destroy(id) { if (broken) throw new Error("Synthetic storage failure"); removed.push(id); } });
+  const remove = () => as(request(server).delete("/auth/delete-account"), owner).send({ confirmPassword: "Synthetic123!" });
+  try {
+    assert.equal((await remove()).status, 502, "a storage failure leaves the account to be deleted again");
+    assert.ok(await User.findById(owner._id));
+    assert.equal(await WorkspaceInvitation.countDocuments({ workspaceId: open }), 1);
+    broken = false;
+    assert.equal((await remove()).status, 200);
+  } finally { media.setMediaStorage(null); }
+  assert.deepEqual(removed.sort(), ["synthetic-music", "synthetic-open", "vowlink/couples/older"], "only this account's own files");
+  assert.equal(await User.findById(owner._id), null);
+  assert.equal(await WorkspaceInvitation.countDocuments({ workspaceId: open }), 0);
+  assert.equal(await RSVP.countDocuments({ workspaceId: open }), 0);
+  const shell = await EventWorkspace.collection.findOne({ _id: open });
+  assert.equal(shell.gallery, undefined); assert.equal(shell.gifts, undefined); assert.equal(shell.invitationSettings.published, false);
+  assert.equal(await WorkspaceInvitation.countDocuments({ workspaceId: held }), 1);
+  assert.equal(await RSVP.countDocuments({ workspaceId: held }), 1);
+  assert.equal(await LegacyPlanPurchase.countDocuments({ reference: "synthetic-kept" }), 1);
+  assert.ok(await User.findById(other._id));
+});
+
+test("an event-only account can delete itself with its password; staff accounts cannot", async () => {
+  const bcrypt = require("bcryptjs"), password = await bcrypt.hash("Synthetic123!", 4);
+  const account = (email, extra = {}) => User.create({ email, password, displayName: "Organizer", accountMode: "events", ...extra });
+  const organizer = await account("events-only@example.test"), staff = await account("staff-delete@example.test", { role: "admin", adminRoles: ["support"] });
+  const remove = (user, confirmPassword) => as(request(server).delete("/accounts"), user).send({ confirmPassword });
+  assert.equal((await remove(organizer, "wrong")).status, 400);
+  assert.equal((await remove(organizer)).status, 400);
+  assert.equal((await remove(staff, "Synthetic123!")).status, 409);
+  assert.equal((await remove(organizer, "Synthetic123!")).status, 200);
+  assert.equal(await User.findById(organizer._id), null);
+  assert.ok(await User.findById(staff._id));
 });

@@ -205,7 +205,7 @@ const SuperAdminDashboardPage = () => {
               <h2 className="font-serif text-xl text-white">Delete Couple Account?</h2>
             </div>
             <p className="text-sm leading-relaxed text-white/60">
-              This will permanently delete this couple workspace, invitations, and RSVP records. Type the account's email to confirm.
+              This will permanently delete this account with its invitations, guest lists, replies and photos, including its events. Payment records are kept. Type the account's email to confirm.
             </p>
             <label className="block text-xs text-white/60">Account email ({couples.find((c) => c._id === coupleToDelete)?.email})
               <input type="email" value={deleteConfirmEmail} onChange={(e) => setDeleteConfirmEmail(e.target.value)} autoComplete="off"

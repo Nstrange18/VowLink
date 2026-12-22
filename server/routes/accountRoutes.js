@@ -5,8 +5,26 @@ const { protect } = require("../middleware/auth");
 const { validateIdentityRegistration } = require("../utils/eventContracts");
 const { accountPublic, accountSession } = require("../utils/accountSession");
 const { welcomeState } = require("../utils/welcomeTour");
+const { eraseAccount } = require("../services/accountDeletion");
 const router = express.Router();
 const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false });
+// Guards the password check against guessing from a signed-in device.
+const deleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: (req) => String(req.user.id), standardHeaders: true, legacyHeaders: false, message: { message: "Too many attempts. Please wait 15 minutes and try again." } });
+// Account deletion for any account, including event-only ones.
+router.delete("/", protect, deleteLimiter, async (req, res) => {
+  try {
+    const { confirmPassword } = req.body || {};
+    if (typeof confirmPassword !== "string" || !confirmPassword) return res.status(400).json({ message: "Please enter your password to confirm account deletion." });
+    const user = await require("../models/User").findById(req.user.id).select("password role").lean();
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (user.role === "admin") return res.status(409).json({ message: "Staff accounts cannot be deleted here." });
+    if (!(await bcrypt.compare(confirmPassword, user.password))) return res.status(400).json({ message: "Incorrect password. Account deletion canceled." });
+    await eraseAccount(user._id);
+    return res.json({ message: "Your VowLink account has been successfully deleted." });
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.status ? error.message : "Failed to delete account" });
+  }
+});
 router.post("/register", registerLimiter, async (req, res) => {
   try {
     const input = await validateIdentityRegistration(req.body);

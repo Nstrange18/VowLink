@@ -1,3 +1,4 @@
+const { eraseAccount } = require("../services/accountDeletion");
 const express = require("express");
 const User = require("../models/User");
 const Inquiry = require("../models/Inquiry");
@@ -62,20 +63,13 @@ router.delete("/couples/:id", requirePermission("roles.manage"), async (req, res
       return res.status(400).json({ message: "Type the account's email to confirm permanent deletion.", code: "CONFIRMATION_REQUIRED" });
     }
 
-    await Inquiry.deleteMany({ user: userId });
-
-    const invitations = await Invitation.find({ userId });
-    const invitationIds = invitations.map((inv) => inv._id);
-
-    await RSVP.deleteMany({ invitationId: { $in: invitationIds } });
-    await Invitation.deleteMany({ userId });
-    await User.findByIdAndDelete(userId);
+    const erased = await eraseAccount(userId);
     await audit.record(req.admin, { action: "user.delete_legacy", targetType: "user", targetId: userId, summary: `Permanently deleted wedding account ${user.email}`,
-      reason: typeof req.body?.reason === "string" ? req.body.reason.slice(0, 500) : "", before: { email: user.email, invitations: invitationIds.length } });
+      reason: typeof req.body?.reason === "string" ? req.body.reason.slice(0, 500) : "", before: { email: user.email, ...erased } });
 
-    res.status(200).json({ message: "Couple account, invitations, RSVPs, and logs successfully deleted." });
+    res.status(200).json({ message: "Couple account, guest lists, replies and photos deleted. Payment records are kept." });
   } catch (error) {
-    res.status(500).json({ message: "Failed to delete couple account", error: error.message });
+    res.status(error.status || 500).json({ message: error.status ? error.message : "Failed to delete couple account" });
   }
 });
 

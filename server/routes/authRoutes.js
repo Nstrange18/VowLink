@@ -14,6 +14,7 @@ const axios = require("axios");
 const { splitCharge } = require("../utils/paystackAmount");
 const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, legacyPlanQuote } = require("../utils/planPricing");
 const { applyLegacyPlanPayment } = require("../services/legacyPlanPayments");
+const { eraseAccount } = require("../services/accountDeletion");
 const cloudinary = require("cloudinary").v2;
 const mongoose = require("mongoose");
 const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
@@ -1044,23 +1045,12 @@ router.delete("/delete-account", protect, async (req, res) => {
       return res.status(400).json({ message: "Incorrect password. Account deletion canceled." });
     }
 
-    // Cascade delete invitations and RSVPs
-    const Invitation = require("../models/Invitation");
-    const RSVP = require("../models/RSVP");
-
-    const invitations = await Invitation.find({ userId: user._id });
-    const invitationIds = invitations.map(i => i._id);
-
-    // Delete related RSVPs
-    await RSVP.deleteMany({ invitationId: { $in: invitationIds } });
-    // Delete related Invitations
-    await Invitation.deleteMany({ userId: user._id });
-    // Delete User
-    await User.findByIdAndDelete(user._id);
+    // Guest lists, replies and photos are erased for good; payment records are kept.
+    await eraseAccount(user._id);
 
     res.status(200).json({ message: "Your VowLink account has been successfully deleted." });
   } catch (error) {
-    res.status(500).json({ message: "Failed to delete account", error: error.message });
+    res.status(error.status || 500).json({ message: error.status ? error.message : "Failed to delete account" });
   }
 });
 

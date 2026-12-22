@@ -1719,8 +1719,9 @@ const AdminSettingsPageContent = () => {
                       9. Danger Zone
                     </h3>
                     <p className="text-[10px] text-red-200/50 mt-1 max-w-xs leading-relaxed">
-                      Permanently purge your VowLink account, invitations, and
-                      guest RSVPs. This action is irreversible.
+                      Permanently delete your account, invitations, guest lists,
+                      replies and photos, including your events. Payment records
+                      are kept. This cannot be undone.
                     </p>
                   </div>
 

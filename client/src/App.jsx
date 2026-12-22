@@ -34,6 +34,7 @@ const AdminRsvpsPage = lazy(() => import('./pages/admin/AdminRsvpsPage'))
 const SignupPage = lazy(() => import('./pages/admin/SignupPage'))
 const IdentitySignupPage = lazy(() => import('./pages/events/IdentitySignupPage'))
 const EventsPage = lazy(() => import('./pages/events/EventsPage'))
+const EventAccountPage = lazy(() => import('./pages/events/EventAccountPage'))
 const EventSetupPage = lazy(() => import('./pages/events/EventSetupPage'))
 const EventManagementPage = lazy(() => import('./pages/events/EventManagementPage'))
 const VendorWorkspacePage = lazy(() => import('./pages/vendors/VendorWorkspacePage'))
@@ -230,6 +231,7 @@ function AppContent() {
         <Route path="/signup" element={<IdentitySignupPage />} />
         <Route path="/signup/wedding" element={<SignupPage />} />
         <Route path="/events" element={<EventsPage />} />
+        <Route path="/events/account" element={<EventAccountPage />} />
         <Route path="/events/:id/setup" element={<EventSetupPage />} />
         <Route path="/events/:id/check-in-mode" element={<EventCheckInModePage />} />
         <Route path="/events/:id" element={<EventManagementPage />} />

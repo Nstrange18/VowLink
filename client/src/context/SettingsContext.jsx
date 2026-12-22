@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { toast } from "../utils/toast";
+import { confirmDialog } from "../components/ui/alert-dialog";
 import api from "../utils/api";
 import { settingsSchema } from "../utils/schemas";
 import { WEDDING_COLORS, isHexColor } from "../components/ColorPicker";
@@ -460,12 +461,22 @@ export const SettingsProvider = ({ children }) => {
       return;
     }
 
+    const approved = await confirmDialog({
+      title: "Delete your account for good?",
+      description: "Your invitations, guest lists, replies and photos will be removed, including your events, and guest links will stop working. This cannot be undone.",
+      confirmLabel: "Delete my account",
+      cancelLabel: "Keep my account",
+      tone: "danger",
+    });
+    if (!approved) return;
+
     try {
       setSubmittingDelete(true);
       await api.delete("/auth/delete-account", { data: { confirmPassword: deletePassword } });
       toast.success("Your account has been deleted. Goodbye!");
 
       localStorage.removeItem("token");
+      localStorage.removeItem("refreshToken");
       localStorage.removeItem("user");
 
       navigate("/");

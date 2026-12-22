@@ -389,6 +389,14 @@ function AccountMenu({ workspace, onSignOut }) {
               <span>Super Admin</span>
             </Link>
           )}
+          <Link
+            className="menu-item"
+            to={user?.accountMode === "events" ? "/events/account" : "/admin/settings"}
+            onClick={() => close()}
+          >
+            <Icon icon="lucide:user-cog" aria-hidden="true" />
+            <span>Account settings</span>
+          </Link>
           <a
             className="menu-item"
             href={`mailto:${SUPPORT_EMAIL}?subject=VowLink%20support%20request`}
