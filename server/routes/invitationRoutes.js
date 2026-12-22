@@ -248,7 +248,7 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
-const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign guestPage weddingLifecycle";
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryOnlineGifts registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign guestPage weddingLifecycle";
 router.get("/slug/:slug", async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
@@ -296,6 +296,14 @@ router.get("/slug/:slug", async (req, res) => {
       if (lifecycle.state === "cancelled") publicInvitation.userId.registryEnabled = false;
       if (!publicInvitation.userId.registryEnabled) {
         for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber", "registryNotes", "honeymoonFundTarget", "honeymoonFundCurrent"]) delete publicInvitation.userId[field];
+      }
+      // Online gifts live: guests give through checkout, so the account number is not shown.
+      const gifts = require("../services/giftPayments");
+      const online = publicInvitation.userId.registryEnabled && await gifts.weddingOnline(source.userId);
+      delete publicInvitation.userId.registryOnlineGifts;
+      if (online) {
+        for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber"]) delete publicInvitation.userId[field];
+        publicInvitation.userId.onlineGifts = gifts.guestOffer();
       }
     }
     res.status(200).json({ ...publicInvitation, hasRSVPed: Boolean(rsvp),

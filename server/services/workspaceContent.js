@@ -31,7 +31,7 @@ function contentView(event) {
     faq: { enabled: Boolean(event.faq?.enabled), items: (event.faq?.items || []).map(({ question, answer }) => ({ question, answer })) },
     wishes: { enabled: Boolean(event.wishes?.enabled), requireApproval: event.wishes?.requireApproval !== false },
     gallery: { photos, maxPhotos: galleryLimit(event), ...gallerySettings(event) },
-    gifts: { enabled: Boolean(event.gifts?.enabled), note: event.gifts?.note || "", bankName: event.gifts?.bankName || "", accountName: event.gifts?.accountName || "", accountNumber: event.gifts?.accountNumber || "" },
+    gifts: { enabled: Boolean(event.gifts?.enabled), online: Boolean(event.gifts?.online), note: event.gifts?.note || "", bankName: event.gifts?.bankName || "", accountName: event.gifts?.accountName || "", accountNumber: event.gifts?.accountNumber || "" },
     features: featureMap(event),
   };
 }
@@ -63,10 +63,12 @@ async function saveFaq(accountId, id, input) {
 async function saveGifts(accountId, id, input) {
   only(input, ["revision", "enabled", "note", "bankName", "accountName", "accountNumber"]); revision(input.revision);
   const { revision: _revision, ...values } = input;
-  const gifts = parseGifts(values);
   const event = await ready(accountId, id);
+  const online = Boolean(event.gifts?.online);
+  const gifts = parseGifts(values, { online });
   requireFeature(event, "gifts");
-  event.gifts = gifts;
+  // The online switch is kept; it changes only through its own route.
+  event.gifts = { ...gifts, ...(online ? { online } : {}) };
   return saveRevisioned(event, input.revision);
 }
 async function saveWishSettings(accountId, id, input) {
@@ -117,6 +119,16 @@ async function publicWishes(event) {
   return records.filter(({ item }) => approvalRequired ? item.wishStatus === "approved" : !["hidden", "removed"].includes(item.wishStatus))
     .slice(0, WISH_WALL_LIMIT).map(({ item, guestName }) => ({ guestName, message: item.message, createdAt: item.updatedAt }));
 }
+// Bank details are guest-facing gift instructions the organizer chose to publish. With online
+// gifts live, guests give through checkout and the account number is not shown (owner decision,
+// 21 December 2026).
+async function publicGifts(event) {
+  if (!event.gifts?.enabled) return null;
+  const gifts = require("./giftPayments");
+  if (await gifts.eventOnline(event)) return { note: event.gifts.note || "", online: gifts.guestOffer() };
+  if (!event.gifts.note && !event.gifts.accountNumber) return null; // online gifts only, and they are not available now
+  return { note: event.gifts.note || "", ...(event.gifts.accountNumber ? { bankName: event.gifts.bankName, accountName: event.gifts.accountName, accountNumber: event.gifts.accountNumber } : {}) };
+}
 // Guest-facing content. Only explicit, allowlisted fields; no IDs or storage keys.
 async function publicContent(event) {
   const features = featureMap(event);
@@ -127,8 +139,7 @@ async function publicContent(event) {
     gallery: features.gallery.available && event.gallery?.hidden !== true && event.gallery?.photos?.length ? event.gallery.photos.map((photo) => ({ url: photo.url, caption: photo.caption || "" })) : [],
     gallerySection: (({ heading, subheading, layout, defaultHeading }) => ({ heading: heading || defaultHeading, subheading, layout }))(gallerySettings(event)),
     wishes: await publicWishes(event),
-    // Bank details are guest-facing gift instructions the organizer chose to publish.
-    gifts: event.gifts?.enabled ? { note: event.gifts.note || "", ...(event.gifts.accountNumber ? { bankName: event.gifts.bankName, accountName: event.gifts.accountName, accountNumber: event.gifts.accountNumber } : {}) } : null,
+    gifts: await publicGifts(event),
   };
 }
 

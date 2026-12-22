@@ -54,10 +54,13 @@ const GALLERY_HEADINGS = Object.freeze({ wedding: "Our Memories", anniversary: "
   corporate: "Event Highlights", graduation: "Moments to Remember", religious: "Moments of Grace", dinner: "Evening Highlights", party: "Party Highlights", social: "Highlights" });
 const galleryHeading = (type) => GALLERY_HEADINGS[type] || "Gallery";
 
-// Guest-facing gift instructions (bank transfer details and a note). Display
-// only: VowLink takes no payment, holds no balance and sends no payout here.
+// Guest-facing gift instructions (bank transfer details and a note). With online gifts on,
+// guests pay through Paystack checkout instead, Paystack pays the couple directly, and the
+// bank details are no longer shown to guests (services/giftPayments.js).
 const giftsSchema = new mongoose.Schema({
   enabled: { type: Boolean, default: false },
+  // Set only through the online gifts switch, which needs a payout account first.
+  online: { type: Boolean },
   note: { type: String, trim: true, maxlength: 1000, default: "" },
   bankName: { type: String, trim: true, maxlength: 120, default: "" },
   accountName: { type: String, trim: true, maxlength: 160, default: "" },
@@ -92,13 +95,14 @@ function parseSchedule(items) {
       description: optionalText(item.description, SCHEDULE_LIMITS.description, "schedule description") };
   }));
 }
-function parseGifts(value) {
+// online: whether online gifts are on for this event, so a section can rely on them alone.
+function parseGifts(value, { online = false } = {}) {
   if (!isObject(value) || Object.keys(value).some((key) => !["enabled", "note", "bankName", "accountName", "accountNumber"].includes(key)) || typeof value.enabled !== "boolean") throw fail("Check the gift details.");
   const gifts = { enabled: value.enabled, note: optionalText(value.note, 1000, "gift note"), bankName: optionalText(value.bankName, 120, "bank name"),
     accountName: optionalText(value.accountName, 160, "account name"), accountNumber: optionalText(value.accountNumber, 20, "account number") };
   if (gifts.accountNumber && !/^[0-9 -]{6,20}$/.test(gifts.accountNumber)) throw fail("Account numbers may contain digits, spaces and dashes only.");
   if ([gifts.bankName, gifts.accountName, gifts.accountNumber].some(Boolean) && ![gifts.bankName, gifts.accountName, gifts.accountNumber].every(Boolean)) throw fail("Enter the bank name, account name and account number together, or leave all three empty.");
-  if (gifts.enabled && !gifts.note && !gifts.accountNumber) throw fail("Add a gift note or bank details before showing gifts.");
+  if (gifts.enabled && !online && !gifts.note && !gifts.accountNumber) throw fail("Add a gift note or bank details before showing gifts.");
   return gifts;
 }
 // Schedules saved before these rules can hold an end before its start, or a 1:00 AM moment
