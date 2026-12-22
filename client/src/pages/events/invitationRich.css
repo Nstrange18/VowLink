@@ -25,3 +25,4 @@
 /* Corporate Editorial: a lit, raised plate. */
 .is-rich.event-template-corporate-editorial .f-plate { position:relative; box-shadow:0 calc(12 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .28); }
 .is-rich.event-template-corporate-editorial .f-plate::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(135deg, rgba(255, 255, 255, .2), transparent 42%, rgba(0, 0, 0, .18)); }
+.is-rich.event-template-paper-cut .f-foot { text-shadow:0 1px 3px rgba(40, 20, 10, .6); }
