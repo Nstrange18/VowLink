@@ -261,6 +261,10 @@ test("invitation photo upload is owner-only, survives design saves, replaces cle
   assert.equal(response.body.settings.photo.url, first);
   assert.equal(response.body.settings.photoPlacement, "portrait");
   assert.equal((await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "x", published: false, rsvpDeadline: null, revision: response.body.event.revision, photoPlacement: "background" })).status, 400);
+  // The photo can also sit behind the whole page, as on the original VowLink; it is a choice, never required.
+  response = await as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "Celebrate.", published: false, rsvpDeadline: null, revision: response.body.event.revision, photoPlacement: "backdrop" });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.settings.photoPlacement, "backdrop");
   // Openings: an unchosen one is only suggested on a draft, a saved choice sticks, unknown ones are refused.
   const design = (extra, revision) => as(request(server).put(`/events/${event._id}/invitation`), token).send({ template: "laurel", accent: "#1f7a72", message: "Celebrate.", published: false, rsvpDeadline: null, photoPlacement: "portrait", revision, ...extra });
   assert.equal((await design({ opening: "fireworks" }, response.body.event.revision)).status, 400);

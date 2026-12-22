@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { persona } from './eventCatalog'
 import EventArt from './EventArt'
 import { templateOf } from './invitationTemplates'
@@ -13,7 +13,10 @@ const spread = (count, seed) => Array.from({ length: count }, (_, i) => {
 })
 const PIECES = { floral: spread(9, 3), atelier: spread(16, 7), confetti: spread(20, 11), sanctuary: spread(8, 5), laurel: spread(8, 9), 'modern-romance': spread(9, 4), 'royal-heritage': spread(14, 6) }
 
-export default function InvitationScene({ event, template = 'minimalist' }) {
+// `photo` is the organizer's picture when they chose to show it behind the page (the original VowLink look).
+export default function InvitationScene({ event, template = 'minimalist', photo = '' }) {
+  const [broken, setBroken] = useState('')
+  const backdrop = photo && broken !== photo ? photo : ''
   const root = useRef(null)
   // Rest the animation while the hero is scrolled away.
   useEffect(() => {
@@ -23,9 +26,10 @@ export default function InvitationScene({ event, template = 'minimalist' }) {
     return () => observer.disconnect()
   }, [])
   const florals = persona(event.type) === 'wedding' && ['floral', 'minimalist'].includes(template)
-  return <div ref={root} className={`invite-scene is-${template}${florals ? ' has-florals' : ''}`} aria-hidden="true">
+  return <div ref={root} className={`invite-scene is-${template}${backdrop ? ' has-photo' : ''}${florals ? ' has-florals' : ''}`} aria-hidden="true">
     {florals && <EventArt event={event} />}
     {templateOf(template).original?.background && <span className="scene-original" style={{ backgroundImage: `url("${templateOf(template).original.background}")` }} />}
+    {backdrop && <><img className="scene-photo" src={backdrop} alt="" referrerPolicy="no-referrer" decoding="async" data-no-fallback onError={() => setBroken(photo)} /><span className="scene-veil" /></>}
     <span className="scene-light" />
     {template === 'sanctuary' && <><span className="scene-shaft" /><span className="scene-shaft is-second" /></>}
     {PIECES[template]?.map((style, index) => <i key={index} className={`scene-piece is-${index % 4}`} style={style} />)}

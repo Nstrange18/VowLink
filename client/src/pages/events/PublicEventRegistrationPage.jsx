@@ -52,7 +52,7 @@ function Registration({ slug }) {
   const registration = data?.registration
   return <main className={`event-onboarding event-public invite-page-v2 persona-${persona}${data ? ` scene-${data.settings.template}` : ''}`} style={data ? { '--invitation-accent': data.settings.accent } : undefined}>
     <section className="invite-hero" aria-label="Event registration">
-      {data && <div className="invite-hero-art"><InvitationScene event={data.event} template={data.settings.template} /></div>}
+      {data && <div className="invite-hero-art"><InvitationScene event={data.event} template={data.settings.template} photo={data.settings.photoPlacement === 'backdrop' ? data.settings.photo?.url : ''} /></div>}
       <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
       <div className="invite-stack">
         {!data && !error && <p role="status" className="event-notice">Loading event…</p>}

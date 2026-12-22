@@ -55,7 +55,7 @@ export default function EventInvitationCard({ event, settings, guest = {}, lifec
   // The organizer's own photo or artwork. no-referrer keeps guest links out of image requests.
   // Invitations published before the artwork refresh keep their original look (see ClassicArtwork).
   const classic = usesClassicArtwork(design)
-  const photo = design.photo?.url ? <CardPhoto key={design.photo.url} url={design.photo.url} placement={design.photoPlacement === 'portrait' ? 'portrait' : 'banner'} /> : null
+  const photo = design.photo?.url && design.photoPlacement !== 'backdrop' ? <CardPhoto key={design.photo.url} url={design.photo.url} placement={design.photoPlacement === 'portrait' ? 'portrait' : 'banner'} /> : null
   return <article className={`event-invitation-card event-template-${design.template} persona-${persona(event.type)} font-${design.font} layout-${design.layout} tone-${design.tone} imagery-${design.imagery}${classic ? ' art-classic' : ''}${poster ? ' is-poster' : ''}${photo ? ` has-photo photo-${design.photoPlacement === 'portrait' ? 'portrait' : 'banner'}` : ''}`} style={{ '--invitation-accent': design.accent, '--w': longest }}>
     {classic ? <ClassicArtwork design={design} wedding={wedding} /> : design.template === 'summit' && ['motif', 'geometric'].includes(design.imagery) ? <SummitField /> : <InvitationMotif template={design.template} imagery={design.imagery} accent={design.accent} tone={design.tone} />}
     <div className="event-invitation-content">

@@ -54,7 +54,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
     {opening && <InvitationOpening event={event} settings={settings} guest={guest} onReveal={() => setRevealed(true)} onDone={finishOpening} />}
     <div ref={page} tabIndex={-1} inert={opening} className={`invite-experience persona-${personaOf(event.type)} scene-${settings.template}${revealed ? '' : ' is-waiting'}${fromEnvelope ? ' from-envelope' : ''}`} style={{ '--invitation-accent': settings.accent }}>
       <section className="invite-hero" aria-label="Your invitation">
-        <div className="invite-hero-art"><InvitationScene event={event} template={settings.template} /></div>
+        <div className="invite-hero-art"><InvitationScene event={event} template={settings.template} photo={settings.photoPlacement === 'backdrop' ? settings.photo?.url : ''} /></div>
         <header className="invite-brand"><img src="/vowlink-mark.webp" alt="" /><Wordmark /></header>
         <div className="invite-stack"><div className={`invite-unfold${fitWide ? ' is-fit-wide' : ''}`} ref={fitRef} style={fitStyle}><EventInvitationCard event={event} settings={settings} guest={guest} lifecycle={lifecycle}>
           <div className="invite-rsvp">

@@ -16,6 +16,7 @@ const IMAGERY = {
 }
 const PLACEMENT = {
   banner: <><rect x="10" y="6" width="60" height="18" rx="2" fill="var(--thumb-accent)" opacity=".55" />{line(26, 30, 28, .8)}{line(30, 37, 20, .35)}</>,
+  backdrop: <><rect x="3" y="3" width="74" height="40" rx="3" fill="var(--thumb-accent)" opacity=".3" /><rect x="22" y="9" width="36" height="28" rx="2" fill="var(--thumb-paper, #fff)" opacity=".9" />{line(30, 18, 20, .6)}{line(33, 25, 14, .35)}</>,
   portrait: <><circle cx="40" cy="15" r="9" fill="var(--thumb-accent)" opacity=".55" stroke="var(--thumb-accent)" strokeWidth="1.5" />{line(26, 30, 28, .8)}{line(30, 37, 20, .35)}</>,
 }
 
