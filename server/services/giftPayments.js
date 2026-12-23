@@ -162,6 +162,9 @@ async function applyWebhook(data) {
   return true;
 }
 // Signed refund.processed webhook. Refunds are issued by a person in the Paystack dashboard.
+// Paystack recovers a refund from VowLink's main balance first; if that is not enough it may
+// deduct the rest from the couple's subaccount settlements (Paystack support, December 2026).
+// Keep VowLink's balance topped up so refunds do not reach the couple.
 async function applyRefund(data) {
   const reference = data?.transaction_reference || data?.transaction?.reference;
   if (typeof reference !== "string" || !REFERENCE.test(reference)) return false;

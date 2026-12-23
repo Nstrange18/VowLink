@@ -126,6 +126,9 @@ test('changing the account needs the password, and turning gifts off asks first'
   expect(screen.getByText('Name hidden from guests')).toBeTruthy()
   expect(screen.getByText('“Congratulations”')).toBeTruthy()
   expect(screen.getByText('Test Bank · account ending 0000')).toBeTruthy()
+  // Fees never come out of gifts, but a refund may (Paystack recovers it from VowLink first).
+  expect(screen.getByText(/so fees are never taken from your gifts/)).toBeTruthy()
+  expect(screen.getByText('If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts.')).toBeTruthy()
 
   await user.click(screen.getByRole('switch'))
   expect(await screen.findByText('Turn off online gifts?')).toBeTruthy()

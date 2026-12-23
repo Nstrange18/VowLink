@@ -52,7 +52,8 @@ export default function OnlineGiftsPanel({ scope, onOnlineChange }) {
     {confirmElement}
     <div className="vl-gifts-panel-head">
       <div><h2 id="online-gifts-title">Online gifts</h2>
-        <p>Guests send cash gifts by card or bank transfer through Paystack. Paystack pays <b>the full gift</b> straight into your bank account. Guests pay a small service fee on top ({overview.feePercent}% for VowLink plus Paystack’s charge), so nothing is taken from your gifts.</p></div>
+        <p>Guests send cash gifts by card or bank transfer through Paystack. Paystack pays <b>the full gift</b> straight into your bank account. Guests pay a small service fee on top ({overview.feePercent}% for VowLink plus Paystack’s charge), so fees are never taken from your gifts.</p>
+          <p className="vl-gift-small">If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts.</p></div>
     </div>
 
     <div className="vl-gifts-block">

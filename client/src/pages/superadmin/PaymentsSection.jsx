@@ -158,7 +158,7 @@ function GiftCommission({ params, set }) {
     {!data && !error && <Loading />}
     {!data && error && <Failed retry={reload} />}
     {data && <div className={loading ? 'is-refreshing' : undefined} style={{ display: 'grid', gap: 'var(--space-3)' }}>
-      <p className="sa-footnote"><Icon icon="lucide:info" aria-hidden="true" />Online gifts are {data.enabled ? 'on' : 'off'}{data.mode ? ` · Paystack ${data.mode} mode` : ''}. Paystack's own fee is paid by the guest and is not VowLink income.</p>
+      <p className="sa-footnote"><Icon icon="lucide:info" aria-hidden="true" />Online gifts are {data.enabled ? 'on' : 'off'}{data.mode ? ` · Paystack ${data.mode} mode` : ''}. Paystack's own fee is paid by the guest and is not VowLink income. A refund is recovered from VowLink's Paystack balance first; if that is short, Paystack may take the rest from the couple's payouts.</p>
       <div className="sa-tiles is-compact">
         <div className="sa-tile surface"><span className="sa-tile-copy"><small>VowLink commission</small><strong>{naira(data.totals.commissionNgn)}</strong><em>{number(data.totals.gifts)} paid gifts</em></span></div>
         <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paid to couples</small><strong>{naira(data.totals.giftsNgn)}</strong></span></div>
