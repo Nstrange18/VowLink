@@ -311,6 +311,8 @@ const userSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    // Online cash gifts through Paystack checkout (December 2026). On only with a payout account.
+    registryOnlineGifts: { type: Boolean, default: false },
     registryNotes: {
       type: String,
       default: "",

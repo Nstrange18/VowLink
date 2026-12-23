@@ -68,7 +68,7 @@ export default function InvitationExperience({ data, token, onRsvp, preview = fa
         </EventInvitationCard></div></div>
       </section>
       <InviteGlance data={data} onRsvp={onRsvp} />
-      <div className="invite-sections"><EventPublicSections data={data} /></div>
+      <div className="invite-sections"><EventPublicSections data={data} token={preview ? null : token} /></div>
       {!closed && !preview && <div className={`invite-sticky-rsvp${stickyVisible ? ' is-visible' : ''}`} aria-hidden={!stickyVisible}>
         <p>{response ? 'Need to change your reply?' : `${guest.guestName}, will you join us?`}</p>
         <button type="button" className="btn is-primary" tabIndex={stickyVisible ? 0 : -1} onClick={onRsvp}>{rsvpLabel}</button>

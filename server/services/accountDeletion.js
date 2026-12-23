@@ -78,6 +78,11 @@ async function eraseAccount(userId) {
   // Send records stay because they account for paid credits; guest names are removed.
   await require("../models/WhatsAppSendLedger").updateMany({ userId: user._id }, { $set: { "metadata.guestName": "", phoneLast4: "" } });
   await require("../models/WhatsAppEventSend").updateMany({ userId: user._id, workspaceId: { $in: eventIds } }, { $set: { guestName: "", phoneLast4: "" } });
+  // Online gifts: the payout account (bank, account name, last digits) goes. Gift records stay
+  // because they account for money Paystack moved; the guest's name, email and message go.
+  // Those fields are immutable in the model, so the clean-up writes to the collection directly.
+  await require("../models/PayoutAccount").deleteMany({ userId: user._id });
+  await require("../models/GiftPayment").collection.updateMany({ ownerUserId: user._id }, { $set: { guestName: "Deleted account", guestEmail: "deleted@invalid", message: "" } });
 
   // The original wedding's copy of the account goes. Other events stay only as an empty
   // shell that the payment records point to.

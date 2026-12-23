@@ -116,6 +116,8 @@ app.get("/", (req, res) => {
 app.use("/api/accounts", require("./routes/accountRoutes"));
 app.use("/api/events", require("./routes/eventRoutes"));
 app.use("/api/public-events", require("./routes/publicEventRoutes"));
+// Online cash gifts (December 2026): off unless ONLINE_GIFTS_ENABLED=true.
+app.use("/api/gifts", require("./routes/giftRoutes"));
 // Vendor marketplace (Milestone 4): same account token; mounted before the legacy boundary so event accounts can use it.
 const vendorRoutes = require("./routes/vendorRoutes");
 app.use("/api/vendors", vendorRoutes.own);

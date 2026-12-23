@@ -1291,7 +1291,18 @@ router.post("/paystack/webhook", async (req, res) => {
     }
 
     const event = req.body;
+    // Online cash gifts (December 2026): refunds a person issued in the Paystack dashboard.
+    if (event.event === "refund.processed") {
+      await require("../services/giftPayments").applyRefund(event.data);
+      return res.status(200).send("Webhook received");
+    }
     if (event.event === "charge.success") {
+      // Online cash gifts: confirmed through Paystack's verify API (amount, mode, split),
+      // never from this body alone, so they are handled before anything reads it.
+      if (event.data?.metadata?.paymentType === "cash_gift") {
+        await require("../services/giftPayments").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
       // would then look like the wrong price, so ask Paystack for the full transaction.
       // Event plans, event send packs and vendor listings do this in their own handlers.

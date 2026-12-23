@@ -9,6 +9,7 @@ import { rsvpSchema } from '../../utils/schemas'
 import RsvpModal from '../../components/invitation/RsvpModal'
 import Celebration from './Celebration'
 import InvitationExperience from './InvitationExperience'
+import { GiftReturnNotice } from '../../components/gifts/SendGift'
 import { toast } from '../../utils/toast'
 import { Icon } from '@iconify/react'
 import './eventStudio.css'
@@ -78,6 +79,7 @@ function PublicInvitation({ token, setThemePreference }) {
       {error ? <div className="event-panel empty-state" role={ended ? 'status' : 'alert'}><Icon icon={ended ? 'lucide:calendar-check' : 'lucide:mail-x'} aria-hidden="true" /><h2>{ended ? 'This event has ended' : 'Invitation unavailable'}</h2><p className="event-muted">{error}</p></div>
         : <div className="invite-loading" role="status"><img src="/vowlink-mark.webp" alt="" /><p>Loading invitation…</p></div>}
     </section>}
+    <GiftReturnNotice />
     {data && <InvitationExperience data={data} token={token} onRsvp={() => setShow(true)} />}
     {data && data.settings.footer === 'shown' && <MadeWithVowLink />}
     {celebrate && <Celebration type={data.event.type} onDone={endCelebration} />}

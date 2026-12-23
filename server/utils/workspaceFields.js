@@ -10,7 +10,7 @@ const WEDDING_FIELDS = Object.freeze([
   "customTextSizeDetails", "customTextSizeReception", "customTextSizeColors", "customTextBoldness",
   "couplePhotoUrl", "customShareMessage", "checkInPinHash", "checkInPinUpdatedAt", "coupleOverlayOpacity",
   "musicUrl", "shortlistedVenues", "customTextAlign", "userHasCustomAlignment", "customHorizontalOffset",
-  "smartLayoutEnabled", "registryEnabled", "registryBankName", "registryAccountName", "registryAccountNumber",
+  "smartLayoutEnabled", "registryEnabled", "registryOnlineGifts", "registryBankName", "registryAccountName", "registryAccountNumber",
   "registryNotes", "honeymoonFundTarget", "weddingEmailSent", "timeline", "aiGeneratedImages", "weddingSite", "inviteDesign",
 ]);
 const ACCOUNT_IDENTITY_FIELDS = Object.freeze(["email", "password", "role", "resetPasswordToken", "resetPasswordExpires", "accountMode", "displayName", "phone",

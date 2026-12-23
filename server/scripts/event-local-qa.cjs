@@ -236,17 +236,35 @@ async function main() {
         c.outcome === "failed"
           ? "Declined (synthetic)"
           : "Approved (synthetic)",
+      // Online cash gifts (December 2026): the split shape a real Paystack test split returned,
+      // with "Pass fees to customers" on: the guest pays the request plus Paystack's fee, the
+      // couple's subaccount gets the gift and VowLink keeps the flat transaction charge.
+      ...(c.split ? (() => {
+        let total = Math.floor((c.amount * 1000 + 984) / 985);
+        if (total >= 250000) total = Math.floor(((c.amount + 10000) * 1000 + 984) / 985);
+        const fee = Math.min(total - c.amount, 200000);
+        return {
+          amount: c.amount + fee, requested_amount: c.amount, fees: fee, channel: "card",
+          subaccount: { subaccount_code: c.split.subaccount },
+          fees_split: { paystack: fee, integration: String(c.split.transactionCharge), subaccount: c.amount - c.split.transactionCharge,
+            params: { bearer: "customer", transaction_charge: String(c.split.transactionCharge), percentage_charge: "5" } },
+        };
+      })() : {}),
     };
   };
+  // Synthetic payout accounts use Paystack's published test bank details only.
+  const qaBanks = [{ name: "Zenith Bank", code: "057", active: true, currency: "NGN" }, { name: "Access Bank", code: "044", active: true, currency: "NGN" }, { name: "First Bank of Nigeria", code: "011", active: true, currency: "NGN" }];
+  const qaSubaccounts = new Map();
   require("../services/paystackClient").setPaystackAdapter({
     configured: () => true,
     mode: () => "test",
     secret: () => process.env.PAYSTACK_SECRET_KEY,
-    async initialize({ email, amount, reference, metadata, callbackUrl }) {
+    async initialize({ email, amount, reference, metadata, callbackUrl, split }) {
       qaCheckouts.set(reference, {
         email,
         amount,
         metadata,
+        split,
         callbackUrl: callbackUrl.replace(/^https?:\/\/[^/]+/, origin),
         outcome: "abandoned",
       });
@@ -260,6 +278,14 @@ async function main() {
         throw Object.assign(new Error("Unknown reference"), { status: 404 });
       return transaction(reference);
     },
+    async listBanks() { return qaBanks; },
+    async resolveAccount({ accountNumber, bankCode }) {
+      if (accountNumber !== "0000000000" || !qaBanks.some((bank) => bank.code === bankCode))
+        throw Object.assign(new Error("Could not resolve account name. Use the test account 0000000000."), { status: 422 });
+      return { account_number: accountNumber, account_name: "QA TEST COUPLE" };
+    },
+    async createSubaccount(input) { const code = `ACCT_qasynthetic${qaSubaccounts.size + 1}`; qaSubaccounts.set(code, input); return { subaccount_code: code }; },
+    async updateSubaccount(code, input) { qaSubaccounts.set(code, { ...qaSubaccounts.get(code), ...input }); return { subaccount_code: code }; },
   });
   app.get("/qa-paystack/:reference", (req, res) => {
     const c = qaCheckouts.get(req.params.reference);
@@ -267,7 +293,7 @@ async function main() {
     const ref = escape(req.params.reference);
     res.send(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Synthetic test checkout</title><body style="font:16px system-ui;max-width:440px;margin:40px auto;padding:0 20px;color:#203047">
 <p style="background:#fff1c6;padding:10px 14px;border-radius:8px"><b>Local test checkout.</b> Simulates Paystack test mode. No money moves and nothing leaves this computer.</p>
-<h1>Pay ₦${(c.amount / 100).toLocaleString("en-NG")}</h1><p>${escape(c.email)} · ${c.metadata.packId ? escape(c.metadata.packId.replace("whatsapp_", "") + " WhatsApp sends") : escape(c.metadata.tier) + " plan"}</p>
+<h1>Pay ₦${(transaction(req.params.reference).amount / 100).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</h1><p>${escape(c.email)} · ${c.metadata.paymentType === "cash_gift" ? `Cash gift, split to ${escape(c.split.subaccount)}` : c.metadata.packId ? escape(c.metadata.packId.replace("whatsapp_", "") + " WhatsApp sends") : escape(c.metadata.tier) + " plan"}</p>
 ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-paystack/${ref}/${o}"><button style="width:100%;padding:14px;margin:6px 0;font-size:16px">${{ success: "Pay successfully", failed: "Decline payment", ongoing: "Leave payment processing" }[o]}</button></form>`).join("")}</body>`);
   });
   app.post("/qa-paystack/:reference/:outcome", async (req, res) => {
@@ -318,6 +344,9 @@ ${["success", "failed", "ongoing"].map((o) => `<form method=post action="/qa-pay
   // Lifecycle jobs preview only; irreversible removal stays off (Milestone 6).
   process.env.EVENT_LIFECYCLE_JOBS = "dry_run";
   app.use("/api/public-events", require("../routes/publicEventRoutes"));
+  // Online cash gifts (December 2026), on for local QA only: the synthetic Paystack above.
+  process.env.ONLINE_GIFTS_ENABLED = "true";
+  app.use("/api/gifts", require("../routes/giftRoutes"));
   const vendorRoutes = require("../routes/vendorRoutes");
   app.use("/api/vendors", vendorRoutes.own);
   app.use("/api/marketplace", vendorRoutes.pub);

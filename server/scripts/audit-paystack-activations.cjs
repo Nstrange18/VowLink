@@ -54,7 +54,7 @@ async function main() {
   await assertReadOnlyUser(mongoose.connection.db, process.env.MONGO_URI);
   const db = readOnly(mongoose.connection.db);
   const users = db.collection("users"), eventPurchases = db.collection("eventpurchases"), entitlements = db.collection("evententitlements");
-  const gifts = db.collection("gifts"), packs = db.collection("whatsappsendpackpurchases");
+  const gifts = db.collection("gifts"), packs = db.collection("whatsappsendpackpurchases"), giftPayments = db.collection("giftpayments");
   const findUser = async (tx) => {
     const id = tx.metadata?.userId || tx.metadata?.coupleId;
     if (id && mongoose.isValidObjectId(id)) return users.findOne({ _id: new mongoose.Types.ObjectId(String(id)) }, { projection: { tier: 1 } });
@@ -108,6 +108,12 @@ async function main() {
         else if (charge.status === "ok" && charge.feePaidBy === "customer" && gift.amount * 100 === tx.amount) {
           flag(tx, type, "Gift recorded including the customer-paid fee", { giftId: String(gift._id) });
         }
+      } else if (type === "cash_gift") {
+        // Online cash gifts (December 2026): Paystack paid, but VowLink did not record it as paid.
+        const gift = await giftPayments.findOne({ reference: tx.reference }, { projection: { status: 1, giftKobo: 1, holdReason: 1 } });
+        if (!gift) flag(tx, type, "Gift payment not recorded");
+        else if (gift.status === "held") flag(tx, type, `Gift held for review: ${gift.holdReason || "no reason recorded"}`, { giftId: String(gift._id) });
+        else if (gift.status === "pending" || gift.status === "failed") flag(tx, type, `Paid at Paystack, but the gift is ${gift.status}`, { giftId: String(gift._id) });
       } else if (type === "whatsapp_send_pack") {
         if (!await packs.findOne({ reference: tx.reference }, { projection: { _id: 1 } })) flag(tx, type, "Send pack not applied");
       }

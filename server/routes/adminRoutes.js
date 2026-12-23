@@ -78,6 +78,8 @@ admin.post("/moderation/:id/actions", can("moderation.manage"), handle((req) => 
 
 admin.get("/payments", can("payments.read"), handle((req) => payments.ledger(req.query)));
 admin.get("/payments/attention", can("payments.read"), handle(() => payments.attention()));
+// Online cash gifts: VowLink commission by day and event, and gifts held for review.
+admin.get("/gifts", can("payments.read"), handle((req) => require("../services/giftPayments").adminReport(req.query)));
 admin.get("/payments/:reference", can("payments.read"), handle((req) => payments.detail(String(req.params.reference))));
 admin.post("/payments/:reference/review", can("payments.review"), handle((req) => payments.review(req.admin, String(req.params.reference), req.body)));
 

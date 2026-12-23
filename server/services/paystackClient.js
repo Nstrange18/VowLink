@@ -16,12 +16,15 @@ const realAdapter = {
   configured: () => /^sk_(test|live)_/.test(process.env.PAYSTACK_SECRET_KEY?.trim() || ""),
   mode: () => mode(secretKey()),
   secret: secretKey,
-  async initialize({ email, amount, reference, metadata, callbackUrl }) {
+  // split (online gifts only): { subaccount, transactionCharge, bearer }. The flat
+  // transaction charge goes to VowLink; the rest of the requested amount to the subaccount.
+  async initialize({ email, amount, reference, metadata, callbackUrl, split }) {
     const key = secretKey();
     let response;
     try {
       response = await axios.post("https://api.paystack.co/transaction/initialize",
-        { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl },
+        { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl,
+          ...(split ? { subaccount: split.subaccount, transaction_charge: split.transactionCharge, bearer: split.bearer } : {}) },
         { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
     } catch (error) {
       // Paystack refuses some addresses (for example reserved domains such as .test).
@@ -51,6 +54,31 @@ const realAdapter = {
     return response.data.data;
   },
 };
+// Payout accounts for online gifts (Paystack subaccounts). Paystack's own messages are
+// not passed on: they can name the account holder or say why Paystack refused.
+async function call(method, path, body, failure) {
+  const key = secretKey();
+  try {
+    const response = await axios({ method, url: `https://api.paystack.co${path}`, data: body, headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    if (response.data?.status !== true) throw new Error("Paystack refused the request.");
+    return response.data.data;
+  } catch (error) {
+    const status = error.response?.status;
+    console.warn(`[PAYSTACK] ${method.toUpperCase()} ${path.split("?")[0]} failed (${status || "network"}).`);
+    throw fail(status === 400 || status === 422 ? 400 : 502, failure, status === 403 ? "PAYSTACK_FEATURE_UNAVAILABLE" : undefined);
+  }
+}
+Object.assign(realAdapter, {
+  listBanks: () => call("get", "/bank?country=nigeria&currency=NGN&perPage=100", undefined, "Could not load the list of banks. Please retry."),
+  resolveAccount: ({ accountNumber, bankCode }) => call("get", `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+    undefined, "We could not find that account. Check the bank and the account number."),
+  createSubaccount: ({ businessName, bankCode, accountNumber, percentageCharge, description }) => call("post", "/subaccount",
+    { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber, percentage_charge: percentageCharge, description },
+    "Paystack could not set up this payout account. Nothing was changed. Please retry later."),
+  updateSubaccount: (code, { businessName, bankCode, accountNumber }) => call("put", `/subaccount/${encodeURIComponent(code)}`,
+    { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber },
+    "Paystack could not change this payout account. Nothing was changed. Please retry later."),
+});
 let adapter = realAdapter;
 const paystack = () => adapter;
 const setPaystackAdapter = (replacement) => { adapter = replacement || realAdapter; };
