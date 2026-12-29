@@ -1,8 +1,54 @@
 # VowLink
 
-Wedding invitations, guest management, RSVPs, seating/check-in, customization,
-WhatsApp invitations and manual RSVP reminders, gifts, and couple dashboards.
-The frontend uses React 19/Vite 7; the backend uses Express 5/Mongoose.
+**Digital wedding invitations and guest coordination in one workspace.**
+
+VowLink is a full-stack wedding planning application built by Allen Nwuba. It brings invitation customization, guest lists and RSVP workflows together so couples can coordinate their celebrations without juggling separate tools.
+
+[Explore the live product](https://vowlink.co/) · [Developer portfolio](https://strange-codes.pages.dev/)
+
+[![VowLink wedding invitation and guest management interface](https://strange-codes.pages.dev/optimized/vow-link-preview-1365.webp)](https://vowlink.co/)
+
+## Product overview
+
+| Workflow | Purpose |
+| --- | --- |
+| Invitation customization | Create and share a personalized digital invitation. |
+| Guest management | Organize guests and invitation records in a central workspace. |
+| RSVP tracking | Collect responses and help couples understand guest attendance. |
+| Seating and check-in | Support event-day coordination where the relevant features are available. |
+| Integrations | Support provider-dependent communication, media and payment workflows. |
+
+**Status:** publicly deployed and under active development. The repository includes ongoing work and provider-dependent integrations that may not be available on the live product. Do not treat every implementation or test-mode feature as a production availability claim.
+
+## Technical overview
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite 7, Tailwind CSS, React Router |
+| Forms | React Hook Form, Zod |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB, Mongoose |
+| Testing | Vitest, Testing Library, Jest, Supertest |
+| Hosting | Vercel frontend, Render backend, MongoDB Atlas |
+
+```mermaid
+flowchart LR
+  A[Couple or guest] --> B[React frontend]
+  B --> C[Express API]
+  C --> D[(MongoDB)]
+  C --> E[Configured external services]
+```
+
+### Engineering considerations
+
+- Keep related event and RSVP records consistent using backend persistence and transaction boundaries.
+- Run notifications separately from saved RSVP responses so external email failures cannot undo committed responses.
+- Validate user input and enforce access rules on the server, not only in the browser.
+- Keep provider keys server-side, use isolated development data and mock external services during routine regression testing.
+
+The sections below retain the detailed developer setup, provider configuration, testing and deployment guidance. Use the existing environment examples and operations notes rather than configuring live providers for a local demonstration.
+
+## Developer documentation
 
 ## Prerequisites
 
