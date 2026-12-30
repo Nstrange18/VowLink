@@ -1,4 +1,6 @@
 const { publicWeddingSite } = require("../utils/weddingSite");
+const { checkNewInvitations, checkPartyChange, capacitySummary } = require("../utils/legacyPlanLimits");
+const { withAccountGuestLock } = require("../utils/legacyGuestLock");
 const express = require("express");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -77,12 +79,18 @@ const getOptionalUserFromRequest = (req) => {
   }
 };
 
-const isSuperAdminUser = (authUser) =>
-  authUser?.role === "admin" &&
-  authUser?.email?.toLowerCase() === "nwubachukwuemelie@gmail.com";
+// Staff check-in override: read from the stored admin roles, never the token claims.
+const isSuperAdminUser = async (authUser) => {
+  if (!authUser?.id) return false;
+  const account = await User.findById(authUser.id).select("role adminRoles accountStatus").lean();
+  return require("../utils/adminAccess").isSuperAdmin(account);
+};
 
 const canUseCheckIn = (user) => ["plus", "pro"].includes(user?.tier || "unpaid");
 const canUseAdvancedCheckIn = (user) => (user?.tier || "unpaid") === "pro";
+// Search, manual check-in and undo match Your events: the couple's own account can use them on
+// Plus and Pro; ushers signing in with the PIN (staff mode) stay a Pro feature.
+const canUseStaffTools = (user, authority) => (authority?.via === "couple" ? canUseCheckIn(user) : canUseAdvancedCheckIn(user));
 
 const requireActiveWorkspace = async (req, res, next) => {
   try {
@@ -135,12 +143,39 @@ const getCheckInAccessForEvent = async (req, userId) => {
 const getCheckInAuthority = async (req, userId) => {
   const authUser = getOptionalUserFromRequest(req);
   const isOwner = authUser && String(userId) === String(authUser.id);
-  const isSuperAdmin = isSuperAdminUser(authUser);
+  const isSuperAdmin = await isSuperAdminUser(authUser);
   const hasCheckInAccess = await getCheckInAccessForEvent(req, userId);
   const via = isSuperAdmin ? "admin" : isOwner ? "couple" : hasCheckInAccess ? "pin" : "unknown";
 
   return { authUser, isOwner, isSuperAdmin, hasCheckInAccess, via };
 };
+
+// Staff mode: the wedding owner's own signed-in session acts as an usher without a PIN
+// (recorded as "couple"); ushers keep using the event PIN access token ("pin").
+const getStaffAuthority = async (req, userId) => {
+  const authUser = getOptionalUserFromRequest(req);
+  if (authUser?.id && !authUser.type && String(authUser.id) === String(userId)) return { via: "couple", by: authUser.id };
+  return await getCheckInAccessForEvent(req, userId) ? { via: "pin" } : null;
+};
+
+// One conditional write per check-in, so two devices scanning the same pass at once
+// produce exactly one entry; the second sees "already checked in".
+const markCheckedIn = async (invitation, { via, by, note }) => {
+  const at = new Date();
+  const set = { checkedIn: true, checkedInAt: at, checkedInVia: via };
+  const entry = { action: "checked_in", at, via, note };
+  if (by) { set.checkedInBy = by; entry.by = by; }
+  return Invitation.findOneAndUpdate({ _id: invitation._id, checkedIn: { $ne: true } },
+    { $set: set, ...(by ? {} : { $unset: { checkedInBy: 1 } }), $push: { checkInHistory: entry } }, { returnDocument: "after" });
+};
+const markReset = async (invitation, { via, by, note }) => {
+  const entry = { action: "reset", at: new Date(), via, note };
+  if (by) entry.by = by;
+  return Invitation.findOneAndUpdate({ _id: invitation._id, checkedIn: true },
+    { $set: { checkedIn: false, checkedInVia: "unknown" }, $unset: { checkedInAt: 1, checkedInBy: 1 }, $push: { checkInHistory: entry } }, { returnDocument: "after" });
+};
+// A scanner opened for one wedding must not admit a pass from another.
+const wrongEvent = (req, invitation) => req.body?.eventId && String(req.body.eventId) !== String(invitation.userId?._id || invitation.userId);
 
 const ensureInvitationCheckInToken = async (invitation) => {
   if (invitation.checkInToken) return invitation.checkInToken;
@@ -185,9 +220,11 @@ const withCheckInContext = async (invitation, tables = null) => {
     (await Table.find({ userId: plainInvitation.userId?._id || plainInvitation.userId }).select("name capacity assignedGuests"));
   const seating = findSeatingAssignment(seatingTables, plainInvitation.guestName);
 
+  const rsvp = await findCurrentRsvp(plainInvitation._id);
   return {
     ...plainInvitation,
-    hasRSVPed: await hasCurrentRsvp(plainInvitation._id),
+    hasRSVPed: Boolean(rsvp),
+    confirmedGuests: rsvp?.attending === "Yes" ? rsvp.numberOfGuests || 1 : 0,
     partySize: plainInvitation.allowedGuests || 1,
     tableName: seating?.tableName || "",
     tableCapacity: seating?.tableCapacity || null,
@@ -211,13 +248,15 @@ const cleanWhatsAppNumber = (phone) => {
   return cleaned;
 };
 
+const publicWeddingFields = "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos gallerySettings galleryCaptions tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled weddingSite inviteDesign guestPage weddingLifecycle";
 router.get("/slug/:slug", async (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
     const invitation = await Invitation.findOne({
       slug: req.params.slug,
     }).populate(
       "userId",
-      "partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue venueName receptionLocation receptionName dressCode weddingColors plusOnePolicy kidsAllowed cardTheme defaultGuestTheme customCardBg pageBgTemplate customTextColor customTextColors userHasCustomTextColor customFontFamily customVerticalOffset customTextSize customTextSizeTitle customTextSizeSubtitle customTextSizeCoupleNames customTextSizeGreeting customTextSizeMessage customTextSizeDetails customTextSizeReception customTextSizeColors customTextBoldness couplePhotoUrl customShareMessage coupleOverlayOpacity musicUrl galleryPhotos tier registryEnabled registryBankName registryAccountName registryAccountNumber registryNotes honeymoonFundTarget honeymoonFundCurrent timeline customTextAlign userHasCustomAlignment customHorizontalOffset smartLayoutEnabled email weddingSite",
+      publicWeddingFields,
     );
 
     if (!invitation) {
@@ -231,25 +270,99 @@ router.get("/slug/:slug", async (req, res) => {
     await ensureInvitationCheckInToken(invitation);
 
     const rsvp = await findCurrentRsvp(invitation._id);
-    const publicInvitation = invitation.toObject();
+    // This is a capability URL, not an authenticated owner response. Preserve
+    // the entry QR capability, but never serialize contacts/provider/history.
+    const source = invitation.toObject();
+    const publicInvitation = Object.fromEntries(
+      ["_id", "guestName", "slug", "greeting", "customMessage", "allowedGuests", "category", "checkInToken"]
+        .filter(key => source[key] !== undefined).map(key => [key, source[key]]),
+    );
+    publicInvitation.userId = source.userId && Object.fromEntries(
+      ["_id", ...publicWeddingFields.split(" ")].filter(key => source.userId[key] !== undefined)
+        .map(key => [key, source.userId[key]]),
+    );
     if (publicInvitation.userId) {
       const site = publicWeddingSite(publicInvitation.userId.weddingSite);
       delete publicInvitation.userId.weddingSite;
       if (site) publicInvitation.userId.weddingSite = site;
+      // Guests get the chosen design and picture address, never the storage key.
+      const design = require("../services/legacyInviteDesign").publicDesign(publicInvitation.userId.inviteDesign);
+      if (design?.template) publicInvitation.userId.inviteDesign = design; else delete publicInvitation.userId.inviteDesign;
+      // Postponed or cancelled weddings: only the guest notice, never internal dates.
+      const lifecycle = require("../utils/weddingLifecycle").guestNotice(publicInvitation.userId);
+      delete publicInvitation.userId.weddingLifecycle;
+      publicInvitation.lifecycle = lifecycle;
+      if (lifecycle.state === "cancelled") delete publicInvitation.checkInToken;
+      if (lifecycle.state === "cancelled") publicInvitation.userId.registryEnabled = false;
+      if (!publicInvitation.userId.registryEnabled) {
+        for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber", "registryNotes", "honeymoonFundTarget", "honeymoonFundCurrent"]) delete publicInvitation.userId[field];
+      }
     }
     res.status(200).json({ ...publicInvitation, hasRSVPed: Boolean(rsvp),
-      rsvp: rsvp ? { guestName: rsvp.guestName, guestEmail: rsvp.guestEmail, phone: rsvp.phone,
+      rsvp: rsvp ? { guestName: rsvp.guestName,
         attending: rsvp.attending, numberOfGuests: rsvp.numberOfGuests, headcountConfirmed: rsvp.headcountConfirmed,
         mealPreference: rsvp.mealPreference, message: rsvp.message } : null });
   } catch (error) {
     res
       .status(500)
-      .json({ message: "Failed to fetch invitation", error: error.message });
+      .json({ message: "Failed to fetch invitation" });
   }
+});
+
+// ── Wedding wishes moderation (December 2026) ─────────────────────────────
+// The couple reviews the messages guests leave with their RSVP: approve, hide, remove (or
+// restore). Only the couple's own session; every wish is checked to belong to one of their
+// invitations. Removing never deletes the RSVP or its message. Wishes left before this
+// existed have no status and stay shown unless the couple hides or removes them.
+const WISH_STATUSES = ["approved", "hidden", "pending", "removed"];
+const wishShown = (rsvp, approval) => !["hidden", "removed"].includes(rsvp.wishStatus) && (!approval || rsvp.wishStatus !== "pending");
+async function coupleWishes(userId) {
+  const invitations = await Invitation.find({ userId }).select("_id guestName").lean();
+  const names = new Map(invitations.map((item) => [String(item._id), item.guestName]));
+  const records = await RSVP.find({ invitationId: { $in: [...names.keys()] }, workspaceId: { $exists: false } })
+    .select("invitationId currentKey updatedAt guestName message attending createdAt wishStatus").sort(currentSort);
+  return { names, wishes: currentRsvps(records).filter((rsvp) => rsvp.message) };
+}
+const ownerSession = (req) => !req.user?.type; // a check-in PIN token is not the couple
+router.get("/wishes", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to review wishes." });
+    const couple = await User.findById(req.user.id).select("wishSettings role");
+    if (!couple) return res.status(404).json({ message: "User not found" });
+    const approval = Boolean(couple.wishSettings?.requireApproval);
+    const { names, wishes } = await coupleWishes(couple._id);
+    res.json({ requireApproval: approval, wishes: wishes.map((rsvp) => ({ id: String(rsvp._id), guestName: rsvp.guestName, invitedAs: names.get(String(rsvp.invitationId)) || "",
+      message: rsvp.message, attending: rsvp.attending, status: rsvp.wishStatus || (approval ? "approved" : "shown"), shown: rsvp.attending === "Yes" && wishShown(rsvp, approval), updatedAt: rsvp.updatedAt })) });
+  } catch (error) { res.status(500).json({ message: "Could not load wishes." }); }
+});
+router.put("/wishes/settings", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to change wish settings." });
+    const body = req.body || {};
+    if (Object.keys(body).some((key) => key !== "requireApproval") || typeof body.requireApproval !== "boolean") return res.status(400).json({ message: "Check the wish settings." });
+    await User.updateOne({ _id: req.user.id }, { $set: { "wishSettings.requireApproval": body.requireApproval } });
+    res.json({ requireApproval: body.requireApproval });
+  } catch (error) { res.status(500).json({ message: "Could not save wish settings." }); }
+});
+router.patch("/wishes/:rsvpId", protect, async (req, res) => {
+  try {
+    if (!ownerSession(req)) return res.status(403).json({ message: "Sign in as the couple to review wishes." });
+    const body = req.body || {};
+    if (Object.keys(body).some((key) => key !== "status") || !WISH_STATUSES.includes(body.status)) return res.status(400).json({ message: "Choose approve, hide, remove or restore." });
+    if (!/^[a-f0-9]{24}$/.test(req.params.rsvpId)) return res.status(404).json({ message: "Wish not found." });
+    const { wishes } = await coupleWishes(req.user.id);
+    const wish = wishes.find((rsvp) => String(rsvp._id) === req.params.rsvpId);
+    if (!wish) return res.status(404).json({ message: "Wish not found." });
+    // Conditional on the same message: a guest edit in between needs a fresh review.
+    const updated = await RSVP.findOneAndUpdate({ _id: wish._id, invitationId: wish.invitationId, message: wish.message }, { $set: { wishStatus: body.status } }, { returnDocument: "after" });
+    if (!updated) return res.status(409).json({ message: "This wish changed. Reload and review it again." });
+    res.json({ id: String(updated._id), status: updated.wishStatus });
+  } catch (error) { res.status(500).json({ message: "Could not update the wish." }); }
 });
 
 // GET /api/invitations/slug/:slug/wishes — public endpoint to fetch wedding guest wishes
 router.get("/slug/:slug/wishes", async (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   try {
     const invitation = await Invitation.findOne({ slug: req.params.slug });
     if (!invitation) {
@@ -264,12 +377,16 @@ router.get("/slug/:slug/wishes", async (req, res) => {
     const RSVP = require("../models/RSVP");
     const wishes = await RSVP.find({
       invitationId: { $in: invitationIds },
-    }).select("invitationId currentKey updatedAt guestName message attending createdAt").sort(currentSort);
+    }).select("invitationId currentKey updatedAt guestName message attending createdAt wishStatus").sort(currentSort);
 
-    res.status(200).json(currentRsvps(wishes).filter((rsvp) => rsvp.attending === "Yes" && rsvp.message)
+    // Moderation (December 2026): hidden and removed wishes never show; with approval on,
+    // a wish waiting for review does not show either. Wishes from before keep showing.
+    const couple = await User.findById(invitation.userId).select("wishSettings").lean();
+    const approval = Boolean(couple?.wishSettings?.requireApproval);
+    res.status(200).json(currentRsvps(wishes).filter((rsvp) => rsvp.attending === "Yes" && rsvp.message && wishShown(rsvp, approval))
       .map((rsvp) => ({ guestName: rsvp.guestName, message: rsvp.message, createdAt: rsvp.createdAt })));
   } catch (error) {
-    res.status(500).json({ message: "Failed to fetch wishes", error: error.message });
+    res.status(500).json({ message: "Failed to fetch wishes" });
   }
 });
 
@@ -349,6 +466,7 @@ router.post("/check-in/:token/access", async (req, res) => {
       message: "Check-in access granted.",
       accessToken: createCheckInAccessToken(invitation.userId._id, invitation.userId.checkInPinUpdatedAt),
       expiresIn: "18h",
+      search: canUseAdvancedCheckIn(invitation.userId),
     });
   } catch (error) {
     res.status(500).json({ message: "Failed to validate check-in PIN", error: error.message });
@@ -368,6 +486,10 @@ router.post("/check-in/:token", async (req, res) => {
       return res.status(403).json({ message: "Guest entry QR check-in is available on Plus and Pro plans." });
     }
 
+    if (wrongEvent(req, invitation)) {
+      return res.status(409).json({ message: "This QR code belongs to a different event." });
+    }
+
     const eventUserId = invitation.userId?._id || invitation.userId;
     const { authUser, isOwner, isSuperAdmin, hasCheckInAccess, via } = await getCheckInAuthority(req, eventUserId);
 
@@ -376,7 +498,7 @@ router.post("/check-in/:token", async (req, res) => {
     }
 
     if (invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest was already checked in.", invitation: await withCheckInContext(invitation) });
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(invitation) });
     }
 
     const eligibilityIssue = await getCheckInEligibilityIssue(invitation);
@@ -384,45 +506,68 @@ router.post("/check-in/:token", async (req, res) => {
       return res.status(409).json({ message: eligibilityIssue });
     }
 
-    invitation.checkedIn = true;
-    invitation.checkedInAt = new Date();
-    invitation.checkedInBy = authUser?.id || undefined;
-    invitation.checkedInVia = via;
-    invitation.checkInHistory.push({
-      action: "checked_in",
-      at: invitation.checkedInAt,
-      via,
-      by: authUser?.id || undefined,
-      note: via === "pin" ? "Checked in by usher PIN access." : "Checked in from authorized account.",
-    });
-    await invitation.save();
+    const updated = await markCheckedIn(invitation, { via, by: via === "pin" ? undefined : authUser?.id,
+      note: via === "pin" ? "Checked in by usher PIN access." : "Checked in from authorized account." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
+    }
 
-    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to check in guest", error: error.message });
   }
 });
+// GET /api/invitations/check-in/organizer/summary - the couple's own check-in mode totals (Plus and Pro)
+router.get("/check-in/organizer/summary", protect, async (req, res) => {
+  try {
+    const owner = await User.findById(req.user.id).select("tier partner1Name partner2Name");
+    if (!owner) return res.status(404).json({ message: "User not found." });
+    if (!canUseCheckIn(owner)) return res.status(403).json({ message: "Guest entry QR check-in is available on Plus and Pro plans." });
+    const invitations = await Invitation.find({ userId: owner._id }).select("_id checkedIn checkedInVia allowedGuests").lean();
+    const rsvps = currentRsvps(await RSVP.find({ invitationId: { $in: invitations.map((item) => item._id) } }).select("invitationId currentKey updatedAt attending numberOfGuests").sort(currentSort));
+    const confirmed = new Map(rsvps.filter((item) => item.attending === "Yes").map((item) => [String(item.invitationId), item.numberOfGuests || 1]));
+    const arrived = invitations.filter((item) => item.checkedIn);
+    res.json({
+      eventId: String(owner._id),
+      title: [owner.partner1Name, owner.partner2Name].filter(Boolean).join(" & ") || "Your wedding",
+      // The couple can search and check guests in by hand on Plus and Pro; staffMode (Pro)
+      // adds seating and usher access.
+      search: true,
+      staffMode: canUseAdvancedCheckIn(owner),
+      totals: {
+        eligible: confirmed.size,
+        checkedIn: arrived.length,
+        expectedPeople: [...confirmed.values()].reduce((sum, value) => sum + value, 0),
+        arrivedPeople: arrived.reduce((sum, item) => sum + (confirmed.get(String(item._id)) || 0), 0),
+        byCouple: arrived.filter((item) => item.checkedInVia === "couple").length,
+        byUsher: arrived.filter((item) => item.checkedInVia === "pin").length,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load check-in totals" });
+  }
+});
+
 // POST /api/invitations/check-in/staff/search - search guests for event-day check-in
 router.post("/check-in/staff/search", async (req, res) => {
   try {
-    const { eventId, accessToken, query = "", status = "all" } = req.body;
+    const { eventId, query = "", status = "all" } = req.body;
 
-    if (!eventId || !accessToken) {
+    if (!eventId || !require("mongoose").isValidObjectId(eventId)) {
       return res.status(400).json({ message: "Event access is required for staff search." });
     }
 
     const eventOwner = await User.findById(eventId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in search mode is available on the Pro plan." });
+    const hasCheckInAccess = await getStaffAuthority(req, eventId);
+    if (!canUseStaffTools(eventOwner, hasCheckInAccess)) {
+      return res.status(403).json(hasCheckInAccess?.via === "couple" ? { message: "Guest check-in is available on Plus and Pro plans." } : { message: "Usher guest search is included in Pro.", code: "USHER_SEARCH_PRO" });
     }
-
-    const hasCheckInAccess = await getCheckInAccessForEvent({ body: { accessToken } }, eventId);
     if (!hasCheckInAccess) {
       return res.status(403).json({ message: "Enter the event check-in PIN before searching guests." });
     }
 
     const filter = { userId: eventId };
-    const trimmedQuery = String(query || "").trim();
+    const trimmedQuery = String(query || "").trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (trimmedQuery) {
       filter.$or = [
         { guestName: { $regex: trimmedQuery, $options: "i" } },
@@ -456,17 +601,16 @@ router.post("/check-in/staff/:id", async (req, res) => {
     }
 
     const eventOwner = await User.findById(invitation.userId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in mode is available on the Pro plan." });
+    const authority = await getStaffAuthority(req, invitation.userId);
+    if (!canUseStaffTools(eventOwner, authority)) {
+      return res.status(403).json({ message: authority?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in mode is available on the Pro plan." });
     }
-
-    const hasCheckInAccess = await getCheckInAccessForEvent(req, invitation.userId);
-    if (!hasCheckInAccess) {
+    if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before checking in guests." });
     }
 
     if (invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest was already checked in.", invitation: await withCheckInContext(invitation) });
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(invitation) });
     }
 
     const eligibilityIssue = await getCheckInEligibilityIssue(invitation);
@@ -474,19 +618,12 @@ router.post("/check-in/staff/:id", async (req, res) => {
       return res.status(409).json({ message: eligibilityIssue });
     }
 
-    invitation.checkedIn = true;
-    invitation.checkedInAt = new Date();
-    invitation.checkedInBy = undefined;
-    invitation.checkedInVia = "pin";
-    invitation.checkInHistory.push({
-      action: "checked_in",
-      at: invitation.checkedInAt,
-      via: "pin",
-      note: "Checked in from staff mode.",
-    });
-    await invitation.save();
+    const updated = await markCheckedIn(invitation, { ...authority, note: authority.via === "couple" ? "Checked in by the couple in check-in mode." : "Checked in from staff mode." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest was already checked in.", duplicate: true, invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
+    }
 
-    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest checked in successfully.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to check in guest", error: error.message });
   }
@@ -501,32 +638,20 @@ router.patch("/check-in/staff/:id/undo", async (req, res) => {
     }
 
     const eventOwner = await User.findById(invitation.userId).select("tier");
-    if (!canUseAdvancedCheckIn(eventOwner)) {
-      return res.status(403).json({ message: "Staff check-in undo is available on the Pro plan." });
+    const authority = await getStaffAuthority(req, invitation.userId);
+    if (!canUseStaffTools(eventOwner, authority)) {
+      return res.status(403).json({ message: authority?.via === "couple" ? "Guest check-in is available on Plus and Pro plans." : "Staff check-in undo is available on the Pro plan." });
     }
-
-    const hasCheckInAccess = await getCheckInAccessForEvent(req, invitation.userId);
-    if (!hasCheckInAccess) {
+    if (!authority) {
       return res.status(403).json({ message: "Enter the event check-in PIN before undoing check-ins." });
     }
 
-    if (!invitation.checkedIn) {
-      return res.status(200).json({ message: "Guest is already marked as not checked in.", invitation: await withCheckInContext(invitation) });
+    const updated = invitation.checkedIn && await markReset(invitation, { ...authority, note: authority.via === "couple" ? "Check-in undone by the couple in check-in mode." : "Check-in undone from staff mode." });
+    if (!updated) {
+      return res.status(200).json({ message: "Guest is already marked as not checked in.", invitation: await withCheckInContext(await Invitation.findById(invitation._id)) });
     }
 
-    invitation.checkedIn = false;
-    invitation.checkedInAt = undefined;
-    invitation.checkedInBy = undefined;
-    invitation.checkedInVia = "unknown";
-    invitation.checkInHistory.push({
-      action: "reset",
-      at: new Date(),
-      via: "pin",
-      note: "Check-in undone from staff mode.",
-    });
-    await invitation.save();
-
-    res.status(200).json({ message: "Guest check-in has been undone.", invitation: await withCheckInContext(invitation) });
+    res.status(200).json({ message: "Guest check-in has been undone.", invitation: await withCheckInContext(updated) });
   } catch (error) {
     res.status(500).json({ message: "Failed to undo check-in", error: error.message });
   }
@@ -556,28 +681,8 @@ router.post("/", protect, async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Limit check based on tier
-    if ((user.tier || "unpaid") === "unpaid") {
-      return res.status(403).json({
-        message: "Choose a plan to activate your wedding workspace before creating live invitations.",
-      });
-    }
-    const count = await Invitation.countDocuments({ userId: req.user.id });
-    if (user.tier === "free" && count >= 1) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 1 invitation link for the Classic plan. Please upgrade to Plus or Pro to create personalized guest links.",
-      });
-    }
-    if (user.tier === "plus" && count >= 100) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 100 invitations for the Plus plan. Please upgrade to Pro for more invitations.",
-      });
-    }
-    if (user.tier === "pro" && count >= 500) {
-      return res.status(403).json({
-        message: "You have reached the maximum limit of 500 invitations for the Pro plan.",
-      });
-    }
+    const party = allowedGuests === undefined || allowedGuests === null || allowedGuests === "" ? 1 : Number(allowedGuests);
+    if (!Number.isInteger(party) || party < 1 || party > 500) return res.status(400).json({ message: "Party size must be a whole number from 1 to 500." });
 
     let slug = createSlug(guestName);
     const existing = await Invitation.findOne({ slug });
@@ -585,20 +690,29 @@ router.post("/", protect, async (req, res) => {
       slug = `${slug}-${Date.now()}`;
     }
 
-    const invitation = await Invitation.create({
+    // Limit check based on tier: links for plans bought before unified limits, people after (D3).
+    // Counted and written under the account's guest lock, so parallel requests cannot overrun it.
+    let limitMessage = null;
+    const invitation = await withAccountGuestLock(req.user.id, async (session) => {
+      limitMessage = checkNewInvitations(user, await Invitation.find({ userId: req.user.id }).select("allowedGuests").session(session).lean(), [{ allowedGuests: party }]);
+      if (limitMessage) return null;
+      const [created] = await Invitation.create([{
       userId: req.user.id,
       createdBy: req.user.id,
       guestName,
       slug,
       greeting,
       customMessage,
-      allowedGuests,
+      allowedGuests: party,
       category: normalizeGuestCategory(category),
       phoneNumber: phoneNumber || "",
       senderGroup: senderGroup || "general",
       createdByPartner: senderGroup || "general",
       checkInToken: createCheckInToken(),
+      }], { session });
+      return created;
     });
+    if (limitMessage) return res.status(403).json({ message: limitMessage, code: "GUEST_LIMIT_REACHED" });
 
     res.status(201).json({
       message: "Invitation created successfully",
@@ -612,10 +726,12 @@ router.post("/", protect, async (req, res) => {
   }
 });
 
-// Bulk Create invitations (Plus & Pro)
+// Bulk Create invitations (CSV import): every paid plan, Classic included (20 Dec 2026)
 router.post("/bulk", protect, async (req, res) => {
   try {
-    const { guests, defaultGreeting, defaultCustomMessage } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (Object.keys(body).some((key) => !["guests", "defaultGreeting", "defaultCustomMessage", "dryRun"].includes(key))) return res.status(400).json({ message: "Unexpected request fields." });
+    const { guests, defaultGreeting, defaultCustomMessage } = body;
     if (!Array.isArray(guests) || guests.length === 0) {
       return res.status(400).json({ message: "An array of guests is required." });
     }
@@ -623,84 +739,72 @@ router.post("/bulk", protect, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    if ((user.tier || "unpaid") === "unpaid" || user.tier === "free") {
-      return res.status(403).json({
-        message: "Bulk invitation creation is a Plus and Pro plan feature. Please upgrade.",
-      });
+    if (!["free", "plus", "pro"].includes(user.tier)) {
+      return res.status(403).json({ message: "Choose a plan to activate your wedding workspace before importing guests." });
     }
 
-    const currentCount = await Invitation.countDocuments({ userId: req.user.id });
-    if (user.tier === "plus" && currentCount + guests.length > 100) {
-      return res.status(403).json({
-        message: `Creating ${guests.length} invitations will exceed your Plus plan limit of 100. Current total: ${currentCount}.`,
-      });
-    }
-    if (user.tier === "pro" && currentCount + guests.length > 500) {
-      return res.status(403).json({
-        message: `Creating ${guests.length} invitations will exceed your Pro plan limit of 500. Current total: ${currentCount}.`,
-      });
+    // Every row is checked here (December 2026): validation, duplicates and capacity, the
+    // same rules as the event CSV import. dryRun returns the review without saving.
+    const { analyseLegacy } = require("../utils/legacyGuestImport");
+    const reviewAgainst = (existing) => {
+      const review = analyseLegacy(guests, existing, { cleanPhone: cleanWhatsAppNumber, normalizeCategory: normalizeGuestCategory, defaultGreeting, defaultCustomMessage });
+      const capacity = capacitySummary(user, existing, review.ready.map((row) => ({ allowedGuests: row.allowedGuests })));
+      const summary = { ...review.summary, fits: capacity.fits, limitMessage: capacity.limitMessage, capacity };
+      const rows = review.rows.map(({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }) => ({ row, guestName, allowedGuests, category, phoneNumber, senderGroup, status, issues, warnings }));
+      return { review, summary, rows };
+    };
+    if (body.dryRun === true) {
+      const { rows, summary } = reviewAgainst(await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").lean());
+      return res.status(200).json({ rows, summary });
     }
 
+    // Review again and insert under the account's guest lock: the whole import is saved or
+    // none of it is, and simultaneous imports or additions cannot pass the plan limit together.
+    let refusal = null, outcome = null;
+    const result = await withAccountGuestLock(req.user.id, async (session) => {
+    const { review, summary, rows } = reviewAgainst(await Invitation.find({ userId: req.user.id }).select("guestName phoneNumber allowedGuests").session(session).lean());
+    outcome = { rows };
+    if (!review.ready.length) { refusal = { status: 400, body: { message: "Nothing to import. Every row has a problem or is already on your guest list.", rows, summary } }; return null; }
+    if (!summary.fits) { refusal = { status: 403, body: { message: summary.limitMessage, code: "GUEST_LIMIT_REACHED", rows, summary } }; return null; }
     const createdInvitations = [];
     const now = Date.now();
-
-    for (let i = 0; i < guests.length; i++) {
-      const g = guests[i];
-      const guestName = g.guestName?.trim();
-      if (!guestName) continue;
-
-      const greeting = g.greeting?.trim() || defaultGreeting?.replace("{name}", guestName) || `Dear ${guestName},`;
-      let customMessage = g.customMessage?.trim() || defaultCustomMessage || "We request the pleasure of your company on our wedding day.";
-      if (customMessage.length > 170) {
-        customMessage = customMessage.substring(0, 170);
-      }
-      const allowedGuests = Number(g.allowedGuests) || 1;
-      const category = normalizeGuestCategory(g.category);
-
-      let slug = createSlug(guestName);
+    for (const [i, row] of review.ready.entries()) {
+      let slug = createSlug(row.guestName);
       // To prevent bulk collisions, append unique timestamps for duplicates
-      const existing = await Invitation.findOne({ slug });
-      if (existing || createdInvitations.some(ci => ci.slug === slug)) {
+      const taken = await Invitation.findOne({ slug }).session(session);
+      if (taken || createdInvitations.some(ci => ci.slug === slug)) {
         slug = `${slug}-${now}-${i}`;
       }
-
-      const rawPhone = g.phoneNumber || g.phone || g.whatsappPhone || "";
-      const cleanedPhone = cleanWhatsAppNumber(String(rawPhone).trim());
-      const whatsappStatus = cleanedPhone ? "not_sent" : "missing_number";
-      const senderGroup = ["bride", "groom", "both", "general"].includes(String(g.senderGroup || "").trim().toLowerCase())
-        ? String(g.senderGroup).trim().toLowerCase()
-        : "general";
-
       createdInvitations.push({
         userId: req.user.id,
         createdBy: req.user.id,
-        guestName,
+        guestName: row.guestName,
         slug,
-        greeting,
-        customMessage,
-        allowedGuests,
-        category,
-        phoneNumber: cleanedPhone,
-        whatsappStatus,
-        senderGroup,
-        createdByPartner: senderGroup,
+        greeting: row.greeting,
+        customMessage: row.customMessage,
+        allowedGuests: row.allowedGuests,
+        category: row.category,
+        phoneNumber: row.phoneNumber,
+        whatsappStatus: row.phoneNumber ? "not_sent" : "missing_number",
+        senderGroup: row.senderGroup,
+        createdByPartner: row.senderGroup,
         checkInToken: createCheckInToken(),
       });
     }
 
-    if (createdInvitations.length === 0) {
-      return res.status(400).json({ message: "No valid guests to import." });
-    }
-
-    const result = await Invitation.insertMany(createdInvitations);
-
+    return Invitation.insertMany(createdInvitations, { session, ordered: true });
+    });
+    if (refusal) return res.status(refusal.status).json(refusal.body);
+    const skipped = outcome.rows.filter((row) => row.status !== "ready");
     res.status(201).json({
-      message: `Successfully imported ${result.length} invitations!`,
+      message: `Imported ${result.length} invitation${result.length === 1 ? "" : "s"}${skipped.length ? `. ${skipped.length} row${skipped.length === 1 ? " was" : "s were"} skipped` : ""}.`,
       count: result.length,
+      skipped: skipped.map(({ row, guestName, status, issues }) => ({ row, guestName, status, issues })),
       data: result,
     });
   } catch (error) {
-    res.status(500).json({ message: "Bulk import failed", error: error.message });
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: "Bulk import failed. Please try again." });
   }
 });
 
@@ -743,8 +847,8 @@ router.patch("/:id/check-in/reset", protect, async (req, res) => {
     }
 
     const user = await User.findById(req.user.id).select("tier");
-    if (!canUseAdvancedCheckIn(user)) {
-      return res.status(403).json({ message: "Check-in reset controls are available on the Pro plan." });
+    if (!canUseCheckIn(user)) {
+      return res.status(403).json({ message: "Check-in reset controls are available on Plus and Pro plans." });
     }
 
     if (!invitation.checkedIn) {
@@ -781,24 +885,47 @@ router.put("/:id", protect, requireActiveWorkspace, async (req, res) => {
       return res.status(404).json({ message: "Invitation not found" });
     }
 
-    const { customMessage } = req.body;
-    if (customMessage && customMessage.trim().length > 170) {
-      return res.status(400).json({
-        message: "Personal message cannot be more than 170 characters.",
-      });
+    // Only these fields can be edited from the dashboard. Everything else on a guest link
+    // (owner, slug, check-in token and history, RSVP state, WhatsApp delivery records,
+    // revision counters) is set by the server alone, so it is never read from the request.
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const changes = {};
+    for (const [key, limit] of [["guestName", 120], ["greeting", 120], ["customMessage", 170], ["phoneNumber", 32]]) {
+      if (body[key] === undefined) continue;
+      if (typeof body[key] !== "string") return res.status(400).json({ message: `Check the ${key === "customMessage" ? "personal message" : key === "phoneNumber" ? "phone number" : key === "guestName" ? "guest name" : "greeting"}.` });
+      const value = body[key].trim();
+      if (key === "customMessage" && value.length > 170) return res.status(400).json({ message: "Personal message cannot be more than 170 characters." });
+      if (value.length > limit) return res.status(400).json({ message: "That entry is too long." });
+      if (key !== "phoneNumber" && !value) return res.status(400).json({ message: "Guest name, greeting, and custom message are required." });
+      changes[key] = value;
+    }
+    if (body.category !== undefined) changes.category = normalizeGuestCategory(body.category);
+    if (body.senderGroup !== undefined) {
+      if (!["bride", "groom", "both", "general"].includes(body.senderGroup)) return res.status(400).json({ message: "Choose who this guest is sent by." });
+      changes.senderGroup = body.senderGroup; changes.createdByPartner = body.senderGroup;
+    }
+    if (body.allowedGuests !== undefined) {
+      const allowed = Number(body.allowedGuests);
+      if (!Number.isInteger(allowed) || allowed < 1 || allowed > 500) return res.status(400).json({ message: "Party size must be a whole number from 1 to 500." });
+      changes.allowedGuests = allowed;
     }
 
-    if (req.body.senderGroup !== undefined) {
-      req.body.createdByPartner = req.body.senderGroup;
-    }
-
-    const updated = await Invitation.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-      },
-    );
+    // A larger party counts against people-counted plans (D3). Checked and saved under the
+    // account's guest lock so parallel edits and additions cannot overrun the limit.
+    let partyMessage = null;
+    const updated = await withAccountGuestLock(req.user.id, async (session) => {
+      if (changes.allowedGuests !== undefined && changes.allowedGuests > (invitation.allowedGuests || 1)) {
+        const owner = await User.findById(req.user.id).select("tier planLimitModel plusOnePolicy").session(session).lean();
+        partyMessage = owner && checkPartyChange(owner, await Invitation.find({ userId: req.user.id }).select("allowedGuests").session(session).lean(), req.params.id, changes.allowedGuests);
+        if (partyMessage) return null;
+      }
+      return Invitation.findOneAndUpdate(
+        { _id: invitation._id, userId: req.user.id },
+        { $set: changes },
+        { new: true, runValidators: true, session },
+      );
+    });
+    if (partyMessage) return res.status(403).json({ message: partyMessage, code: "GUEST_LIMIT_REACHED" });
 
     res
       .status(200)

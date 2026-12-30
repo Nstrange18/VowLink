@@ -1,4 +1,6 @@
 ﻿const express = require("express");
+const { mediaStorage, prepareGalleryPhoto, prepareImage, prepareAudio } = require("../services/mediaStorage");
+const { mediaUrlProblem } = require("../utils/mediaPolicy");
 const { parseWeddingSitePatch } = require("../utils/weddingSite");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -9,9 +11,13 @@ const { protect } = require("../middleware/auth");
 const { sendTransactionalEmail, isEmailConfigured } = require("../services/transactionalEmail");
 const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
 const axios = require("axios");
-const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, retainPurchasedTier } = require("../utils/planPricing");
 const { splitCharge } = require("../utils/paystackAmount");
+const { PLAN_PRICES_NGN, PRICING_VERSION, PRICING_CUTOVER_AT, quoteSignature, planPaymentMatches, legacyPlanQuote } = require("../utils/planPricing");
+const { applyLegacyPlanPayment } = require("../services/legacyPlanPayments");
+const { eraseAccount } = require("../services/accountDeletion");
 const cloudinary = require("cloudinary").v2;
+const mongoose = require("mongoose");
+const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
 const {
   applyWhatsAppSendPackPurchase,
   getWhatsAppSendPack,
@@ -121,15 +127,10 @@ const normalizeCustomTextColors = (colors = {}) => {
   }, {});
 };
 
-const CLASSIC_CARD_BACKGROUNDS = [
-  "/templates/Blush Pink Watercolor.webp",
-  "/templates/Cream Floral Elegance.webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_09 AM (1).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_10 AM (2).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_14 AM (3).webp",
-  "/Free Plan Vowlink/ChatGPT Image Jun 25, 2026, 11_46_16 AM (4).webp",
-];
+// The original dashboard's card designs. Every plan may use any of them.
+const INVITATION_CARD_THEMES = ["floral", "minimalist", "navy", "stardust", "forest", "plain", "custom"];
 
+// Page backgrounds behind the guest page (a Plus and Pro feature, separate from invitation designs).
 const PLUS_CARD_BACKGROUNDS = [
   "/templates/template_free_1.webp",
   "/templates/template_plus_1.webp",
@@ -141,14 +142,82 @@ const PLUS_CARD_BACKGROUNDS = [
   "/templates/Elegant purple and silver floral.webp",
 ];
 
+// Gallery heading, layout, visibility and captions on the original dashboard. Every paid plan
+// (Classic, Plus, Pro) can change them; unpaid accounts keep what they have. Returns an error, or null when applied.
+const applyGalleryDetails = (user, { gallerySettings, galleryCaptions }) => {
+  const settings = gallerySettings === undefined ? undefined : gallerySettings;
+  if (settings !== undefined && settings !== null && (typeof settings !== "object" || Array.isArray(settings))) return { status: 400, message: "Check the gallery settings." };
+  if (galleryCaptions !== undefined && galleryCaptions !== null && !Array.isArray(galleryCaptions)) return { status: 400, message: "Check the gallery captions." };
+  const clean = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+  const nextSettings = settings ? {
+    ...(settings.visible === false ? { hidden: true } : {}),
+    ...(clean(settings.heading, 60) ? { heading: clean(settings.heading, 60) } : {}),
+    ...(clean(settings.subheading, 120) ? { subheading: clean(settings.subheading, 120) } : {}),
+    ...(["grid", "masonry"].includes(settings.layout) ? { layout: settings.layout } : {}),
+  } : undefined;
+  const photos = new Set(user.galleryPhotos || []);
+  const nextCaptions = Array.isArray(galleryCaptions) ? galleryCaptions
+    .filter((item) => item && typeof item.url === "string" && photos.has(item.url) && clean(item.caption, 140))
+    .map((item) => ({ url: item.url, caption: clean(item.caption, 140) })) : galleryCaptions === null ? [] : undefined;
+  const same = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
+  const current = user.gallerySettings?.toObject ? user.gallerySettings.toObject() : user.gallerySettings;
+  const currentCaptions = (user.galleryCaptions || []).map((item) => ({ url: item.url, caption: item.caption }));
+  const changed = (nextSettings !== undefined && !same(nextSettings, current)) || (nextCaptions !== undefined && !same(nextCaptions, currentCaptions));
+  if (!changed) return null;
+  if (!["free", "plus", "pro"].includes(user.tier)) return { status: 403, message: "Choose a plan to change the gallery. Existing gallery photos are preserved." };
+  if (nextSettings !== undefined) user.gallerySettings = Object.keys(nextSettings).length ? nextSettings : undefined;
+  if (nextCaptions !== undefined) user.galleryCaptions = nextCaptions.length ? nextCaptions : undefined;
+  return null;
+};
+
+// Guest page options: ornament colours, maps and directions are open on every plan; hiding
+// the "Made with VowLink" footer needs a paid plan (Classic, Plus or Pro).
+const PAID_TIERS = ["free", "plus", "pro"];
+const applyGuestPage = (user, guestPage) => {
+  if (!guestPage || typeof guestPage !== "object" || Array.isArray(guestPage) || Object.keys(guestPage).some((key) => !["colours", "directions", "footer"].includes(key))) return { status: 400, message: "Check the guest page options." };
+  const current = user.guestPage?.toObject ? user.guestPage.toObject() : { ...(user.guestPage || {}) };
+  const next = { ...current };
+  for (const key of ["colours", "directions"]) {
+    if (guestPage[key] === undefined) continue;
+    if (typeof guestPage[key] !== "boolean") return { status: 400, message: "Check the guest page options." };
+    next[key] = guestPage[key];
+  }
+  if (guestPage.footer !== undefined) {
+    if (!["shown", "hidden"].includes(guestPage.footer)) return { status: 400, message: "Check the guest page options." };
+    if (guestPage.footer === "hidden" && current.footer !== "hidden" && !PAID_TIERS.includes(user.tier)) return { status: 402, message: "Choose a plan to hide the Made with VowLink footer." };
+    next.footer = guestPage.footer;
+  }
+  if (JSON.stringify(next) !== JSON.stringify(current)) user.guestPage = next;
+  return null;
+};
+
+// Gallery photos per plan (December 2026, after server-side optimization): Classic 3, Plus 10,
+// Pro 25. A couple who already has more photos than their plan allows keeps them all.
 const normalizeGalleryLimit = (tier) => {
-  if (tier === "pro") return 15;
-  if (tier === "plus") return 5;
+  if (tier === "pro") return 25;
+  if (tier === "plus") return 10;
+  if (tier === "free") return 3;
   return 0;
+};
+const galleryAllowance = (user) => Math.max(normalizeGalleryLimit(user.tier), (user.galleryPhotos || []).length);
+// The saved gallery list: photos already in it, or ones this couple uploaded through the
+// optimized gallery route. Returns an error, or null when applied.
+const applyGalleryPhotos = (user, galleryPhotos) => {
+  if (galleryPhotos === undefined) return null;
+  if (!Array.isArray(galleryPhotos) || galleryPhotos.some((url) => typeof url !== "string")) return { status: 400, message: "Check the gallery photos." };
+  const next = [...new Set(galleryPhotos)];
+  if (JSON.stringify(next) === JSON.stringify(user.galleryPhotos || [])) return null;
+  const known = new Set([...(user.galleryPhotos || []), ...(user.galleryUploads || []).map((item) => item.url)]);
+  if (next.some((url) => !known.has(url))) return { status: 400, message: "Add gallery photos by uploading them in Gallery & Memories." };
+  if (normalizeGalleryLimit(user.tier) === 0 && next.some((url) => !(user.galleryPhotos || []).includes(url))) return { status: 403, message: "Choose a plan to add gallery photos. Existing gallery photos are preserved." };
+  const limit = galleryAllowance(user);
+  if (next.length > limit) return { status: 409, message: `Your plan includes ${limit} gallery photos. Remove one first.` };
+  user.galleryPhotos = next;
+  return null;
 };
 
 // ── Token helpers ─────────────────────────────────────────────────────────────
-const userPayload = (user) => ({
+const userPayload = (user) => user.accountMode === "events" ? require("../utils/accountSession").identityClaims(user) : ({
   id: user._id,
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
@@ -166,6 +235,7 @@ const userPayload = (user) => ({
   plusOnePolicy: user.plusOnePolicy || "invitation_only",
   kidsAllowed: typeof user.kidsAllowed === "boolean" ? user.kidsAllowed : true,
   tier: user.tier || "unpaid",
+  planLimitModel: user.planLimitModel === "people" ? "people" : undefined,
   cardTheme: user.cardTheme || "floral",
   defaultGuestTheme: ["dark", "light", "system"].includes(user.defaultGuestTheme) ? user.defaultGuestTheme : "dark",
   customTextColor: user.customTextColor || "#1A2E4A",
@@ -186,7 +256,8 @@ const userPayload = (user) => ({
   coupleOverlayOpacity: typeof user.coupleOverlayOpacity === "number" ? user.coupleOverlayOpacity : 0.45,
   musicUrl: user.musicUrl || "",
   shortlistedVenues: user.shortlistedVenues || [],
-  role: (user.role === "admin" && user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com") ? "admin" : "user",
+  role: require("../utils/adminAccess").isAdmin(user) ? "admin" : "user",
+  adminPermissions: require("../utils/adminAccess").permissionsFor(user),
   customTextAlign: user.customTextAlign || "center",
   userHasCustomAlignment: typeof user.userHasCustomAlignment === "boolean" ? user.userHasCustomAlignment : false,
   customHorizontalOffset: typeof user.customHorizontalOffset === "number" ? user.customHorizontalOffset : 0,
@@ -211,8 +282,9 @@ const generateRefreshToken = (userId) =>
     expiresIn: "30d",
   });
 
-const userPublic = (user) => ({
+const userPublic = (user) => user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user) : ({
   id: user._id,
+  weddingLifecycle: require("../utils/weddingLifecycle").publicStatus(user),
   partner1Name: user.partner1Name,
   partner2Name: user.partner2Name,
   couplePhone: user.couplePhone || "",
@@ -229,6 +301,7 @@ const userPublic = (user) => ({
   plusOnePolicy: user.plusOnePolicy || "invitation_only",
   kidsAllowed: typeof user.kidsAllowed === "boolean" ? user.kidsAllowed : true,
   tier: user.tier || "unpaid",
+  planLimitModel: user.planLimitModel === "people" ? "people" : undefined,
   // NOTE: galleryPhotos, customCardBg, couplePhotoUrl are intentionally excluded here.
   // They can be large base64 strings (MBs) that crash localStorage.setItem() with QuotaExceededError.
   // These are fetched separately by the settings page via GET /api/auth/me.
@@ -254,7 +327,8 @@ const userPublic = (user) => ({
   customShareMessage: user.customShareMessage || "",
   shortlistedVenues: user.shortlistedVenues || [],
   pageBgTemplate: user.pageBgTemplate || "",
-  role: (user.role === "admin" && user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com") ? "admin" : "user",
+  role: require("../utils/adminAccess").isAdmin(user) ? "admin" : "user",
+  adminPermissions: require("../utils/adminAccess").permissionsFor(user),
   customTextAlign: user.customTextAlign || "center",
   userHasCustomAlignment: typeof user.userHasCustomAlignment === "boolean" ? user.userHasCustomAlignment : false,
   customHorizontalOffset: typeof user.customHorizontalOffset === "number" ? user.customHorizontalOffset : 0,
@@ -331,7 +405,9 @@ router.post("/signup", signupLimiter, async (req, res) => {
         .json({ message: "An account with this email already exists." });
 
     const hashed = await bcrypt.hash(password, 12);
-    const user = await User.create({
+    // Compatibility wedding signup remains unchanged until the Phase 2 identity-only flow.
+    const { provisionWeddingAccount } = require("../services/eventWorkspaces");
+    const user = await provisionWeddingAccount({
       partner1Name,
       partner2Name,
       couplePhone: normalizeProfilePhone(couplePhone),
@@ -358,7 +434,10 @@ router.post("/signup", signupLimiter, async (req, res) => {
       user: userPublic(user),
     });
   } catch (error) {
-    res.status(500).json({ message: "Signup failed", error: error.message });
+    if (error.code === 11000 && error.keyPattern?.email) {
+      return res.status(400).json({ message: "An account with this email already exists." });
+    }
+    res.status(500).json({ message: "Signup failed", error: "Unable to create account. Please try again." });
   }
 });
 
@@ -384,6 +463,9 @@ router.post("/login", loginLimiter, async (req, res) => {
 
     if (!isMatch)
       return res.status(401).json({ message: "Incorrect password." });
+    // Suspended accounts cannot start a session (Milestone 5).
+    if (user.accountStatus?.state === "suspended")
+      return res.status(403).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
 
     res.status(200).json({
       message: "Login successful",
@@ -406,6 +488,8 @@ router.post("/refresh", async (req, res) => {
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
     const user = await User.findById(decoded.id);
     if (!user) return res.status(401).json({ message: "User not found." });
+    // A suspension ends existing sessions at the next refresh (within an hour).
+    if (user.accountStatus?.state === "suspended") return res.status(401).json({ message: "This account is suspended. Contact VowLink support.", code: "ACCOUNT_SUSPENDED" });
     res.status(200).json({ accessToken: generateAccessToken(user) });
   } catch {
     return res.status(401).json({
@@ -419,7 +503,8 @@ router.get("/me", protect, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password -checkInPinHash -resetPasswordToken -resetPasswordExpires");
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.status(200).json(user);
+    res.status(200).json(user.accountMode === "events" ? require("../utils/accountSession").accountPublic(user)
+      : { ...user.toJSON(), weddingLifecycle: require("../utils/weddingLifecycle").publicStatus(user) });
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch profile", error: error.message });
   }
@@ -441,6 +526,20 @@ router.get("/check-in-pin", protect, async (req, res) => {
 });
 
 // ── CHECK-IN PIN: create/reset event access PIN ─────────────────────────────
+// Shared VowLink library designs for the original wedding dashboard.
+const inviteDesign = require("../services/legacyInviteDesign");
+const designRoute = (work) => async (req, res) => {
+  try { res.json(await work(req)); } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Invitation design error:", error.message);
+    res.status(500).json({ message: "The invitation design could not be saved. Please try again." });
+  }
+};
+router.get("/invite-design", protect, designRoute((req) => inviteDesign.getDesign(req.user.id)));
+router.put("/invite-design", protect, designRoute((req) => inviteDesign.saveDesign(req.user.id, req.body)));
+router.put("/invite-design/photo", protect, designRoute((req) => inviteDesign.setPhoto(req.user.id, req.body)));
+router.delete("/invite-design/photo", protect, designRoute((req) => inviteDesign.removePhoto(req.user.id)));
+
 router.put("/check-in-pin", protect, async (req, res) => {
   try {
     const { pin } = req.body;
@@ -525,6 +624,9 @@ router.put("/me", protect, async (req, res) => {
       customTextBoldness,
       musicUrl,
       galleryPhotos,
+      gallerySettings,
+      galleryCaptions,
+      guestPage,
       couplePhotoUrl,
       customShareMessage,
       coupleOverlayOpacity,
@@ -543,7 +645,7 @@ router.put("/me", protect, async (req, res) => {
       timeline,
     } = req.body;
 
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id, "+galleryUploads +mediaUploads");
     if (!user) return res.status(404).json({ message: "User not found" });
     if (Object.hasOwn(req.body, "weddingSite")) {
       let patch;
@@ -562,10 +664,24 @@ router.put("/me", protect, async (req, res) => {
     }
     const normalizedCustomCardBg = customCardBg !== undefined ? normalizePublicImageUrl(customCardBg) : undefined;
     const normalizedPageBgTemplate = pageBgTemplate !== undefined ? normalizePublicImageUrl(pageBgTemplate) : undefined;
+    // Media addresses: only this couple's VowLink uploads, built-in assets, listed soundtracks,
+    // Spotify links or the value already saved (utils/mediaPolicy.js).
+    const mediaBefore = { musicUrl: user.musicUrl || "", couplePhotoUrl: user.couplePhotoUrl || "", customCardBg: user.customCardBg || "", pageBgTemplate: user.pageBgTemplate || "" };
+    for (const [field, value] of [["musicUrl", musicUrl], ["couplePhotoUrl", couplePhotoUrl], ["customCardBg", normalizedCustomCardBg], ["pageBgTemplate", normalizedPageBgTemplate]]) {
+      if (value === undefined) continue;
+      // AI backgrounds the couple generated earlier are theirs too.
+      const generated = (user.aiGeneratedImages || []).filter((item) => item?.imageUrl).map((item) => ({ url: item.imageUrl, kind: "image" }));
+      const problem = mediaUrlProblem(field, value, { current: mediaBefore[field], uploads: [...(user.mediaUploads || []), ...(field === "musicUrl" || field === "couplePhotoUrl" ? [] : generated)] });
+      if (problem) return res.status(400).json({ message: problem });
+    }
 
     // Update timeline if provided
-    if (timeline !== undefined && Array.isArray(timeline)) {
-      user.timeline = timeline;
+    if (timeline !== undefined) {
+      // Validated and put in time order; an unchanged timeline is left exactly as saved.
+      let parsed;
+      try { parsed = require("../utils/weddingTimeline").parseWeddingTimeline(timeline, user.timeline?.map((item) => item.toObject?.() || item)); }
+      catch (error) { return res.status(400).json({ message: error.message }); }
+      if (parsed) user.timeline = parsed;
     }
 
     // Validate honeymoon fund target vs current
@@ -599,7 +715,11 @@ router.put("/me", protect, async (req, res) => {
     if (weddingColors !== undefined) user.weddingColors = Array.isArray(weddingColors) ? weddingColors : [];
     if (dressCode !== undefined) user.dressCode = dressCode || "";
     if (plusOnePolicy !== undefined) {
-      user.plusOnePolicy = plusOnePolicy === "plus_one_allowed" ? "plus_one_allowed" : "invitation_only";
+      const nextPolicy = plusOnePolicy === "plus_one_allowed" ? "plus_one_allowed" : "invitation_only";
+      // Plus-ones add a person to every party, so they count against the plan's guest limit.
+      const plusOneMessage = require("../utils/legacyPlanLimits").checkPlusOneChange(user, await require("../models/Invitation").find({ userId: user._id }).select("allowedGuests").lean(), nextPolicy);
+      if (plusOneMessage) return res.status(403).json({ message: plusOneMessage, code: "GUEST_LIMIT_REACHED" });
+      user.plusOnePolicy = nextPolicy;
     }
     if (kidsAllowed !== undefined) user.kidsAllowed = typeof kidsAllowed === "boolean" ? kidsAllowed : true;
     if (defaultGuestTheme !== undefined && ["dark", "light", "system"].includes(defaultGuestTheme)) {
@@ -631,33 +751,27 @@ router.put("/me", protect, async (req, res) => {
 
     // Apply tier limitations without deleting assets created while a higher plan was active.
     // Downgraded accounts keep published work; lower tiers just cannot replace locked fields.
+    // Invitation designs, lettering, text colour and custom artwork are open on every plan,
+    // and during free preparation (decided 19 December 2026). Plans differ by guest capacity,
+    // event-management features and automation, not by design.
+    if (cardTheme !== undefined) {
+      if (!INVITATION_CARD_THEMES.includes(cardTheme)) return res.status(400).json({ message: "Choose one of the listed invitation designs." });
+      user.cardTheme = cardTheme;
+      if (cardTheme !== "custom") user.customCardBg = "";
+    }
+    if (normalizedCustomCardBg !== undefined && (cardTheme ?? user.cardTheme) === "custom") {
+      if (typeof normalizedCustomCardBg !== "string" || normalizedCustomCardBg.length > 2048) return res.status(400).json({ message: "That design background could not be used." });
+      user.customCardBg = normalizedCustomCardBg;
+    }
+    if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
+    if (customTextColor !== undefined) user.customTextColor = customTextColor;
+
     if (user.tier === "unpaid") {
       user.registryEnabled = false;
-      if (cardTheme !== undefined || normalizedCustomCardBg !== undefined) {
-        return res.status(403).json({
-          message: "Choose Classic, Plus, or Pro before changing invitation designs. Existing published designs are preserved.",
-        });
-      }
     } else if (user.tier === "free") {
-      if (cardTheme === "custom" && normalizedCustomCardBg && CLASSIC_CARD_BACKGROUNDS.includes(normalizedCustomCardBg)) {
-        user.cardTheme = "custom";
-        user.customCardBg = normalizedCustomCardBg;
-      } else if (cardTheme && ["floral", "minimalist", "plain"].includes(cardTheme)) {
-        user.cardTheme = cardTheme;
-        user.customCardBg = "";
-      } else if ((cardTheme !== undefined || normalizedCustomCardBg !== undefined) && cardTheme !== user.cardTheme) {
-        return res.status(403).json({
-          message: "This design is locked on Classic. Your existing design stays live, but changing it requires Plus or Pro.",
-        });
-      }
       if (normalizedPageBgTemplate !== undefined && normalizedPageBgTemplate !== user.pageBgTemplate) {
         return res.status(403).json({
           message: "Page backgrounds are locked on Classic. Existing backgrounds are preserved.",
-        });
-      }
-      if (galleryPhotos !== undefined && JSON.stringify(galleryPhotos || []) !== JSON.stringify(user.galleryPhotos || [])) {
-        return res.status(403).json({
-          message: "Photo gallery changes require Plus or Pro. Existing gallery photos are preserved.",
         });
       }
       if (musicUrl !== undefined && musicUrl !== user.musicUrl) {
@@ -670,20 +784,7 @@ router.put("/me", protect, async (req, res) => {
           message: "Couple photo changes require Plus or Pro. Existing photo is preserved.",
         });
       }
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
     } else if (user.tier === "plus") {
-      if (cardTheme && cardTheme !== "custom" && ["floral", "minimalist", "navy", "plain"].includes(cardTheme)) {
-        user.cardTheme = cardTheme;
-        user.customCardBg = "";
-      } else if (cardTheme === "custom" && normalizedCustomCardBg && (PLUS_CARD_BACKGROUNDS.includes(normalizedCustomCardBg) || normalizedCustomCardBg.startsWith("/Free Plan Vowlink/") || normalizedCustomCardBg.startsWith("/Plus Plans Vowlink/"))) {
-        user.cardTheme = "custom";
-        user.customCardBg = normalizedCustomCardBg;
-      } else if ((cardTheme !== undefined || normalizedCustomCardBg !== undefined) && cardTheme !== user.cardTheme) {
-        return res.status(403).json({
-          message: "This design is locked on Plus. Your existing design stays live, but changing it requires Pro.",
-        });
-      }
       if (normalizedPageBgTemplate !== undefined) {
         if (
           normalizedPageBgTemplate === "" ||
@@ -698,26 +799,29 @@ router.put("/me", protect, async (req, res) => {
           });
         }
       }
-      if (galleryPhotos !== undefined && Array.isArray(galleryPhotos)) {
-        user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
-      }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
     } else if (user.tier === "pro") {
-      if (cardTheme) user.cardTheme = cardTheme;
-      if (galleryPhotos !== undefined && Array.isArray(galleryPhotos)) {
-        user.galleryPhotos = galleryPhotos.slice(0, normalizeGalleryLimit(user.tier));
-      }
       if (musicUrl !== undefined) user.musicUrl = musicUrl;
-      if (customFontFamily !== undefined) user.customFontFamily = customFontFamily;
-      if (customTextColor !== undefined) user.customTextColor = customTextColor;
-      if (normalizedCustomCardBg !== undefined) user.customCardBg = normalizedCustomCardBg;
       if (couplePhotoUrl !== undefined) user.couplePhotoUrl = couplePhotoUrl;
       if (typeof coupleOverlayOpacity === "number") user.coupleOverlayOpacity = coupleOverlayOpacity;
       if (normalizedPageBgTemplate !== undefined) user.pageBgTemplate = normalizedPageBgTemplate;
+    }
+
+    // Gallery photos: every paid plan, within its allowance, only from this couple's uploads.
+    const galleryPhotosMessage = applyGalleryPhotos(user, galleryPhotos);
+    if (galleryPhotosMessage) return res.status(galleryPhotosMessage.status).json({ message: galleryPhotosMessage.message });
+
+    // Slideshow of Memories settings and captions follow the gallery's own plan rule.
+    if (gallerySettings !== undefined || galleryCaptions !== undefined) {
+      const galleryMessage = applyGalleryDetails(user, { gallerySettings, galleryCaptions });
+      if (galleryMessage) return res.status(galleryMessage.status).json({ message: galleryMessage.message });
+    }
+
+    if (guestPage !== undefined) {
+      const guestPageMessage = applyGuestPage(user, guestPage);
+      if (guestPageMessage) return res.status(guestPageMessage.status).json({ message: guestPageMessage.message });
     }
 
     // Apply fine-tuning inputs for all tiers
@@ -759,7 +863,12 @@ router.put("/me", protect, async (req, res) => {
       user.customShareMessage = customShareMessage;
     }
 
+    // A replaced or removed upload of this couple's is deleted from storage once nothing uses it.
+    const inUse = new Set([user.musicUrl, user.couplePhotoUrl, user.customCardBg, user.pageBgTemplate].filter(Boolean));
+    const released = (user.mediaUploads || []).filter((item) => Object.values(mediaBefore).includes(item.url) && !inUse.has(item.url));
+    if (released.length) user.mediaUploads = user.mediaUploads.filter((item) => !released.includes(item));
     await user.save();
+    for (const item of released) await mediaStorage().destroy(item.storageId, { kind: item.kind }).catch((error) => console.warn("Media cleanup warning:", error.message));
 
     res.status(200).json({
       message: "Profile updated",
@@ -773,8 +882,9 @@ router.put("/me", protect, async (req, res) => {
 
 // ── POST /api/auth/upgrade — mock tier upgrade ─────────────────────────────────
 router.post("/upgrade", protect, async (req, res) => {
-  if (process.env.NODE_ENV === "production") {
-    return res.status(403).json({ message: "Bypass upgrades are disabled in production." });
+  // Free plan changes are a local-development shortcut only; see utils/runtimeSafety.js.
+  if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+    return res.status(403).json({ message: "Bypass upgrades are disabled in this environment." });
   }
   try {
     const { tier } = req.body;
@@ -798,31 +908,16 @@ router.post("/upgrade", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/auth/make-admin-dev — Dev local admin seeding ──────────────────────
-router.post("/make-admin-dev", async (req, res) => {
-  if (process.env.NODE_ENV !== "development") {
-    return res.status(403).json({ message: "Development admin seeding is disabled." });
-  }
-  try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ message: "Email is required." });
-    const targetEmail = email.toLowerCase().trim();
-    if (targetEmail !== "nwubachukwuemelie@gmail.com") {
-      return res.status(403).json({ message: "Access denied. Only nwubachukwuemelie@gmail.com can be elevated to Super Admin." });
-    }
-    const user = await User.findOne({ email: targetEmail });
-    if (!user) return res.status(404).json({ message: "User not found." });
-    
-    user.role = "admin";
-    await user.save();
-    res.status(200).json({ message: `${email} is now a Super Admin! `, user });
-  } catch (error) {
-    res.status(500).json({ message: "Seeding failed", error: error.message });
-  }
-});
+// ── POST /api/auth/make-admin-dev — retired in Milestone 5 ─────────────────────
+// Admin roles are no longer granted through any HTTP request, in any environment.
+// Use scripts/grant-admin-role.cjs from a machine with database access.
+router.post("/make-admin-dev", (req, res) => res.status(410).json({ message: "Admin roles cannot be granted through the API. Use the grant-admin-role script.", code: "ADMIN_GRANT_RETIRED" }));
 
 
 // ── POST /api/auth/forgot-password ───────────────────────────────────────────
+// Only a fingerprint of a reset code is stored, so the database never holds a usable link.
+const resetFingerprint = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+
 router.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || "")
@@ -843,7 +938,7 @@ router.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
     }
 
     const token = crypto.randomBytes(32).toString("hex");
-    user.resetPasswordToken = token;
+    user.resetPasswordToken = resetFingerprint(token);
     user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
     await user.save();
     console.log("[forgot-password] Reset token saved to database");
@@ -884,7 +979,7 @@ router.post("/reset-password/:token", resetPasswordLimiter, async (req, res) => 
         .json({ message: "Password must be at least 6 characters." });
 
     const user = await User.findOne({
-      resetPasswordToken: req.params.token,
+      resetPasswordToken: resetFingerprint(req.params.token),
       resetPasswordExpires: { $gt: new Date() },
     });
 
@@ -950,23 +1045,12 @@ router.delete("/delete-account", protect, async (req, res) => {
       return res.status(400).json({ message: "Incorrect password. Account deletion canceled." });
     }
 
-    // Cascade delete invitations and RSVPs
-    const Invitation = require("../models/Invitation");
-    const RSVP = require("../models/RSVP");
-
-    const invitations = await Invitation.find({ userId: user._id });
-    const invitationIds = invitations.map(i => i._id);
-
-    // Delete related RSVPs
-    await RSVP.deleteMany({ invitationId: { $in: invitationIds } });
-    // Delete related Invitations
-    await Invitation.deleteMany({ userId: user._id });
-    // Delete User
-    await User.findByIdAndDelete(user._id);
+    // Guest lists, replies and photos are erased for good; payment records are kept.
+    await eraseAccount(user._id);
 
     res.status(200).json({ message: "Your VowLink account has been successfully deleted." });
   } catch (error) {
-    res.status(500).json({ message: "Failed to delete account", error: error.message });
+    res.status(error.status || 500).json({ message: error.status ? error.message : "Failed to delete account" });
   }
 });
 
@@ -977,8 +1061,18 @@ router.get("/pricing", (_req, res) => {
     checkoutConfigured: /^sk_(test|live)_/.test(process.env.PAYSTACK_SECRET_KEY?.trim() || ""),
     legacyCutoverAt: PRICING_CUTOVER_AT, release: process.env.RENDER_GIT_COMMIT || null });
 });
+// What this account would pay for each plan: full price for a first plan, the
+// difference for an upgrade, nothing for a plan it already holds.
+router.get("/upgrade/quote", protect, async (req, res) => {
+  const user = await User.findById(req.user.id).select("tier").lean();
+  if (!user) return res.status(404).json({ message: "User not found." });
+  res.set("Cache-Control", "no-store").json({ version: PRICING_VERSION, currency: "NGN", currentTier: user.tier || "unpaid",
+    quotes: Object.fromEntries(Object.keys(PLAN_PRICES_NGN).map((tier) => [tier, legacyPlanQuote(user.tier || "unpaid", tier)])) });
+});
 router.post("/upgrade/initialize", protect, async (req, res) => {
   try {
+    const owner = await User.findById(req.user.id).select("weddingLifecycle");
+    if (require("../utils/weddingLifecycle").isCancelled(owner)) return res.status(409).json({ code: "WEDDING_CANCELLED", message: "Plan purchases are switched off because this wedding is cancelled. Restore the wedding in Settings first." });
     const { tier, currency = "NGN" } = req.body || {};
     if (!Object.hasOwn(PLAN_PRICES_NGN, tier) || currency !== "NGN" ||
         Object.keys(req.body || {}).some(key => !["tier", "currency"].includes(key))) {
@@ -986,12 +1080,14 @@ router.post("/upgrade/initialize", protect, async (req, res) => {
     }
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found." });
-    if (retainPurchasedTier(user.tier, tier) === user.tier) return res.status(409).json({ message: "Your current plan already includes this plan." });
+    const quote = legacyPlanQuote(user.tier || "unpaid", tier);
+    if (!quote) return res.status(409).json({ message: "Your current plan already includes this plan." });
     const secret = getPaystackSecretKey();
-    const amount = PLAN_PRICES_NGN[tier] * 100;
+    const amount = quote.amountNgn * 100;
     const reference = `vowlink-plan-${crypto.randomUUID()}`;
-    const metadata = { paymentType: "couple_upgrade", tier, userId: String(user._id), pricingVersion: PRICING_VERSION,
-      priceSignature: quoteSignature(secret, { tier, userId: user._id, email: user.email, reference, amount }) };
+    const upgrade = quote.kind === "upgrade" ? { kind: "upgrade", fromTier: quote.fromTier } : {};
+    const metadata = { paymentType: "couple_upgrade", tier, userId: String(user._id), pricingVersion: quote.pricingVersion, ...upgrade,
+      priceSignature: quoteSignature(secret, { tier, userId: user._id, email: user.email, reference, amount, pricingVersion: quote.pricingVersion, fromTier: upgrade.fromTier }) };
     const site = (process.env.PUBLIC_SITE_URL || process.env.CLIENT_URL || process.env.FRONTEND_URL || "https://vowlink.co").replace(/\/+$/, "");
     const initialized = await axios.post("https://api.paystack.co/transaction/initialize", {
       email: user.email, amount, currency: "NGN", reference, metadata,
@@ -1003,7 +1099,7 @@ router.post("/upgrade/initialize", protect, async (req, res) => {
       return res.status(502).json({ message: "Could not initialize checkout. Please retry." });
     }
     res.set("Cache-Control", "no-store").json({ reference, amount, currency: "NGN", accessCode: data.access_code,
-      authorizationUrl: data.authorization_url, version: PRICING_VERSION });
+      authorizationUrl: data.authorization_url, version: quote.pricingVersion, kind: quote.kind, fromTier: quote.fromTier });
   } catch (error) {
     res.status(error.statusCode || 502).json({ message: "Payments are temporarily unavailable. No plan has been changed." });
   }
@@ -1023,8 +1119,8 @@ router.post("/upgrade/verify", protect, async (req, res) => {
 
     // Dev bypass for local testing
     if (reference && reference.startsWith("MOCK-")) {
-      if (process.env.NODE_ENV === "production") {
-        return res.status(403).json({ message: "Test payments are disabled in production." });
+      if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+        return res.status(403).json({ message: "Test payments are disabled in this environment." });
       }
       const user = await User.findById(req.user.id);
       if (!user) return res.status(404).json({ message: "User not found." });
@@ -1065,19 +1161,22 @@ router.post("/upgrade/verify", protect, async (req, res) => {
       return res.status(400).json({ message: `Payment amount mismatch. Expected amount for ${tier.toUpperCase()}.` });
     }
 
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    user.tier = retainPurchasedTier(user.tier, tier);
-    await user.save();
-
+    const current = await User.findById(req.user.id);
+    if (!current) return res.status(404).json({ message: "User not found." });
+    const applied = await applyLegacyPlanPayment({ user: current, transaction: paystackData, tier, via: "verify" });
+    const user = applied.user || current;
+    const name = user.tier === "free" ? "CLASSIC" : String(user.tier).toUpperCase();
     res.status(200).json({
-      message: `Successfully verified and upgraded to ${user.tier === "free" ? "CLASSIC" : user.tier.toUpperCase()} tier! `,
+      message: applied.outcome === "needs_review"
+        ? `Payment received. Your plan is ${name}; our team will review this payment because ${applied.reason === "already_held" ? "your account already had this plan" : "your plan changed while you were paying"}. Nothing else is charged.`
+        : `Successfully verified and upgraded to ${name} tier! `,
+      outcome: applied.outcome,
       accessToken: generateAccessToken(user),
       user: userPublic(user),
     });
   } catch (error) {
     console.error("Paystack verification error:", error.response?.data || error.message);
+    if (error.statusCode === 409) return res.status(409).json({ message: error.message });
     res.status(500).json({ message: "Verification failed", error: error.message });
   }
 });
@@ -1114,12 +1213,14 @@ router.post("/registry/verify", async (req, res) => {
     ) {
       return res.status(400).json({ message: "Payment details do not match this gift." });
     }
-    const paystackAmount = paystackData.amount; // in kobo
+    // The gift is the price portion only; a Paystack-reported customer-paid fee is not credited.
+    const charge = splitCharge(paystackData);
+    const paystackAmount = charge.status === "invalid" ? -1 : charge.baseKobo; // in kobo
     const paystackCurrency = paystackData.currency;
 
     // verify that amount matches paystackAmount (with some tolerance)
     const expectedKobo = Number(amount) * 100;
-    if (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100) {
+    if (paystackAmount <= 0 || (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100)) {
       return res.status(400).json({ message: "Payment amount mismatch." });
     }
 
@@ -1191,12 +1292,39 @@ router.post("/paystack/webhook", async (req, res) => {
 
     const event = req.body;
     if (event.event === "charge.success") {
+      // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
+      // would then look like the wrong price, so ask Paystack for the full transaction.
+      // Event plans, event send packs and vendor listings do this in their own handlers.
+      // A wedding plan paid at exactly its price needs no lookup, so it is checked first below.
+      const confirmFeeSplit = async () => {
+        if (splitCharge(event.data).status !== "incomplete") return;
+        const full = await require("../services/paystackClient").paystack().verify(event.data.reference).catch(() => null);
+        if (full?.status === "success" && full.reference === event.data.reference) event.data = full;
+      };
+      if (event.data?.metadata?.paymentType === "registry_gift" || (event.data?.metadata?.paymentType === "whatsapp_send_pack" && !event.data.metadata.checkoutId)) await confirmFeeSplit();
       const { reference, customer, metadata } = event.data;
       const email = customer.email;
       if (!matchesPaystackMode(secretKey, event.data)) {
         return res.status(400).json({ message: "Payment mode mismatch." });
       }
       
+      // Event-specific activations (Phase 4C) have their own idempotent handler and
+      // never touch account tiers, credits or gifts.
+      if (metadata?.paymentType === "event_activation") {
+        await require("../services/eventPayments").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
+      // WhatsApp send packs bought inside an event workspace carry their own
+      // signed checkout record; legacy wedding packs continue below unchanged.
+      if (metadata?.paymentType === "whatsapp_send_pack" && metadata?.checkoutId) {
+        await require("../services/eventWhatsApp").applyPackWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
+      // Vendor listing periods (Milestone 4): one payment, one 30-day period, never auto-renewed.
+      if (metadata?.paymentType === "vendor_listing") {
+        await require("../services/vendorListing").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       const paymentType = metadata?.paymentType || "couple_upgrade";
       const targetTier = metadata?.tier;
       
@@ -1204,27 +1332,17 @@ router.post("/paystack/webhook", async (req, res) => {
         const user = metadata?.userId
           ? await User.findById(metadata.userId)
           : await User.findOne({ email: email.toLowerCase() });
-        const planMatches = (data) => planPaymentMatches(data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
-        let paymentMatches = user && planMatches(event.data);
-        // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
-        // then looks like the wrong price, so ask Paystack for the full transaction first.
+        const planMatches = () => user && planPaymentMatches(event.data, { tier: targetTier, userId: user._id, email: user.email, secret: secretKey });
+        let paymentMatches = planMatches();
         if (user && !paymentMatches && splitCharge(event.data).status === "incomplete") {
-          try {
-            const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-              headers: { Authorization: `Bearer ${secretKey}` }, timeout: 15000,
-            });
-            const full = response.data.data;
-            paymentMatches = full.reference === reference && matchesPaystackMode(secretKey, full) && planMatches(full);
-          } catch (error) {
-            console.warn(`[PAYSTACK WEBHOOK] Could not confirm payment ${reference} with Paystack:`, error.message);
-          }
+          await confirmFeeSplit();
+          paymentMatches = matchesPaystackMode(secretKey, event.data) && planMatches();
         }
         if (paymentMatches) {
-          user.tier = retainPurchasedTier(user.tier, targetTier);
-          await user.save();
-          console.log(`[PAYSTACK WEBHOOK] Upgraded couple ${email} to ${targetTier}`);
+          const applied = await applyLegacyPlanPayment({ user, transaction: event.data, tier: targetTier, via: "webhook" });
+          console.log(`[PAYSTACK WEBHOOK] Original wedding plan payment ${reference}: ${applied.outcome}`);
         } else {
-          console.warn(`[PAYSTACK WEBHOOK] Paid plan payment ${reference} was not applied: details do not match. Needs manual review.`);
+          console.warn(`[PAYSTACK WEBHOOK] Paid wedding plan payment ${reference} was not applied: details do not match. Needs manual review.`);
         }
       } else if (paymentType === "whatsapp_send_pack") {
         const pack = getWhatsAppSendPack(metadata?.packId);
@@ -1235,7 +1353,10 @@ router.post("/paystack/webhook", async (req, res) => {
 
         if (pack && user && (user.tier || "unpaid") === "pro") {
           const expectedAmount = pack.priceInNgn * 100;
-          if (event.data.currency === "NGN" && event.data.amount >= expectedAmount * 0.95 && event.data.amount <= expectedAmount * 1.05) {
+          // Tolerance applies to the price portion; a Paystack-reported customer-paid fee is excluded.
+          const charge = splitCharge(event.data);
+          const paidBase = charge.status === "invalid" ? -1 : charge.baseKobo;
+          if (event.data.currency === "NGN" && paidBase >= expectedAmount * 0.95 && paidBase <= expectedAmount * 1.05) {
             const { alreadyApplied } = await applyWhatsAppSendPackPurchase({
               userId: user._id,
               reference,
@@ -1251,10 +1372,12 @@ router.post("/paystack/webhook", async (req, res) => {
       } else if (paymentType === "registry_gift") {
         const Gift = require("../models/Gift");
         const existing = await Gift.findOne({ paymentReference: reference });
-        if (!existing) {
+        const charge = splitCharge(event.data);
+        if (!existing && charge.status !== "invalid") {
           const coupleId = metadata?.coupleId;
           const guestName = metadata?.guestName || "Anonymous Guest";
-          const amount = event.data.amount / 100; // kobo to NGN
+          // Credit the gift itself, not a Paystack fee the guest paid on top.
+          const amount = charge.baseKobo / 100; // kobo to NGN
           const message = metadata?.message || "";
           
           if (coupleId) {
@@ -1301,8 +1424,21 @@ router.post("/paystack/webhook", async (req, res) => {
 router.delete("/gallery-photo", protect, async (req, res) => {
   try {
     const { photoUrl } = req.body;
-    if (!photoUrl) {
+    if (!photoUrl || typeof photoUrl !== "string") {
       return res.status(400).json({ message: "No photoUrl provided." });
+    }
+    // Only a photo in this couple's own gallery can be deleted. Without this check any
+    // signed-in account could remove any stored file by naming its address.
+    const owner = await User.findById(req.user.id).select("galleryPhotos +galleryUploads");
+    if (!owner || !(owner.galleryPhotos || []).includes(photoUrl)) {
+      return res.status(404).json({ message: "That photo is not in your gallery." });
+    }
+    // Photos from the optimized gallery route are removed through media storage by their id.
+    const upload = (owner.galleryUploads || []).find((item) => item.url === photoUrl);
+    if (upload) {
+      await mediaStorage().destroy(upload.storageId).catch((error) => console.warn("Gallery photo cleanup warning:", error.message));
+      await User.updateOne({ _id: req.user.id }, { $pull: { galleryPhotos: photoUrl, galleryCaptions: { url: photoUrl }, galleryUploads: { url: photoUrl } } });
+      return res.status(200).json({ message: "Photo deleted successfully." });
     }
 
     // Extract the public_id from the Cloudinary URL
@@ -1327,11 +1463,7 @@ router.delete("/gallery-photo", protect, async (req, res) => {
     }
 
     // Remove the URL from the user's galleryPhotos array in the DB
-    const user = await User.findById(req.user.id);
-    if (user) {
-      user.galleryPhotos = (user.galleryPhotos || []).filter((p) => p !== photoUrl);
-      await user.save();
-    }
+    await User.updateOne({ _id: req.user.id }, { $pull: { galleryPhotos: photoUrl, galleryCaptions: { url: photoUrl } } });
 
     res.status(200).json({ message: "Photo deleted successfully." });
   } catch (error) {
@@ -1340,24 +1472,76 @@ router.delete("/gallery-photo", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/auth/upload (Pro/Plus/Free: Cloudinary upload helper) ─────────
-router.post("/upload", protect, async (req, res) => {
+// Gallery photos: checked by decoding, optimized to WebP without metadata, and recorded as
+// this couple's upload so it can join their gallery (imageOptimizer.js).
+router.post("/gallery-photo", protect, async (req, res) => {
   try {
-    const { file } = req.body;
-    if (!file) {
-      return res.status(400).json({ message: "No file provided for upload." });
-    }
-
-    const result = await cloudinary.uploader.upload(file, {
-      resource_type: "auto",
-      folder: "vowlink/couples",
-    });
-
-    res.status(200).json({ url: result.secure_url });
+    if (!req.body || typeof req.body !== "object" || Object.keys(req.body).some((key) => key !== "image")) return res.status(400).json({ message: "Unexpected request fields." });
+    const user = await User.findById(req.user.id).select("tier galleryPhotos");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (normalizeGalleryLimit(user.tier) === 0) return res.status(403).json({ message: "Choose a plan to add gallery photos." });
+    if ((user.galleryPhotos || []).length >= galleryAllowance(user)) return res.status(409).json({ message: `Your plan includes ${galleryAllowance(user)} gallery photos. Remove one first.` });
+    const image = await prepareGalleryPhoto(req.body.image);
+    const stored = await mediaStorage().upload(image.dataUri, { folder: `vowlink/couples/${user._id}/gallery` });
+    // Keep the most recent uploads only; older unsaved ones are no longer addable.
+    await User.updateOne({ _id: user._id }, { $push: { galleryUploads: { $each: [{ url: stored.url, storageId: stored.storageId, createdAt: new Date() }], $slice: -80 } } });
+    return res.status(201).json({ url: stored.url, width: image.width, height: image.height, before: image.before, after: image.after, optimized: image.optimized });
   } catch (error) {
-    console.error("Cloudinary upload error:", error);
-    res.status(500).json({ message: "Upload to Cloudinary failed", error: error.message });
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Gallery photo upload error:", error.message);
+    return res.status(500).json({ message: "The photo could not be uploaded. Please try again." });
   }
 });
+
+// Postpone or cancel the wedding, or bring it back (December 2026). The couple's own
+// session only. Guests see a notice; cancelling stops new RSVPs, payments and automated
+// sends. Nothing is deleted and no retention job applies.
+router.put("/wedding-status", protect, async (req, res) => {
+  try {
+    if (req.user?.type) return res.status(403).json({ message: "Sign in as the couple to change the wedding status." });
+    const lifecycle = require("../utils/weddingLifecycle");
+    const user = await User.findById(req.user.id);
+    if (!user || user.accountMode === "events") return res.status(404).json({ message: "User not found" });
+    const { set, unset } = lifecycle.statusChange(user, req.body);
+    const updated = await User.findOneAndUpdate({ _id: user._id, "weddingLifecycle.statusChangedAt": user.weddingLifecycle?.statusChangedAt ?? null },
+      { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: "after", runValidators: true });
+    if (!updated) return res.status(409).json({ message: "The wedding status changed in another tab. Reload and try again." });
+    return res.json({ weddingLifecycle: lifecycle.publicStatus(updated), user: userPublic(updated) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message, code: error.code });
+    return res.status(500).json({ message: "Could not change the wedding status." });
+  }
+});
+
+// Couple photo, card background and music uploads (Settings). The real file contents are
+// checked; images are optimized (photo or artwork profile) without metadata; audio must be
+// MP3, M4A, OGG or WAV. Only data URIs are accepted, so nothing is ever fetched from a web
+// address. Each upload is recorded as this couple's, which is what lets it be saved and,
+// later, safely deleted. "/upload" is kept for pages opened before this change.
+const MEDIA_PURPOSES = { couplePhoto: { kind: "image", profile: "photo", paid: true }, cardBackground: { kind: "image", profile: "artwork", paid: false }, music: { kind: "audio", paid: true } };
+async function handleMediaUpload(req, res) {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (Object.keys(body).some((key) => !["file", "purpose"].includes(key))) return res.status(400).json({ message: "Unexpected request fields." });
+    const file = body.file;
+    if (typeof file !== "string" || !file.startsWith("data:")) return res.status(400).json({ message: "Choose a file from your device to upload." });
+    const purposeName = body.purpose || (file.startsWith("data:audio/") ? "music" : "cardBackground");
+    const purpose = MEDIA_PURPOSES[purposeName];
+    if (!purpose) return res.status(400).json({ message: "Unknown upload type." });
+    const user = await User.findById(req.user.id).select("tier");
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (purpose.paid && !["plus", "pro"].includes(user.tier)) return res.status(403).json({ message: purposeName === "music" ? "Background music requires Plus or Pro." : "The couple photo requires Plus or Pro." });
+    const prepared = purpose.kind === "audio" ? prepareAudio(file) : await prepareImage(file, purpose.profile);
+    const stored = await mediaStorage().upload(prepared.dataUri, { folder: `vowlink/couples/${user._id}/${purposeName === "music" ? "music" : "images"}`, kind: purpose.kind });
+    await User.updateOne({ _id: user._id }, { $push: { mediaUploads: { $each: [{ url: stored.url, storageId: stored.storageId, kind: purpose.kind, purpose: purposeName, createdAt: new Date() }], $slice: -40 } } });
+    return res.status(200).json({ url: stored.url, ...(purpose.kind === "image" ? { width: prepared.width, height: prepared.height, before: prepared.before, after: prepared.after, optimized: prepared.optimized } : { size: prepared.size }) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error("Media upload error:", error.message);
+    return res.status(500).json({ message: "The file could not be uploaded. Please try again." });
+  }
+}
+router.post("/media", protect, handleMediaUpload);
+router.post("/upload", protect, handleMediaUpload);
 
 module.exports = router;

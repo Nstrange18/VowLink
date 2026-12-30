@@ -26,17 +26,8 @@ const hashValue = (value) => {
   return crypto.createHash("sha256").update(value).digest("hex");
 };
 
-const protectAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (user && user.role === "admin" && user.email?.toLowerCase() === "nwubachukwuemelie@gmail.com") {
-      return next();
-    }
-    return res.status(403).json({ message: "Access denied. Super Admins only." });
-  } catch (error) {
-    return res.status(500).json({ message: "Server error during admin verification", error: error.message });
-  }
-};
+// Site traffic is part of the admin overview (Milestone 5 roles).
+const protectAdmin = require("../utils/adminAccess").requirePermission("overview.read");
 
 const startOfDay = (date) => {
   const next = new Date(date);

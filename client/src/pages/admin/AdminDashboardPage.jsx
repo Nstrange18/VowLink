@@ -4,6 +4,7 @@ import api from "../../utils/api";
 import Skeleton from "../../components/common/Skeleton";
 import { Icon } from "@iconify/react";
 import GuidedTour from "../../components/GuidedTour";
+import { automaticToursQuiet } from "../../components/welcome/welcomeStore";
 
 const CATEGORIES = ["VIP", "Family", "Friend", "Colleague", "Guest"];
 
@@ -82,7 +83,7 @@ const getUpgradeTourSteps = (tier) => {
       {
         target: '[data-tour="dashboard-checkin"]',
         title: "Classic plan limits",
-        body: "Classic gives you one invitation link and up to 20 RSVPs. QR check-in and staff tools stay locked until Plus or Pro.",
+        body: "Classic gives you one invitation link, or up to 20 guests across several links, and you can import or export your guest list as CSV. QR check-in and usher access start on Plus.",
       },
     ];
   }
@@ -93,7 +94,7 @@ const getUpgradeTourSteps = (tier) => {
       {
         target: '[data-tour="dashboard-checkin"]',
         title: "QR check-in is available",
-        body: "Plus unlocks guest QR codes and event PIN check-in, so ushers can confirm guests at the entrance from each QR link.",
+        body: "Plus unlocks guest QR codes and check-in mode, where you scan passes, search guests, check in by hand and undo. Ushers can also scan passes with your event PIN.",
       },
       {
         target: '[data-tour="dashboard-categories"]',
@@ -108,7 +109,7 @@ const getUpgradeTourSteps = (tier) => {
     {
       target: '[data-tour="dashboard-checkin"]',
       title: "Pro event operations",
-      body: "Pro unlocks staff mode, printable QR sheets, check-in reset controls, exports, seating, bulk WhatsApp, and custom design tools.",
+      body: "Pro adds advanced usher guest search, seating, printable QR sheets, bulk WhatsApp and custom design tools to everything in Plus.",
     },
     {
       target: '[data-tour="dashboard-categories"]',
@@ -233,7 +234,7 @@ const MOBILE_DASHBOARD_TOUR_STEPS = [
   {
     target: '[data-tour="dashboard-checkin"]',
     title: "Check-in tools",
-    body: "Plus and Pro plans unlock QR and staff check-in tools for the wedding entrance.",
+    body: "Plus and Pro unlock QR check-in, organizer guest search and usher PIN access for the wedding entrance. Usher guest search is on Pro.",
   },
   {
     target: '[data-tour="dashboard-categories"]',
@@ -664,7 +665,7 @@ const AdminDashboardPage = () => {
           setTourTitle("Getting started");
           setTourSteps(dashboardTourConfig.steps);
           setTourStorageKey(dashboardTourConfig.storageKey);
-          window.setTimeout(() => setTourOpen(true), 500);
+          window.setTimeout(() => { if (!automaticToursQuiet()) setTourOpen(true); }, 500);
         }
       } catch (err) {
         const status = err.response?.status;

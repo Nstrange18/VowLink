@@ -1,3 +1,5 @@
+const { emailDeliveryMode, isAllowlisted } = require("../utils/runtimeSafety");
+
 const ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 const TIMEOUT_MS = 10_000;
 
@@ -12,6 +14,13 @@ const failure = (code, httpStatus) => {
 };
 
 const sendTransactionalEmail = async ({ to, subject, html }) => {
+  // Outside production nothing reaches a real inbox unless delivery is switched on deliberately.
+  const mode = emailDeliveryMode();
+  if (mode === "log") {
+    console.log("[EMAIL] Delivery is off in this environment (EMAIL_DELIVERY=log); not sent.", { subject });
+    throw failure("EMAIL_DELIVERY_OFF");
+  }
+  if (mode === "allowlist" && !isAllowlisted(to)) throw failure("EMAIL_RECIPIENT_NOT_ALLOWLISTED");
   if (!process.env.BREVO_API_KEY?.trim()) throw failure("EMAIL_API_KEY_MISSING");
   if (!process.env.EMAIL_FROM_ADDRESS?.trim()) throw failure("EMAIL_SENDER_MISSING");
   const controller = new AbortController();

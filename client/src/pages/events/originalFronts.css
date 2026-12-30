@@ -1,0 +1,37 @@
+/* Original wedding designs (OriginalFront.jsx). Colours and safe areas come from the
+   original layouts, so the words sit where they always did on each background. */
+/* Lettering as the original cards set it by default: Cormorant Garamond throughout. */
+.event-onboarding .event-invitation-card.is-designed.is-original-card.is-original-card.is-original-card { --paper:#fffaf3; --ink:#2a2320; --f1:'Cormorant Garamond',Georgia,serif; --f2:'Cormorant Garamond',Georgia,serif; }
+.event-onboarding .event-invitation-card.is-designed.is-original-card.is-original-card.is-original-card.tone-dark { --paper:#0d1220; --ink:#f3ead8; }
+.is-designed .front-face.is-original { align-items:center; justify-content:center; text-align:center; gap:calc(10 * var(--u)); color:var(--o-details); text-shadow:var(--o-shadow); font-family:var(--f2); }
+.front-face.is-original .front-art { background:#fffdf9; }
+.front-face.is-original.theme-stardust .front-art { background:radial-gradient(circle, #0d0b1c 0%, #05040b 100%); }
+.front-face.is-original .orig-theme.is-paper { position:absolute; inset:0; background:radial-gradient(circle, #FFFDF9 60%, #FAF6F0 100%); }
+.front-face.is-original.theme-forest .front-art { background:radial-gradient(circle, #071c11 0%, #030c07 100%); }
+.front-face.is-original .f-kind { color:var(--o-title); font-size:max(11px, calc(15 * var(--u))); font-weight:600; letter-spacing:.24em; }
+.event-onboarding .is-designed .front-face.is-original h2.card-names.f-names.f-names { color:var(--o-names) !important; font-size:calc(var(--name) * var(--u)) !important; line-height:1.08 !important; }
+.front-face.is-original .f-names > i { font-size:.5em; line-height:1.2; opacity:.85; }
+.front-face.is-original .f-line { margin-top:calc(8 * var(--u)) !important; color:var(--o-sub); font-style:italic; font-weight:500; font-size:max(12px, calc(19 * var(--u))); }
+.front-face.is-original .f-foot { margin-top:0; display:grid; gap:calc(8 * var(--u)); }
+.front-face.is-original .f-date { color:var(--o-details); font-size:max(12px, calc(20 * var(--u))); font-weight:600; letter-spacing:.04em; } .front-face.is-original .d-time { display:block; }
+.front-face.is-original .f-place { font-size:max(12px, calc(18 * var(--u))); } .front-face.is-original .f-place strong { font-weight:700; } .front-face.is-original .f-place span { font-weight:500; opacity:.9; }
+.orig-rule { position:relative; display:block; width:calc(120 * var(--u)); height:1px; background:linear-gradient(90deg, transparent, var(--o-rule), transparent); }
+.orig-rule::after { content:''; position:absolute; left:50%; top:50%; width:calc(7 * var(--u)); height:calc(7 * var(--u)); background:var(--o-rule); transform:translate(-50%, -50%) rotate(45deg); }
+.orig-rule.is-second { width:calc(80 * var(--u)); }
+
+/* Stardust and Whimsical Forest move gently; nothing moves for guests who prefer less motion. */
+.orig-theme { position:absolute; inset:0; overflow:hidden; }
+.orig-glow { position:absolute; width:46%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, rgba(216,183,106,.32), transparent 68%); }
+.orig-glow.is-a { left:8%; top:14%; } .orig-glow.is-b { right:8%; bottom:14%; background:radial-gradient(circle, rgba(150,140,255,.26), transparent 68%); }
+.orig-star { position:absolute; width:calc(7 * var(--u) * var(--s)); height:calc(7 * var(--u) * var(--s)); border-radius:50%; background:#fff; box-shadow:0 0 calc(10 * var(--u)) rgba(255,255,255,.7); animation:orig-twinkle 4s ease-in-out infinite; animation-delay:var(--d); }
+@keyframes orig-twinkle { 0%, 100% { opacity:.9; } 50% { opacity:.3; } }
+.orig-vine { position:absolute; left:0; top:0; width:100%; height:calc(80 * var(--u)); opacity:.85; }
+.orig-leaf { position:absolute; width:calc(22 * var(--u)); height:calc(22 * var(--u)); animation:orig-drift 7s ease-in-out infinite; animation-delay:var(--d); }
+@keyframes orig-drift { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(calc(-14 * var(--u))); } }
+@media (prefers-reduced-motion: reduce) { .orig-star, .orig-leaf { animation:none; } }
+
+/* The page behind an original design: a soft, blurred copy of its art. */
+.invite-scene .scene-original { position:absolute; inset:-40px; background-size:cover; background-position:center; filter:blur(36px) saturate(1.1); opacity:.42; }
+
+/* Original designs in the gallery carry the plan they need. */
+.template-tier { display:inline-block; margin-left:6px; padding:0 7px; border:1px solid var(--event-border, #2b3748); border-radius:999px; font-size:11px; font-style:normal; font-weight:600; letter-spacing:.04em; vertical-align:middle; }

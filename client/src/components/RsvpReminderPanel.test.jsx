@@ -1,12 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import userEvent from "@testing-library/user-event";
 import api from "../utils/api";
 import RsvpReminderPanel from "./RsvpReminderPanel";
 
 vi.mock("../utils/api", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
-vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+vi.mock("../utils/toast", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 const guests = [
   { _id: "pending-guest", guestName: "Pending Guest", phoneNumber: "2348000000001", hasRSVPed: false },
   { _id: "yes-guest", guestName: "Yes Guest", phoneNumber: "2348000000002", hasRSVPed: true },

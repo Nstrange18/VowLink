@@ -8,7 +8,7 @@ import AdminBulkWhatsAppPage from './AdminBulkWhatsAppPage'
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
 vi.mock('../../components/PageMiniTour', () => ({ default: () => null }))
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
+vi.mock('../../utils/toast', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 
 let invitation
 beforeEach(() => {

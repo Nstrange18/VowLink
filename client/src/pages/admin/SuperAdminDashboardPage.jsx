@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import api from "../../utils/api";
@@ -116,6 +116,7 @@ const SuperAdminDashboardPage = () => {
   const [actionLoading, setActionLoading] = useState({});
   const [coupleToDelete, setCoupleToDelete] = useState(null);
   const [deletingCouple, setDeletingCouple] = useState(false);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
 
   const setActionBusy = (key, busy) => {
     setActionLoading((prev) => {
@@ -166,7 +167,7 @@ const SuperAdminDashboardPage = () => {
     if (!coupleToDelete || deletingCouple) return;
     setDeletingCouple(true);
     try {
-      await api.delete(`/super-admin/couples/${coupleToDelete}`);
+      await api.delete(`/super-admin/couples/${coupleToDelete}`, { data: { confirmEmail: deleteConfirmEmail } });
       setCouples((prev) => prev.filter((couple) => couple._id !== coupleToDelete));
       toast.success("Couple account deleted.");
     } catch (err) {
@@ -174,6 +175,7 @@ const SuperAdminDashboardPage = () => {
     } finally {
       setDeletingCouple(false);
       setCoupleToDelete(null);
+      setDeleteConfirmEmail("");
     }
   };
 
@@ -203,8 +205,12 @@ const SuperAdminDashboardPage = () => {
               <h2 className="font-serif text-xl text-white">Delete Couple Account?</h2>
             </div>
             <p className="text-sm leading-relaxed text-white/60">
-              This will permanently delete this couple workspace, invitations, and RSVP records.
+              This will permanently delete this account with its invitations, guest lists, replies and photos, including its events. Payment records are kept. Type the account's email to confirm.
             </p>
+            <label className="block text-xs text-white/60">Account email ({couples.find((c) => c._id === coupleToDelete)?.email})
+              <input type="email" value={deleteConfirmEmail} onChange={(e) => setDeleteConfirmEmail(e.target.value)} autoComplete="off"
+                className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white" />
+            </label>
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
@@ -217,7 +223,7 @@ const SuperAdminDashboardPage = () => {
               <button
                 type="button"
                 onClick={confirmDeleteCouple}
-                disabled={deletingCouple}
+                disabled={deletingCouple || deleteConfirmEmail.trim().toLowerCase() !== String(couples.find((c) => c._id === coupleToDelete)?.email || "").toLowerCase()}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-500/25 transition hover:bg-red-400 disabled:opacity-70"
               >
                 <Icon icon={deletingCouple ? "lucide:loader-2" : "lucide:trash-2"} className={`h-4 w-4 ${deletingCouple ? "animate-spin" : ""}`} />

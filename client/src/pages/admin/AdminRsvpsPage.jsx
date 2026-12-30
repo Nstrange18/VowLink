@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { toast } from 'react-toastify'
+import { toast } from '../../utils/toast'
 import api from '../../utils/api'
 import Skeleton from '../../components/common/Skeleton'
 import { Icon } from '@iconify/react'
 import PageMiniTour from '../../components/PageMiniTour'
+import WeddingWishesPanel from '../../components/admin/WeddingWishesPanel'
+import { csvFile } from '../../utils/csv'
+import { canExportGuests } from '../../utils/planLimits'
 
 const RSVPS_TOUR_STEPS = [
   {
@@ -90,8 +93,10 @@ const AdminRsvpsPage = () => {
     })
 
   const exportCSV = () => {
-    if (tier !== 'pro') {
-      toast.warning('Exporting RSVP list is a Pro feature! Upgrade to unlock.', { toastId: 'export-lock' });
+    // Every paid plan can export its own guest list (20 Dec 2026). The rows come from this
+    // account's own invitations and RSVPs, already loaded through owner-only requests.
+    if (!canExportGuests(tier)) {
+      toast.info('Choose a plan to activate your wedding workspace.', { toastId: 'export-lock' });
       return;
     }
     const headers = ['Guest Name', 'Category', 'Invited By', 'Phone', 'Response', 'Guests Allowed', 'Guests Attending', 'Meal Preference', 'Message', 'Date Submitted']
@@ -108,9 +113,8 @@ const AdminRsvpsPage = () => {
       rsvp?.createdAt ? new Date(rsvp.createdAt).toLocaleDateString('en-GB') : '',
     ])
 
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n')
+    // Guest-typed text (names, messages) can never run as a spreadsheet formula.
+    const csvContent = csvFile([headers, ...rows])
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -161,14 +165,14 @@ const AdminRsvpsPage = () => {
           <button
             onClick={exportCSV}
             className={`flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-semibold uppercase tracking-widest transition whitespace-nowrap cursor-pointer ${
-              tier === 'pro'
+              canExportGuests(tier)
                 ? 'border-[#D8B76A]/30 bg-[#D8B76A]/10 text-[#D8B76A] hover:bg-[#D8B76A]/20'
                 : 'border-white/10 bg-white/5 text-white/40 hover:bg-white/10'
             }`}
           >
             <Icon icon="lucide:download" className="h-4 w-4" />
             Export CSV
-            {tier !== 'pro' && <Icon icon="lucide:lock" className="h-3.5 w-3.5" />}
+            {!canExportGuests(tier) && <Icon icon="lucide:lock" className="h-3.5 w-3.5" />}
           </button>
         )}
       </div>
@@ -370,6 +374,7 @@ const AdminRsvpsPage = () => {
           )}
         </>
       )}
+      {!loading && <WeddingWishesPanel />}
     </div>
   )
 }

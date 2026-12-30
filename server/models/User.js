@@ -15,11 +15,30 @@ const weddingSiteSchema = new mongoose.Schema({
   },
 }, { _id: false });
 
+// Identity-only accounts omit both fields. Legacy wedding saves retain their
+// existing required-name validation, including settings edits that blank a name.
+function legacyWeddingNamesRequired() {
+  return this.partner1Name !== undefined || this.partner2Name !== undefined;
+}
+
 const userSchema = new mongoose.Schema(
   {
+    accountMode: { type: String, enum: ["events"], default: undefined, immutable: true },
+    displayName: { type: String, trim: true, maxlength: 160, required: function () { return this.accountMode === "events"; } },
+    phone: { type: String, trim: true, maxlength: 32, default: undefined },
+    eventWriteRevision: { type: Number, default: 0, select: false },
+    // Optional: existing accounts need neither a workspace nor a backfill.
+    defaultWorkspaceId: { type: mongoose.Schema.Types.ObjectId, ref: "EventWorkspace", default: undefined, select: false },
+    workspaceMigration: { type: new mongoose.Schema({
+      version: { type: Number, enum: [1], required: true },
+      state: { type: String, enum: ["legacy"], required: true },
+      revision: { type: Number, min: 0, required: true },
+    }, { _id: false, versionKey: false, strict: "throw" }), default: undefined, select: false },
     weddingSite: { type: weddingSiteSchema, default: undefined },
-    partner1Name: { type: String, required: true, trim: true },
-    partner2Name: { type: String, required: true, trim: true },
+    // Legacy wedding projection only. /signup retains its explicit name validation in Phase 1.
+    // Identity-only accounts may omit these; wedding setup validates its own details.
+    partner1Name: { type: String, required: legacyWeddingNamesRequired, trim: true },
+    partner2Name: { type: String, required: legacyWeddingNamesRequired, trim: true },
     couplePhone: { type: String, trim: true, default: "" },
     email: {
       type: String,
@@ -54,6 +73,64 @@ const userSchema = new mongoose.Schema(
     galleryPhotos: {
       type: [String],
       default: [],
+    },
+    // Slideshow of Memories settings (shared Gallery & Memories, December 2026). Absent means
+    // the section as it always looked: visible, "Love Story / Our Gallery", slideshow.
+    gallerySettings: {
+      type: new mongoose.Schema({
+        hidden: { type: Boolean },
+        heading: { type: String, trim: true, maxlength: 60 },
+        subheading: { type: String, trim: true, maxlength: 120 },
+        layout: { type: String, enum: ["slideshow", "grid", "masonry"] },
+      }, { _id: false }),
+      default: undefined,
+    },
+    // Gallery photos this couple uploaded through the optimized gallery route (December 2026).
+    // A new photo can join galleryPhotos only from this list, so nobody can add, and then
+    // delete, a file that belongs to someone else. Never sent to the browser.
+    galleryUploads: {
+      type: [new mongoose.Schema({ url: { type: String, maxlength: 1000 }, storageId: { type: String, maxlength: 500 }, createdAt: { type: Date } }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
+    // Couple photo, card background and music files this couple uploaded (Settings). A media
+    // address can be saved only if it is one of these, a built-in asset or the value it already
+    // had; the storage id comes from here, never from a request.
+    // Postpone or cancel (December 2026, utils/weddingLifecycle.js). Blank means active.
+    weddingLifecycle: {
+      status: { type: String, enum: ["active", "postponed", "cancelled"] },
+      note: { type: String, trim: true, maxlength: 500 },
+      dateToBeAnnounced: Boolean,
+      previousDate: Date,
+      cancelledAt: Date,
+      statusChangedAt: Date,
+    },
+    // Wedding wishes moderation (December 2026). Off by default, so wishes show as before.
+    wishSettings: {
+      requireApproval: { type: Boolean, default: false },
+    },
+    mediaUploads: {
+      type: [new mongoose.Schema({ url: { type: String, required: true, maxlength: 1000 }, storageId: { type: String, required: true, maxlength: 500 },
+        kind: { type: String, enum: ["image", "audio"], required: true }, purpose: { type: String, enum: ["couplePhoto", "cardBackground", "music"], required: true }, createdAt: Date }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
+    // Guest page options (December 2026). Absent means the page exactly as it was: Classic keeps
+    // default ornament colours, venue text without the map picker and the "Powered by VowLink"
+    // card mark; Plus and Pro keep their colours and maps with no footer. New couples start with
+    // their colours, maps and the "Made with VowLink" footer; anyone can adopt them in Settings.
+    guestPage: {
+      type: new mongoose.Schema({
+        colours: { type: Boolean },
+        directions: { type: Boolean },
+        footer: { type: String, enum: ["shown", "hidden"] },
+      }, { _id: false }),
+      default: undefined,
+    },
+    // Optional captions, matched to galleryPhotos by URL so reordering keeps them.
+    galleryCaptions: {
+      type: [new mongoose.Schema({ url: { type: String, maxlength: 1000 }, caption: { type: String, trim: true, maxlength: 140 } }, { _id: false })],
+      default: undefined,
     },
     cardTheme: {
       type: String,
@@ -168,6 +245,25 @@ const userSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    // A design from the shared VowLink library (the 40 designs). Absent means the original
+    // wedding card above (cardTheme, customCardBg and fine-tuning), so invitations made before
+    // December 2026 keep their look until the couple chooses a library design.
+    inviteDesign: {
+      type: new mongoose.Schema({
+        template: { type: String, required: true, maxlength: 60 },
+        accent: { type: String, match: /^#[0-9a-f]{6}$/i, required: true },
+        font: { type: String, enum: ["classic", "modern", "editorial", "script", "signature"], default: "signature" },
+        tone: { type: String, enum: ["light", "dark"], default: "light" },
+        opening: { type: String, enum: ["classic", "modern", "digital", "direct"], default: "classic" },
+        photo: { type: new mongoose.Schema({ url: { type: String, required: true, maxlength: 500 }, storageId: { type: String, required: true, maxlength: 500 }, updatedAt: { type: Date, required: true } }, { _id: false }), default: undefined },
+        updatedAt: { type: Date },
+      }, { _id: false }),
+      default: undefined,
+    },
+    // How plan limits are counted. Absent: the original rule (invitation links), kept for every
+    // plan bought before unified limits launched. "people": the unified rule, for accounts whose
+    // first plan was bought on or after the launch date (UNIFIED_PLAN_LIMITS_FROM).
+    planLimitModel: { type: String, enum: ["people"], default: undefined },
     shortlistedVenues: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -232,12 +328,21 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Set while one server is sending the wedding-day email, so a second server skips it.
+    weddingEmailClaimedAt: {
+      type: Date,
+      default: null,
+    },
     timeline: [
       {
         time: { type: String, required: true },
         title: { type: String, required: true },
         description: { type: String, default: "" },
         icon: { type: String, default: "ring" },
+        // December 2026: optional end time and overnight flags (utils/weddingTimeline.js).
+        endTime: { type: String },
+        nextDay: { type: Boolean },
+        endsNextDay: { type: Boolean },
       }
     ],
     // AI text generation credit tracking (lifetime usage per plan)
@@ -280,8 +385,38 @@ const userSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // Purchased credits spent by event One-Sends. Kept apart so events never use the
+    // original wedding Pro plan's complimentary sends (see utils/whatsappCredits.js).
+    whatsappEventSendsUsed: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     resetPasswordToken: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
+    // When this person answered the "new VowLink" welcome (see utils/welcomeTour.js).
+    welcomeSeenAt: { type: Date },
+    // Platform administration (Milestone 5). Only Super Admins can change these,
+    // through /api/admin, or the grant-admin-role script; no account route writes them.
+    adminRoles: { type: [{ type: String, enum: ["super_admin", "moderator", "finance", "support"] }], default: undefined },
+    accountStatus: {
+      type: new mongoose.Schema({
+        state: { type: String, enum: ["active", "suspended"], default: "active" },
+        reason: { type: String, default: "", maxlength: 500 },
+        changedAt: { type: Date },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      }, { _id: false }),
+      default: undefined,
+    },
+    notificationPrefs: {
+      type: new mongoose.Schema({
+        vendorInquiries: { type: Boolean, default: true },
+        listingReminders: { type: Boolean, default: true },
+        vendorReview: { type: Boolean, default: true },
+        adminAlerts: { type: Boolean, default: true },
+      }, { _id: false }),
+      default: undefined,
+    },
 
   },
   { timestamps: true },

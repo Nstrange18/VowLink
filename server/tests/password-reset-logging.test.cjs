@@ -21,6 +21,8 @@ const authRoutes = require("../routes/authRoutes");
 const email = "reset-user@example.test";
 const tokenBytes = Buffer.alloc(32, 0xab);
 const token = tokenBytes.toString("hex");
+// The database holds only this fingerprint, never the code in the emailed link.
+const storedToken = crypto.createHash("sha256").update(token).digest("hex");
 const resetUrl = `https://reset.example.test/admin/reset-password/${token}`;
 const providerDetail = "synthetic-private-provider-body";
 const now = 1_800_000_000_000;
@@ -90,7 +92,7 @@ describe("password-reset logging", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual(genericResponse);
     expect(random).toHaveBeenCalledWith(32);
-    expect(user.resetPasswordToken).toBe(token);
+    expect(user.resetPasswordToken).toBe(storedToken);
     expect(user.resetPasswordExpires).toEqual(new Date(now + 60 * 60 * 1000));
     expect(user.save).toHaveBeenCalledTimes(1);
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
@@ -108,7 +110,7 @@ describe("password-reset logging", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual(genericResponse);
-    expect(user.resetPasswordToken).toBe(token);
+    expect(user.resetPasswordToken).toBe(storedToken);
     expect(user.save).toHaveBeenCalledTimes(1);
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
   });
@@ -123,7 +125,7 @@ describe("password-reset logging", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ message: "Password reset successfully. You can now log in." });
     expect(User.findOne).toHaveBeenLastCalledWith({
-      resetPasswordToken: token,
+      resetPasswordToken: storedToken,
       resetPasswordExpires: { $gt: expect.any(Date) },
     });
     expect(await bcrypt.compare(password, user.password)).toBe(true);

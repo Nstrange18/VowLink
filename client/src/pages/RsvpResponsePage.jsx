@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../utils/toast";
 import { Icon } from "@iconify/react";
 
 const formatDate = (dateStr) => {

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import api from "../../utils/api";
+import useErrorToast from "../../utils/useErrorToast";
 
 // Mirrors the server FAQ contract; server validation remains authoritative.
 const LIMITS = { items: 10, question: 200, answer: 1500 };
@@ -9,6 +10,7 @@ export default function WeddingFAQEditor() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, { title: "FAQ problem" });
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
   const [saved, setSaved] = useState("");
@@ -96,7 +98,6 @@ export default function WeddingFAQEditor() {
           <p className="mt-1 text-sm text-white/70">A little clarity before the celebration.</p></div>
         {!loading && <button type="submit" disabled={saving} className="rounded-xl bg-[#D8B76A] px-4 py-2 font-semibold text-[#070A13] disabled:opacity-50">{saving ? "Saving…" : "Save FAQ"}</button>}
       </div>
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       {notice && <p role="status" className="text-sm text-[#D8B76A]">{notice}</p>}
       {dirty && <p className="text-sm font-medium text-[#D8B76A]">Unsaved changes — select Save FAQ to apply them.</p>}
       {loading ? error ? <button type="button" onClick={() => setReload(reload + 1)}>Retry loading FAQ</button> :

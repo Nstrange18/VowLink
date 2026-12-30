@@ -1,0 +1,134 @@
+/* Invitation openings. Motion is transform and opacity only, no images, no scripts per frame. */
+.opening { --ease-out:cubic-bezier(.16,1,.3,1); position:fixed; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; overflow:hidden; color:var(--on-surface, #f4efe4); font-family:var(--font-ui); }
+.event-onboarding .opening-skip, .opening-skip { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:10px 18px; border:0; border-radius:999px; background:transparent; color:inherit; font:500 15px var(--font-ui); cursor:pointer; transition:background .16s, opacity .3s; z-index:5; }
+.opening:not(.is-digital) .opening-skip { position:absolute; bottom:max(22px, env(safe-area-inset-bottom)); }
+.opening-skip:hover { background:color-mix(in srgb, currentColor 10%, transparent); }
+.opening-skip:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.opening-skip svg { width:16px; height:16px; transition:transform .2s var(--ease-out); } .opening-skip:hover svg { transform:translateX(3px); }
+
+/* ---------- The envelope ---------- */
+/* Paper by occasion. The organizer's accent colours the lining, the closure and the light. */
+.opening.paper-romantic { --paper:#f8f0e3; --paper-shade:#d9c6a8; --table:#8d7a66; --table-deep:#2b221c; --table-light:#efe5d6; --table-light-deep:#d6c4ab; }
+.opening.paper-festive { --paper:color-mix(in oklab, var(--invitation-accent) 9%, #fff6ee); --paper-shade:color-mix(in oklab, var(--invitation-accent) 26%, #e9c9b6); --table:color-mix(in oklab, var(--invitation-accent) 48%, #a9705f); --table-deep:color-mix(in oklab, var(--invitation-accent) 30%, #351b26); --table-light:color-mix(in oklab, var(--invitation-accent) 16%, #fdeadf); --table-light-deep:color-mix(in oklab, var(--invitation-accent) 30%, #f3cdb9); }
+.opening.paper-sleek { --paper:#f4f4f7; --paper-shade:color-mix(in oklab, var(--invitation-accent) 14%, #c3c7d2); --table:color-mix(in oklab, var(--invitation-accent) 44%, #6c7387); --table-deep:color-mix(in oklab, var(--invitation-accent) 22%, #131722); --table-light:color-mix(in oklab, var(--invitation-accent) 9%, #eceef3); --table-light-deep:color-mix(in oklab, var(--invitation-accent) 24%, #c5cad7); }
+.opening { --wax:color-mix(in oklab, var(--invitation-accent) 84%, #2a0d08); }
+@supports (color:oklch(from red l c h)) { .opening { --wax:oklch(from var(--invitation-accent) clamp(.36, l, .5) c h); } }
+.opening:not(.is-digital) { --on-surface:#fbf5ea; gap:clamp(18px, 3.4svh, 34px); transition:opacity .7s ease, visibility 0s .75s; }
+html.vowlink-light .opening:not(.is-digital) { --on-surface:#3a3026; --table:var(--table-light); --table-deep:var(--table-light-deep); }
+html.vowlink-light .opening.paper-sleek:not(.is-digital) { --on-surface:#252b3a; }
+.opening.is-leaving { opacity:0; visibility:hidden; pointer-events:none; }
+
+.env-surface { position:absolute; inset:0; overflow:hidden; background:radial-gradient(120% 90% at 34% 20%, var(--table), var(--table-deep) 92%); }
+.surface-light { position:absolute; inset:0; background:radial-gradient(48% 42% at 50% 46%, rgba(255,246,226,.3), transparent 72%); }
+html.vowlink-light .surface-light { background:radial-gradient(60% 50% at 46% 40%, rgba(255,255,255,.75), transparent 74%); }
+.surface-shade { position:absolute; inset:-6%; width:112%; height:112%; color:#140c06; fill:currentColor; opacity:.3; filter:blur(13px); animation:shade-sway 11s ease-in-out infinite alternate; }
+html.vowlink-light .surface-shade { color:#5b4730; opacity:.2; }
+.paper-sleek .surface-shade { filter:blur(22px); opacity:.2; } html.vowlink-light .paper-sleek .surface-shade { color:#39425a; opacity:.11; }
+.paper-festive .surface-shade { filter:blur(10px); opacity:.16; }
+
+.surface-scrap { position:absolute; width:13px; height:13px; background:#f3c15c; box-shadow:0 2px 3px rgba(50,20,8,.28); } .surface-scrap.is-0 { border-radius:50%; } .surface-scrap.is-1 { width:22px; height:7px; border-radius:4px; background:#e98b7b; } .surface-scrap.is-2 { border-radius:100% 0 0; background:color-mix(in oklab, var(--invitation-accent) 60%, #fff); }
+
+.opening-kicker { position:relative; display:grid; justify-items:center; gap:10px; margin:0 !important; font:400 clamp(34px, 8.6vw, 50px)/1.05 var(--font-display); letter-spacing:-.01em; text-align:center; transition:opacity .35s, transform .6s; animation:env-arrive .8s var(--ease-out) both; }
+.opening-kicker img { width:38px; height:38px; object-fit:contain; }
+.paper-sleek .opening-kicker { font-family:var(--font-ui); font-weight:400; font-size:clamp(28px, 7.4vw, 42px); letter-spacing:-.035em; }
+.opening-hint { position:relative; margin:0 !important; font-size:16px; min-height:1.6em; transition:opacity .25s; }
+.is-opening .opening-hint, .is-opening .opening-kicker, .is-leaving .opening-kicker { opacity:0; }
+.is-opening .opening-kicker { transform:translateY(-14px); }
+
+.env-stage { position:relative; width:min(88vw, 560px, 74svh); transition:transform 1s var(--ease-out); animation:env-arrive 1s .08s var(--ease-out) both; }
+.env { --t:1; position:relative; width:100%; aspect-ratio:1.44; perspective:1500px; perspective-origin:50% 20%; }
+.env.is-modern { --t:.84; --rise:-58%; }
+.env > * { position:absolute; } .env svg { display:block; overflow:visible; }
+.env-back, .env-pocket { inset:0; width:100%; height:100%; }
+/* Two shadows, as a real object has: one tight where it touches, one wide from the light. */
+.env-shadow { inset:4% 2% -1%; border-radius:14px; box-shadow:0 2px 5px rgba(22,12,4,.36), 0 16px 26px -6px rgba(22,12,4,.4), 0 54px 80px -18px rgba(22,12,4,.5); }
+html.vowlink-light .env-shadow { box-shadow:0 2px 4px rgba(70,48,22,.24), 0 14px 24px -8px rgba(70,48,22,.28), 0 46px 70px -20px rgba(70,48,22,.34); }
+.paper-hi { stop-color:color-mix(in oklab, var(--paper) 62%, #fff); } .paper-mid { stop-color:var(--paper); } .paper-lo { stop-color:color-mix(in oklab, var(--paper) 72%, var(--paper-shade)); }
+.paper-edge { fill:color-mix(in oklab, var(--paper) 84%, var(--paper-shade)); }
+.lining { fill:var(--invitation-accent); }
+.fold-light { fill:none; stroke:#fff; stroke-width:1.6; vector-effect:non-scaling-stroke; opacity:.8; }
+.fold-shade { fill:#3d2a12; opacity:.34; }
+/* A blind-pressed line that follows the flap. */
+.flap-press { fill:none; stroke:color-mix(in oklab, var(--invitation-accent) 55%, var(--paper-shade)); stroke-width:1.1; vector-effect:non-scaling-stroke; opacity:.75; }
+.env-pocket { z-index:2; }
+.env-cast { inset:1.5% 0 auto; height:64%; z-index:3; opacity:.4; filter:blur(7px); } .env-cast svg { width:100%; height:100%; } .env-cast path { fill:#2f1f0b; }
+.env-flap { inset:0 0 auto; height:64%; z-index:4; transform-origin:50% 0; transform-style:preserve-3d; will-change:transform; animation:flap-invite 5.2s 1.6s ease-in-out infinite; }
+.flap-face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; } .flap-face > svg { width:100%; height:100%; }
+.flap-face.is-inner { transform:rotateX(180deg); } .flap-face.is-inner > svg { transform:scaleY(-1); }
+
+/* Closures: wax for classic, an enamel tab set into the flap for modern. */
+.env-seal { position:absolute; left:50%; top:90%; width:clamp(74px, 19%, 104px); aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; filter:drop-shadow(0 2px 2px rgba(40,18,6,.4)) drop-shadow(0 9px 12px rgba(40,18,6,.3)); transition:transform .3s var(--ease-out); }
+.env-seal svg { width:100%; height:100%; }
+.wax-light { stop-color:color-mix(in oklab, var(--wax) 62%, #fff); } .wax-mid { stop-color:var(--wax); } .wax-deep { stop-color:color-mix(in oklab, var(--wax) 70%, #000); }
+.wax-text { fill:color-mix(in oklab, var(--wax) 26%, #fff6e2); font-family:var(--font-display); font-style:italic; font-weight:600; letter-spacing:-.02em; } .wax-text .is-cut { fill:#000; opacity:.42; }
+.is-modern .env-seal { top:61.7%; width:auto; aspect-ratio:auto; display:grid; place-items:center; min-width:104px; height:46px; padding:0 26px; border-radius:999px; background:linear-gradient(180deg, color-mix(in oklab, var(--wax) 82%, #fff), var(--wax) 55%, color-mix(in oklab, var(--wax) 86%, #000)); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.28), 0 0 0 5px color-mix(in oklab, var(--paper) 92%, #fff), 0 0 0 6px color-mix(in oklab, var(--paper) 60%, var(--paper-shade)); filter:drop-shadow(0 6px 9px rgba(20,16,30,.22)); }
+.is-modern .env-seal b { color:#fff; font:500 16px/1 var(--font-ui); letter-spacing:.01em; }
+
+/* Addressed to the guest, pressed into the pocket. */
+.env-to { left:9%; right:9%; bottom:6.5%; z-index:2; display:grid; justify-items:center; gap:2px; text-align:center; color:#3a2c1a; }
+.env-to small { display:flex; align-items:center; gap:12px; font:400 13px/1.3 var(--font-ui); color:color-mix(in oklab, currentColor 80%, var(--paper)); } .env-to small i { width:26px; height:1px; background:var(--invitation-accent); opacity:.65; }
+.env-to strong { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 .1em .06em; font:italic 500 clamp(27px, 8cqi, 42px)/1.12 var(--font-display); text-shadow:0 1px 0 rgba(255,255,255,.9); }
+.env-to strong.is-medium { font-size:clamp(23px, 6.4cqi, 35px); } .env-to.is-long strong { white-space:normal; font-size:clamp(17px, 4.6cqi, 26px); line-height:1.08; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.env-stage { container-type:inline-size; }
+.paper-sleek .env-to { color:#1c2232; } .paper-sleek .env-to strong, .is-modern .env-to strong { font-family:var(--font-ui); font-style:normal; font-weight:500; letter-spacing:-.03em; }
+.is-modern .env-to { bottom:14%; gap:4px; }
+
+/* The card inside: the same stock and type the invitation uses. */
+.env-card { left:5%; right:5%; top:4%; bottom:5%; z-index:1; display:grid; align-content:start; justify-items:center; gap:6px; padding:8.5% 8% 0; border-radius:5px; background:linear-gradient(180deg, #fffefb, #fbf6ec); color:#203047; text-align:center; box-shadow:0 1px 5px rgba(30,16,4,.28); }
+.env-card::before { content:""; position:absolute; inset:9px; border:1px solid color-mix(in oklab, var(--invitation-accent) 48%, #fff); border-radius:2px; }
+.env-card small { font-size:13px; color:color-mix(in oklab, var(--wax) 88%, #000); }
+.env-card strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; padding-bottom:.06em; font:500 clamp(25px, 7.4cqi, 42px)/1.04 var(--font-display); text-wrap:balance; overflow-wrap:anywhere; }
+.paper-sleek .env-card strong { font-family:var(--font-ui); font-weight:600; letter-spacing:-.04em; font-size:clamp(23px, 6.8cqi, 38px); } .paper-sleek .env-card { background:linear-gradient(180deg, #fff, #f5f6f9); }
+.env-card span { font-size:14px; color:#525d6d; }
+
+/* The whole envelope is the target; the closure is what lights up. */
+.env-hit { position:absolute; inset:0; z-index:6; width:100%; border:0 !important; border-radius:14px; background:none !important; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.env-hit:focus-visible { outline:none !important; box-shadow:none !important; } .env-hit:disabled { cursor:default; }
+.env-stage:has(.env-hit:focus-visible) .env-seal { outline:2px solid color-mix(in oklab, var(--wax) 70%, #fff); outline-offset:5px; }
+.env-stage:has(.env-hit:not(:disabled):hover) .env-seal { transform:translate(-50%,-50%) scale(1.06); }
+.env-stage:has(.env-hit:active) .env-seal { transform:translate(-50%,-50%) scale(.94); }
+
+/* Opening: the seal is pressed, the flap turns over with it, the card rises, then comes forward as the page. */
+.opening:is(.is-opening,.is-leaving) .env-stage { transform:translateY(23%); }
+.opening:is(.is-opening,.is-leaving) .env-seal { animation:seal-press calc(.26s * var(--t)) ease-out both; }
+.opening:is(.is-opening,.is-leaving) .env-flap { animation:flap-open calc(.92s * var(--t)) calc(.16s * var(--t)) cubic-bezier(.5,.02,.2,1) both; }
+.opening:is(.is-opening,.is-leaving) .env-cast { animation:cast-lift calc(.5s * var(--t)) calc(.16s * var(--t)) ease-out both; }
+.opening:is(.is-opening,.is-leaving) .env-card { animation:card-rise calc(1.15s * var(--t)) calc(.86s * var(--t)) cubic-bezier(.22,.9,.24,1) both; }
+.opening.is-leaving .env { transform:translateY(9%) scale(1.1); transition:transform .75s cubic-bezier(.4,0,.2,1); }
+.env-card > *, .env-to { transition:opacity .22s; } .opening.is-leaving :is(.env-card > *, .env-to) { opacity:0; }
+/* The invitation's paper already lies behind the envelope, so one sheet becomes the other without a grey dip. */
+.invite-experience.from-envelope .invite-unfold.invite-unfold { animation:none; opacity:1; }
+@media (max-width:560px) { .env { aspect-ratio:1.22; } .env-stage { width:min(90vw, 62svh); } .env-seal { width:24%; } .is-classic .env-to.is-long small { display:none; } .is-classic .env-to.is-long { left:15%; right:15%; bottom:4%; } .env-card { padding-top:10%; } }
+
+/* Digital: the title assembles, a line sweeps, the screen parts. */
+.opening.is-digital { background:none; justify-content:flex-end; transition-duration:.6s; }
+.opening.is-digital.is-leaving { opacity:1; visibility:visible; }
+.digital-panel { position:absolute; left:0; right:0; height:50.2%; background-color:#080b16; background-image:linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px), radial-gradient(70% 120% at 50% var(--glow-y,100%), color-mix(in oklab, var(--invitation-accent) 42%, transparent), transparent 70%); background-size:56px 56px, 56px 56px, 100% 100%; transition:transform .6s cubic-bezier(.7,0,.2,1); }
+.digital-panel.is-top { top:0; background-position:center bottom; } .digital-panel.is-bottom { bottom:0; --glow-y:0%; background-position:center top; }
+.is-leaving .digital-panel.is-top { transform:translateY(-101%); } .is-leaving .digital-panel.is-bottom { transform:translateY(101%); }
+.digital-scan { width:calc(100% + 48px); margin:0 -24px; height:2px; background:linear-gradient(90deg, transparent, color-mix(in oklab, var(--invitation-accent) 60%, #fff), transparent); transform:scaleX(0); animation:scan-grow 1.1s .1s var(--ease-out) forwards; opacity:.8; }
+.is-leaving .digital-scan { opacity:0; transition:opacity .2s; }
+.digital-content { position:absolute; inset:0 0 70px; display:grid; grid-template-columns:minmax(0,1fr); align-content:center; justify-items:center; gap:22px; padding:24px; text-align:center; transition:opacity .25s, transform .4s; }
+.is-leaving .digital-content, .is-digital.is-leaving .opening-skip { opacity:0; }
+.is-leaving .digital-content { transform:scale(1.04); }
+.digital-kicker { display:inline-flex; align-items:center; gap:10px; margin:0 !important; color:rgba(244,239,228,.8); font-size:14px; animation:digital-in .5s both; }
+.digital-kicker span { width:8px; height:8px; border-radius:50%; background:color-mix(in oklab, var(--invitation-accent) 55%, #fff); box-shadow:0 0 14px var(--invitation-accent); }
+.opening .digital-title { display:flex; flex-wrap:wrap; justify-content:center; gap:0 .26em; max-width:14ch; margin:0 !important; color:#fff; font:600 clamp(40px, 10.5vw, 118px)/.98 var(--font-ui); letter-spacing:-.045em; }
+.digital-title:has(.digital-word:nth-of-type(6)) { max-width:22ch; font-size:clamp(30px, 6.6vw, 76px); }
+.digital-word { display:inline-flex; flex-wrap:wrap; justify-content:center; overflow:hidden; padding:.04em .02em .12em; }
+.digital-word i { font-style:normal; transform:translateY(112%); animation:char-up .6s calc(.22s + var(--i) * 26ms) var(--ease-out) forwards; }
+.digital-facts { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:0 !important; animation:digital-in .5s 1.05s both; }
+.digital-facts span { padding:7px 14px; border:1px solid rgba(244,239,228,.22); border-radius:8px; background:rgba(8,11,22,.6); color:#f4efe4; font-size:14px; }
+
+@keyframes env-arrive { from { opacity:0; transform:translateY(30px) scale(.965); } }
+@keyframes shade-sway { from { transform:translate(-1.2%, -.6%) rotate(-.8deg); } to { transform:translate(1.4%, 1%) rotate(1.2deg); } }
+@keyframes flap-invite { 0%, 62%, 100% { transform:rotateX(0); } 78% { transform:rotateX(9deg); } 88% { transform:rotateX(5deg); } }
+@keyframes seal-press { 45% { transform:translate(-50%,-50%) scale(.9); } 100% { transform:translate(-50%,-50%); } }
+@keyframes cast-lift { to { opacity:0; transform:translateY(10%) scaleY(.7); } }
+@keyframes flap-open { 0% { transform:rotateX(0); z-index:4; } 50% { z-index:4; } 51% { z-index:0; } 100% { transform:rotateX(180deg); z-index:0; } }
+@keyframes card-rise { to { transform:translateY(var(--rise, -41%)); } }
+@keyframes scan-grow { to { transform:scaleX(1); } }
+@keyframes char-up { to { transform:none; } }
+@keyframes digital-in { from { opacity:0; transform:translateY(8px); } }
+@media (max-height:560px) { .opening:not(.is-digital) { gap:8px; } .env-stage { width:min(60vw, 88svh); } .opening-hint, .opening-kicker img { display:none; } .opening-kicker { font-size:26px !important; } .opening:not(.is-digital) .opening-skip { right:max(14px, env(safe-area-inset-right)); bottom:12px; } }
+@media (prefers-reduced-motion:reduce) { .opening, .opening * { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition:none !important; } }

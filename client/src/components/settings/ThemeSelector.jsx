@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 import ColorPicker from "../ColorPicker";
 import { useSettings } from "../../context/SettingsContext";
 import {
@@ -12,12 +12,12 @@ import { Icon } from "@iconify/react";
 import { showConfirmToast } from "../../utils/toastConfirm";
 
 export const THEMES = [
-  { value: "floral", label: "Classic Floral (Classic / All plans)" },
-  { value: "minimalist", label: "Modern Minimalist (Classic / All plans)" },
-  { value: "navy", label: "Royal Navy & Gold (Plus / Pro)" },
-  { value: "stardust", label: "Animated Stardust (Pro Only)" },
-  { value: "forest", label: "Animated Whimsical Forest (Pro Only)" },
-  { value: "custom", label: "Upload Custom Card Image (Pro Only)" },
+  { value: "floral", label: "Classic Floral" },
+  { value: "minimalist", label: "Modern Minimalist" },
+  { value: "navy", label: "Royal Navy & Gold" },
+  { value: "stardust", label: "Animated Stardust" },
+  { value: "forest", label: "Animated Whimsical Forest" },
+  { value: "custom", label: "Upload Custom Card Image" },
 ];
 
 export const FONTS = [
@@ -79,18 +79,12 @@ const ThemeSelector = () => {
     setCustomTextAlign,
     setUserHasCustomAlignment,
     setUserHasCustomTextColor,
-    isFree,
-    isPlus,
-    isPro,
     customBgInputRef,
     handleCustomCardBgUpload,
     getSmartTextColor,
     checkSmartAlignment,
     restoreSavedTemplate,
   } = useSettings();
-  const isUnpaid =
-    (JSON.parse(localStorage.getItem("user") || "{}").tier || "unpaid") ===
-    "unpaid";
 
   const [showDetailedScaling, setShowDetailedScaling] = useState(false);
   const [showDetailedColors, setShowDetailedColors] = useState(false);
@@ -156,35 +150,35 @@ const ThemeSelector = () => {
 
   const templateTiers = {
     free: {
-      title: "Classic Templates",
+      title: "Classic Collection",
       label: "Classic",
-      lockedLabel: isUnpaid ? "(Locked)" : "(Unlocked)",
+      lockedLabel: "",
       icon: "lucide:flower",
       accentClass: "text-[#D8B76A]",
       badgeClass: "text-[#D8B76A]",
-      getLocked: () => isUnpaid,
+      getLocked: () => false,
       toastId: "classic-template-preview",
       lockedMessage:
         "Previewing Classic template. Activate Classic to save this template.",
     },
     plus: {
-      title: "Plus Tier Templates",
+      title: "Plus Collection",
       label: "Plus",
       icon: "lucide:star",
       accentClass: "text-amber-400",
       badgeClass: "text-amber-400",
-      getLocked: () => isFree,
+      getLocked: () => false,
       toastId: "plus-template-preview",
       lockedMessage:
         "Previewing Plus template! Upgrade to Plus or Pro to save this template.",
     },
     pro: {
-      title: "Pro Tier Templates",
+      title: "Pro Collection",
       label: "Pro",
       icon: "lucide:gem",
       accentClass: "text-amber-500",
       badgeClass: "text-amber-500",
-      getLocked: () => isFree || isPlus,
+      getLocked: () => false,
       toastId: "pro-template-preview",
       lockedMessage:
         "Previewing Pro template! Upgrade to Pro to save this template.",
@@ -338,11 +332,6 @@ const ThemeSelector = () => {
               className="w-4 h-4 text-[#D8B76A] shrink-0"
             />{" "}
             2. Invitation Theme Layout
-            {isFree && (
-              <span className="shrink-0 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-400">
-                Upgrade
-              </span>
-            )}
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-[#D8B76A]">
             <Icon
@@ -357,7 +346,7 @@ const ThemeSelector = () => {
 
         {showThemeLayout && (
           <div className="space-y-6 pt-2 border-t border-[#D8B76A]/15 animate-fade-in">
-            <div className="settings-theme-subpanel relative isolate min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#070A13]/65 p-3 shadow-inner sm:p-4 space-y-3">
+            <div className="settings-theme-subpanel @container relative isolate min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-[#070A13]/65 p-3 shadow-inner sm:p-4 space-y-3">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-[#D8B76A] font-bold">
                   Default Guest Invite Theme
@@ -367,7 +356,7 @@ const ThemeSelector = () => {
                   saves their own choice on their device.
                 </p>
               </div>
-              <div className="grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
+              <div className="grid min-w-0 grid-cols-1 gap-2 @3xs:grid-cols-2 @md:grid-cols-3">
                 {[
                   { value: "dark", label: "Dark Theme", icon: "lucide:moon" },
                   { value: "light", label: "Light Theme", icon: "lucide:sun" },
@@ -415,9 +404,8 @@ const ThemeSelector = () => {
                   );
                   setUserHasCustomTextColor(false);
 
-                  const isLocked =
-                    (isFree && !["floral", "minimalist"].includes(val)) ||
-                    (isPlus && val === "custom");
+                  // Every design is open on every plan (19 December 2026).
+                  const isLocked = false;
                   if (isLocked) {
                     const reqTier =
                       val === "custom" || val === "stardust" || val === "forest"
@@ -440,10 +428,7 @@ const ThemeSelector = () => {
               {/* Theme Previews Grid */}
               <div className="mt-4 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3">
                 {THEMES.map((theme) => {
-                  const isLocked =
-                    (isFree &&
-                      !["floral", "minimalist"].includes(theme.value)) ||
-                    (isPlus && theme.value === "custom");
+                  const isLocked = false;
                   const isSelected = cardTheme === theme.value;
 
                   let previewStyle = {};
@@ -589,10 +574,10 @@ const ThemeSelector = () => {
             </div>
 
             {/* Custom fonts */}
-            {!isFree && (
+            {(
               <div>
                 <label className="mb-1.5 block text-[10px] uppercase tracking-widest text-white/50 font-semibold">
-                  Custom Typeface (Plus / Pro)
+                  Custom Typeface
                 </label>
                 <select
                   className="w-full rounded-xl border border-white/10 bg-[#0D1220] px-4 py-3 text-sm text-white focus:border-[#D8B76A]/60 outline-none"
@@ -609,10 +594,10 @@ const ThemeSelector = () => {
             )}
 
             {/* Custom text color override */}
-            {!isFree && (
+            {(
               <div>
                 <label className="mb-1.5 block text-[10px] uppercase tracking-widest text-white/50 font-semibold">
-                  Custom Text Color Override (Plus / Pro)
+                  Custom Text Color Override
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -747,8 +732,8 @@ const ThemeSelector = () => {
                 document.body,
               )}
 
-            {/* Custom card upload configurations */}
-            {isPro && (
+            {/* Custom card upload configurations (custom artwork is open on every plan) */}
+            {(
               <div className="space-y-4 border-t border-white/5 pt-4">
                 <div className="flex justify-between items-center">
                   <p className="text-[10px] text-amber-400 uppercase font-bold tracking-widest">

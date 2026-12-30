@@ -1,4 +1,5 @@
 const express = require("express");
+const { usesPeople, rsvpLimit } = require("../utils/legacyPlanLimits");
 const RSVP = require("../models/RSVP");
 const Invitation = require("../models/Invitation");
 const mongoose = require("mongoose");
@@ -6,6 +7,7 @@ const { currentSort, findCurrentRsvp, currentRsvps } = require("../utils/rsvpSta
 const { persistRsvp } = require("../services/rsvpPersistence");
 const { protect } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = rateLimit;
 const { sendRsvpCoupleAlert, sendRsvpGuestConfirmation, sendRsvpLimitReachedAlert } = require("../utils/email");
 
 const router = express.Router();
@@ -13,9 +15,23 @@ const router = express.Router();
 // ── Rate limiter for RSVP submissions ────────────────────────────────────────
 // Protects the RSVP form from spam/bot submissions.
 
+// Guests at one venue, or on one mobile network, share an address: allow many of them,
+// but only a few tries for each invitation.
+
+const rsvpAddressLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many RSVP attempts. Please wait 10 minutes and try again.",
+  },
+});
+
 const rsvpLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 5, // 5 RSVP attempts per IP every 10 minutes
+  max: 5, // 5 attempts per invitation from one address every 10 minutes
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(req.body?.invitationId).slice(0, 100)}`,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -32,7 +48,8 @@ const getInvitedGuestCount = (invitation, plusOnePolicy) => {
 };
 
 // PUBLIC: Submit RSVP (guests don't need to be logged in)
-router.post("/", rsvpLimiter, async (req, res) => {
+router.post("/", rsvpAddressLimiter, rsvpLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { invitationId, guestName, guestEmail, phone, attending, mealPreference, message } = req.body;
 
@@ -48,13 +65,15 @@ router.post("/", rsvpLimiter, async (req, res) => {
       return res.status(400).json({ message: "Invalid RSVP details." });
     }
 
-    const invitation = await Invitation.findById(invitationId).populate("userId", "plusOnePolicy email partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue tier");
+    const invitation = await Invitation.findById(invitationId).populate("userId", "plusOnePolicy email partner1Name partner2Name weddingDate weddingTime rsvpDeadline venue tier planLimitModel weddingLifecycle");
     if (!invitation) {
       return res.status(404).json({ message: "Invitation not found." });
     }
 
     const couple = invitation.userId;
     if (!couple) return res.status(404).json({ message: "Invitation not found." });
+    // A cancelled wedding takes no new replies (December 2026).
+    if (require("../utils/weddingLifecycle").isCancelled(couple)) return res.status(403).json({ code: "WEDDING_CANCELLED", message: "This wedding has been cancelled, so replies are closed. Please contact the couple." });
     const deadline = couple.rsvpDeadline == null ? null : new Date(couple.rsvpDeadline).getTime();
     if (deadline !== null && (!Number.isFinite(deadline) || Date.now() > deadline)) {
       return res.status(403).json({ message: "RSVP is now closed. Please contact the couple." });
@@ -72,19 +91,13 @@ router.post("/", rsvpLimiter, async (req, res) => {
       const invitationIds = coupleInvitations.map((i) => i._id);
       currentRsvpCount = (await RSVP.distinct("invitationId", { invitationId: { $in: invitationIds } })).length;
 
-      if (!existing && couple.tier === "free" && currentRsvpCount >= 20) {
+      // Replies per link are capped under the original rule; people-counted plans (D3) are
+      // capped when invitations are made, so a reply is never refused for count.
+      const replyCap = rsvpLimit(couple);
+      if (!existing && replyCap !== null && currentRsvpCount >= replyCap) {
         return res.status(403).json({
-          message: "This wedding invitation has reached the maximum limit of 20 RSVP responses for the Classic plan. To accept more RSVPs, the couple needs to upgrade their plan.",
-        });
-      }
-      if (!existing && couple.tier === "plus" && currentRsvpCount >= 100) {
-        return res.status(403).json({
-          message: "This wedding invitation has reached the maximum limit of 100 RSVP responses for the Plus plan. To accept more RSVPs, the couple needs to upgrade their plan.",
-        });
-      }
-      if (!existing && couple.tier === "pro" && currentRsvpCount >= 500) {
-        return res.status(403).json({
-          message: "This wedding invitation has reached the maximum limit of 500 RSVP responses.",
+          message: couple.tier === "pro" ? "This wedding invitation has reached the maximum limit of 500 RSVP responses."
+            : `This wedding invitation has reached the maximum limit of ${replyCap} RSVP responses for the ${couple.tier === "free" ? "Classic" : "Plus"} plan. To accept more RSVPs, the couple needs to upgrade their plan.`,
         });
       }
     }
@@ -138,7 +151,7 @@ router.post("/", rsvpLimiter, async (req, res) => {
 
       // Check if RSVP limit is reached with this submission
       const limit = couple.tier === "free" ? 20 : couple.tier === "plus" ? 100 : 500;
-      if (!existing && (couple.tier === "free" || couple.tier === "plus") && currentRsvpCount + 1 === limit) {
+      if (!existing && !usesPeople(couple) && (couple.tier === "free" || couple.tier === "plus") && currentRsvpCount + 1 === limit) {
         sendRsvpLimitReachedAlert({
           coupleEmail: couple.email,
           coupleName,
@@ -148,10 +161,13 @@ router.post("/", rsvpLimiter, async (req, res) => {
       }
     }
 
-    res.status(201).json({ message: "RSVP submitted successfully", data: rsvp });
+    res.status(201).json({ message: "RSVP submitted successfully", data: {
+      guestName: rsvp.guestName, attending: rsvp.attending,
+      numberOfGuests: rsvp.numberOfGuests, headcountConfirmed: rsvp.headcountConfirmed,
+    } });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
-    res.status(500).json({ message: "Failed to submit RSVP", error: error.message });
+    res.status(500).json({ message: "Failed to submit RSVP" });
   }
 });
 

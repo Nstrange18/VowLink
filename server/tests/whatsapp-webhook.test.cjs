@@ -11,6 +11,7 @@ jest.mock("../models/User", () => ({}));
 jest.mock("../models/WhatsAppSendLedger", () => ({}));
 jest.mock("../utils/whatsappCloud", () => ({}));
 jest.mock("../utils/whatsappCredits", () => ({}));
+jest.mock("../services/eventWhatsApp", () => ({ applyProviderStatus: jest.fn().mockResolvedValue(false), recordReplyOptOut: jest.fn().mockResolvedValue(false) }));
 
 const Invitation = require("../models/Invitation");
 const whatsappRoutes = require("../routes/whatsappRoutes");

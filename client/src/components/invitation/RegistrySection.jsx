@@ -1,6 +1,6 @@
 import { Icon } from "@iconify/react";
 
-import { toast } from "react-toastify";
+import { toast } from "../../utils/toast";
 
 const RegistrySection = ({
   invitation,

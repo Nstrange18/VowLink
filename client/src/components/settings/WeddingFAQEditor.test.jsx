@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WeddingFAQEditor from "./WeddingFAQEditor";
 import api from "../../utils/api";
+import { errorToastText, findErrorToast } from "../../test/errorToasts";
+vi.mock("../../utils/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("../../utils/api", () => ({ default: { get: vi.fn(), put: vi.fn() } }));
 vi.mock("@iconify/react", () => ({ Icon: () => <span /> }));
 const item = { question: "Parking?", answer: "At the venue." };
@@ -40,7 +42,7 @@ describe("Wedding FAQ editor", () => {
     expect(screen.getByRole("textbox", { name: "Question 1" }).maxLength).toBe(200);
     expect(screen.getByRole("textbox", { name: "Answer 1" }).maxLength).toBe(1500);
     await user.click(screen.getByRole("button", { name: "Save FAQ" }));
-    expect(screen.getByRole("alert").textContent).toContain("Complete every question and answer");
+    expect(errorToastText()).toContain("Complete every question and answer");
     expect(api.put).not.toHaveBeenCalled();
   });
   it("caps the number of items", async () => {
@@ -69,7 +71,7 @@ describe("Wedding FAQ editor", () => {
     api.put.mockRejectedValueOnce(new Error("offline"));
     const user = userEvent.setup(); render(<WeddingFAQEditor />);
     await user.click(await screen.findByRole("button", { name: "Save FAQ" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Your edits are still here"));
+    await waitFor(() => expect(errorToastText()).toContain("Your edits are still here"));
     expect(screen.getByRole("heading", { name: item.question })).not.toBeNull();
   });
   it.each([
@@ -82,7 +84,7 @@ describe("Wedding FAQ editor", () => {
     const user = userEvent.setup(); render(<WeddingFAQEditor />);
     await user.click(await screen.findByRole("button", { name: "Save FAQ" }));
     expect(screen.getByText(message)).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain("highlighted fields");
+    expect(errorToastText()).toContain("highlighted fields");
     const input = screen.getByRole("textbox", { name: `${field === "question" ? "Question" : "Answer"} 1` });
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(input);
@@ -121,21 +123,21 @@ describe("Wedding FAQ editor", () => {
     api.put.mockRejectedValue({ response: { status: 400, data: { message: "Invalid Wedding FAQ. Use up to 10 questions." } } });
     const user = userEvent.setup(); render(<WeddingFAQEditor />);
     await user.click(await screen.findByRole("button", { name: "Save FAQ" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Invalid Wedding FAQ. Use up to 10 questions.");
+    await findErrorToast("Invalid Wedding FAQ. Use up to 10 questions.");
     expect(screen.getByText(item.answer)).not.toBeNull();
   });
   it("reports excess entries specifically", async () => {
     api.get.mockResolvedValue({ data: { weddingSite: { faq: { enabled: false, items: Array(11).fill(item) } } } });
     const user = userEvent.setup(); render(<WeddingFAQEditor />);
     await user.click(await screen.findByRole("button", { name: "Save FAQ" }));
-    expect(screen.getByRole("alert").textContent).toContain("Remove extra items");
+    expect(errorToastText()).toContain("Remove extra items");
     expect(api.put).not.toHaveBeenCalled();
   });
   it("blocks malformed loaded data with a visible retry", async () => {
     api.get.mockResolvedValue({ data: { weddingSite: { faq: { enabled: true, items: [null] } } } });
     render(<WeddingFAQEditor />);
     expect(await screen.findByRole("button", { name: "Retry loading FAQ" })).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain("valid FAQ data");
+    expect(errorToastText()).toContain("valid FAQ data");
     expect(screen.queryByRole("button", { name: "Save FAQ" })).toBeNull();
   });
   it("shows compact previews, expands inline, and keeps Done editing separate from saving", async () => {

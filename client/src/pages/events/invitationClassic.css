@@ -1,0 +1,16 @@
+/* The original artwork of the five refreshed designs, kept for invitations published before the refresh. */
+.event-invitation-card.art-classic .motif-flourish { position:absolute; width:46px; height:46px; }
+.event-invitation-card.art-classic .motif-flourish.is-top-left { top:22px; left:22px; }
+.event-invitation-card.art-classic .motif-flourish.is-top-right { top:22px; right:22px; transform:scaleX(-1); }
+.event-invitation-card.art-classic .motif-flourish.is-bottom-left { bottom:22px; left:22px; transform:scaleY(-1); }
+.event-invitation-card.art-classic .motif-flourish.is-bottom-right { bottom:22px; right:22px; transform:scale(-1,-1); }
+.event-invitation-card.art-classic .motif-atelier-classic::before { content:""; position:absolute; inset:12px; border:1px solid color-mix(in srgb, var(--invitation-accent) 60%, transparent); border-radius:4px; }
+.event-invitation-card.art-classic .motif-atelier-classic::after { content:""; position:absolute; inset:17px; border:1px solid color-mix(in srgb, var(--invitation-accent) 28%, transparent); border-radius:3px; }
+.event-invitation-card.art-classic .motif-rule { inset:14px; border:1px solid color-mix(in srgb, var(--invitation-accent) 35%, transparent); border-radius:8px; }
+@container (max-width:380px) {
+  .event-invitation-card.art-classic .motif-flourish { width:32px; height:32px; }
+  .event-invitation-card.art-classic .motif-flourish.is-top-left, .event-invitation-card.art-classic .motif-flourish.is-top-right { top:14px; }
+  .event-invitation-card.art-classic .motif-flourish.is-bottom-left, .event-invitation-card.art-classic .motif-flourish.is-bottom-right { bottom:14px; }
+  .event-invitation-card.art-classic .motif-flourish.is-top-left, .event-invitation-card.art-classic .motif-flourish.is-bottom-left { left:14px; }
+  .event-invitation-card.art-classic .motif-flourish.is-top-right, .event-invitation-card.art-classic .motif-flourish.is-bottom-right { right:14px; }
+}

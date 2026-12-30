@@ -1,4 +1,5 @@
 const express = require("express");
+const { splitCharge } = require("../utils/paystackAmount");
 const axios = require("axios");
 const crypto = require("crypto");
 const { getSendDiagnostics } = require("../utils/whatsappSendDiagnostics");
@@ -7,6 +8,8 @@ const Invitation = require("../models/Invitation");
 const User = require("../models/User");
 const WhatsAppSendLedger = require("../models/WhatsAppSendLedger");
 const { protect } = require("../middleware/auth");
+const mongoose = require("mongoose");
+const { devPaymentBypassAllowed } = require("../utils/runtimeSafety");
 const {
   getWhatsAppConfigStatus,
   isWhatsAppCloudConfigured,
@@ -33,13 +36,18 @@ const getPublicSiteUrl = () =>
 const requireProWorkspace = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id).select(
-      "partner1Name partner2Name email tier couplePhotoUrl whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed",
+      "partner1Name partner2Name email tier couplePhotoUrl whatsappCloudIncludedSends whatsappCloudExtraSends whatsappCloudSendsUsed weddingLifecycle",
     );
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
     if ((user.tier || "unpaid") !== "pro") {
       return res.status(403).json({ message: "Cloud WhatsApp broadcast is available on the Pro plan." });
+    }
+    // A cancelled wedding sends nothing and buys nothing new. Verifying a payment that was
+    // already made still works, so no purchase is ever lost.
+    if (req.method === "POST" && !/\/verify$/.test(req.path) && require("../utils/weddingLifecycle").isCancelled(user)) {
+      return res.status(409).json({ code: "WEDDING_CANCELLED", message: "WhatsApp sends and purchases are switched off because this wedding is cancelled. Restore the wedding in Settings to turn them back on." });
     }
     req.currentUser = user;
     return next();
@@ -248,8 +256,8 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     }
 
     if (String(reference).startsWith("MOCK-")) {
-      if (process.env.NODE_ENV === "production") {
-        return res.status(403).json({ message: "Test payments are disabled in production." });
+      if (!devPaymentBypassAllowed(mongoose.connection.host)) {
+        return res.status(403).json({ message: "Test payments are disabled in this environment." });
       }
       const { alreadyApplied, user } = await applyWhatsAppSendPackPurchase({
         userId: req.user.id,
@@ -268,7 +276,7 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
       return res.status(503).json({ message: "Paystack secret key is not configured." });
     }
 
-    const response = await axios.get(`https://api.paystack.co/transaction/verify/${reference}`, {
+    const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${secretKey}` },
     });
 
@@ -281,6 +289,12 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     if (metadata.paymentType !== "whatsapp_send_pack" || metadata.packId !== pack.id) {
       return res.status(400).json({ message: "Payment metadata does not match this WhatsApp send pack." });
     }
+    // Only the account that paid can add the sends.
+    const paidByAccount = metadata.userId ? String(metadata.userId) === String(req.user.id)
+      : paystackData.customer?.email?.toLowerCase() === String(req.user.email || "").toLowerCase();
+    if (!paidByAccount || paystackData.reference !== reference) {
+      return res.status(400).json({ message: "This payment belongs to a different account." });
+    }
 
     if (paystackData.currency !== "NGN") {
       return res.status(400).json({ message: "WhatsApp send packs must be paid in NGN." });
@@ -289,7 +303,10 @@ router.post("/send-packs/verify", protect, requireProWorkspace, async (req, res)
     const expectedAmount = pack.priceInNgn * 100;
     const minAllowed = expectedAmount * 0.95;
     const maxAllowed = expectedAmount * 1.05;
-    if (paystackData.amount < minAllowed || paystackData.amount > maxAllowed) {
+    // Tolerance applies to the price portion; a Paystack-reported customer-paid fee is excluded.
+    const charge = splitCharge(paystackData);
+    const paidBase = charge.status === "invalid" ? -1 : charge.baseKobo;
+    if (paidBase < minAllowed || paidBase > maxAllowed) {
       return res.status(400).json({ message: "Payment amount mismatch for this WhatsApp send pack." });
     }
 
@@ -521,6 +538,11 @@ router.post("/webhook", async (req, res) => {
         const messages = Array.isArray(change?.value?.messages) ? change.value.messages : [];
         if (messages.length > 0) {
           incomingMessages += messages.length;
+          for (const message of messages) {
+            if (await require("../services/eventWhatsApp").recordReplyOptOut(message)) {
+              console.info("[WHATSAPP WEBHOOK] Recorded a WhatsApp opt-out reply.");
+            }
+          }
           console.info("[WHATSAPP WEBHOOK] Incoming message update received.", {
             messages: messages.length,
             field: change.field,
@@ -534,6 +556,10 @@ router.post("/webhook", async (req, res) => {
             [error?.message, error?.title, error?.error_data?.details].filter((value) => typeof value === "string"),
           ).join("; ");
           if (await require("../services/whatsappReminders").applyReminderWebhook(update.id, update.status, failureReason)) {
+            matchedUpdates++;
+            continue;
+          }
+          if (await require("../services/eventWhatsApp").applyProviderStatus(update.id, update.status, failureReason)) {
             matchedUpdates++;
             continue;
           }

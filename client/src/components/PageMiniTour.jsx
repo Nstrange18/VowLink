@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@iconify/react'
 import GuidedTour from './GuidedTour'
+import { automaticToursQuiet } from './welcome/welcomeStore'
 
 const PageMiniTour = ({ title = 'Quick tour', storageKey, steps = [], className = '' }) => {
   const [open, setOpen] = useState(false)
@@ -8,7 +9,7 @@ const PageMiniTour = ({ title = 'Quick tour', storageKey, steps = [], className 
   useEffect(() => {
     if (!storageKey || steps.length === 0) return
     if (localStorage.getItem(storageKey)) return
-    const timer = window.setTimeout(() => setOpen(true), 450)
+    const timer = window.setTimeout(() => { if (!automaticToursQuiet()) setOpen(true) }, 450)
     return () => window.clearTimeout(timer)
   }, [storageKey, steps.length])
 

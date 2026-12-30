@@ -2,12 +2,12 @@ import { beforeAll, beforeEach, afterAll, expect, test, vi } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import api from '../../utils/api'
-import { toast } from 'react-toastify'
+import { toast } from '../../utils/toast'
 import { CURRENCIES, formatNgnPrice } from '../../utils/pricingCurrencies'
 
 vi.mock('../../utils/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@iconify/react', () => ({ Icon: () => null }))
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }))
+vi.mock('../../utils/toast', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }))
 let AdminBillingPage
 beforeAll(async () => {
   vi.stubEnv('VITE_PAYSTACK_PUBLIC_KEY', 'pk_test_synthetic_only')
@@ -26,7 +26,7 @@ test('renders all three approved package prices', () => {
   expect(within(card('Pro Plan')).getByText('NGN 5,000')).not.toBeNull()
   expect(within(card('Classic Plan')).getByText('NGN 1,500')).not.toBeNull()
   expect(within(card('Plus Plan')).getByText('NGN 2,000')).not.toBeNull()
-  expect(screen.getByText(/NGN 5,000\. Staff mode/)).not.toBeNull()
+  expect(screen.getByText(/NGN 5,000\. Everything in Plus, advanced usher search/)).not.toBeNull()
   expect(screen.queryByText(/120,000/)).toBeNull()
 })
 test.each([['Pro Plan', 500000, 'pro'], ['Plus Plan', 200000, 'plus'], ['Classic Plan', 150000, 'free']])('initializes %s with the correct raw kobo amount and no hosted plan', async (name, amount, tier) => {
@@ -103,5 +103,25 @@ test.each(['network', 'stale price'])('prevents checkout and permits retry after
   const button = within(card('Pro Plan')).getByRole('button', { name: 'Upgrade to Pro Plan' })
   await userEvent.setup().click(button)
   await waitFor(() => expect(button.disabled).toBe(false))
+  expect(resumeTransaction).not.toHaveBeenCalled()
+})
+test.each([['free', 'Plus Plan', 'plus', 50000, 'NGN 500'], ['free', 'Pro Plan', 'pro', 350000, 'NGN 3,500'], ['plus', 'Pro Plan', 'pro', 300000, 'NGN 3,000']])('an original %s plan upgrades to %s for only the difference', async (held, name, tier, amount, label) => {
+  localStorage.setItem('user', JSON.stringify({ id: 'synthetic-owner', email: 'owner@example.test', tier: held }))
+  api.post.mockImplementation(async () => ({ data: { accessCode: `server-${tier}`, authorizationUrl: 'https://checkout.paystack.com/synthetic', reference: 'synthetic', currency: 'NGN', amount, kind: 'upgrade', fromTier: held } }))
+  const resumeTransaction = vi.fn()
+  vi.stubGlobal('PaystackPop', class { resumeTransaction = resumeTransaction })
+  render(<AdminBillingPage />)
+  expect(within(card(name)).getByText(new RegExp(`for ${label}\\. You only pay the difference`))).not.toBeNull()
+  await userEvent.setup().click(within(card(name)).getByRole('button', { name: `Upgrade to ${name}` }))
+  await waitFor(() => expect(resumeTransaction).toHaveBeenCalledTimes(1))
+})
+test('a checkout amount that differs from the shown difference is never opened', async () => {
+  localStorage.setItem('user', JSON.stringify({ id: 'synthetic-owner', email: 'owner@example.test', tier: 'plus' }))
+  api.post.mockImplementation(async () => ({ data: { accessCode: 'server-pro', authorizationUrl: 'https://checkout.paystack.com/synthetic', reference: 'synthetic', currency: 'NGN', amount: 500000 } }))
+  const resumeTransaction = vi.fn()
+  vi.stubGlobal('PaystackPop', class { resumeTransaction = resumeTransaction })
+  render(<AdminBillingPage />)
+  await userEvent.setup().click(within(card('Pro Plan')).getByRole('button', { name: 'Upgrade to Pro Plan' }))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Prices have changed. Reload this page before paying.'))
   expect(resumeTransaction).not.toHaveBeenCalled()
 })

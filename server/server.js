@@ -6,6 +6,9 @@ dns.setDefaultResultOrder("ipv4first");
 const dotenv = require("dotenv");
 dotenv.config();
 
+// Stop early if a non-production server holds live payment keys.
+require("./utils/runtimeSafety").assertSafeRuntime();
+
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -95,6 +98,9 @@ app.use((req, res, next) => {
 
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
+// Guest-facing endpoints (RSVP, registration, check-in) take small forms only, so an
+// anonymous caller cannot make the server parse a large body.
+app.use("/api/public-events", express.json({ limit: "64kb" }));
 app.use(express.json({
   limit: "50mb",
   verify: (req, res, buf) => {
@@ -107,6 +113,20 @@ app.get("/", (req, res) => {
   res.send("Wedding invitation API is running");
 });
 
+app.use("/api/accounts", require("./routes/accountRoutes"));
+app.use("/api/events", require("./routes/eventRoutes"));
+app.use("/api/public-events", require("./routes/publicEventRoutes"));
+// Vendor marketplace (Milestone 4): same account token; mounted before the legacy boundary so event accounts can use it.
+const vendorRoutes = require("./routes/vendorRoutes");
+app.use("/api/vendors", vendorRoutes.own);
+app.use("/api/marketplace", vendorRoutes.pub);
+app.use("/api/vendor-admin", vendorRoutes.review);
+// Super Admin control centre and in-app notifications (Milestone 5).
+const adminRoutes = require("./routes/adminRoutes");
+app.use("/api/admin", adminRoutes.admin);
+app.use("/api/notifications", adminRoutes.notifications);
+app.use("/api/reports", adminRoutes.reports);
+app.use("/api", require("./middleware/legacyEventBoundary").legacyEventBoundary);
 app.use("/api/auth", authRoutes);
 app.use("/api/invitations", invitationRoutes);
 app.use("/api/rsvps", rsvpRoutes);
@@ -118,31 +138,42 @@ app.use("/api/analytics", analyticsRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-const { checkWeddingDaysToday } = require("./services/weddingDayEmails");
+const { startWeddingDayScheduler } = require("./services/weddingDayEmails");
+const { isProduction, isLocalMongoUri } = require("./utils/runtimeSafety");
 
-app.listen(PORT, async () => {
-  console.log(`Server running on port ${PORT}`);
-
+// Connects once the database is reachable. A database started after the API
+// (common locally) is picked up by the retry instead of leaving sign-in broken
+// until the server is restarted.
+let schedulerStarted = false;
+const connected = (label) => {
+  console.log(`MongoDB connected successfully (${label})`);
+  // Wedding-day emails run only where scheduled emails are switched on (production by default).
+  if (!schedulerStarted) { schedulerStarted = true; startWeddingDayScheduler(); require("./services/eventLifecycle").startLifecycleScheduler(); }
+};
+async function connectDatabase(attempt = 1) {
   try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log("MongoDB connected successfully (Atlas/Configured)");
-
-    // Run wedding day scheduler check immediately and every 12 hours
-    checkWeddingDaysToday();
-    setInterval(checkWeddingDaysToday, 12 * 60 * 60 * 1000);
+    await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+    return connected(isLocalMongoUri(process.env.MONGO_URI) ? "local database" : "remote database");
   } catch (error) {
-    console.log("MongoDB Atlas connection failed:", error.message);
+    console.log("MongoDB connection failed:", error.message);
+  }
+  // Production never falls back to another database; it keeps retrying its own.
+  if (!isProduction() && attempt === 1) {
     try {
       console.log("Attempting local MongoDB fallback...");
-      await mongoose.connect("mongodb://127.0.0.1:27017/vowlink");
-      console.log("MongoDB connected successfully (Local Fallback)");
-
-      checkWeddingDaysToday();
-      setInterval(checkWeddingDaysToday, 12 * 60 * 60 * 1000);
+      await mongoose.connect("mongodb://127.0.0.1:27017/vowlink", { serverSelectionTimeoutMS: 5000 });
+      return connected("Local Fallback");
     } catch (localError) {
       console.log("Local MongoDB fallback failed:", localError.message);
-      console.log("Server is running but database connection is offline!");
     }
   }
+  const delay = Math.min(30000, 5000 * attempt);
+  console.log(`Server is running but the database is offline. Retrying in ${delay / 1000}s...`);
+  setTimeout(() => connectDatabase(attempt + 1), delay).unref?.();
+}
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+  connectDatabase();
 });
 // Nodemon trigger comment - forced restart to reconnect to MongoDB Atlas (updated)

@@ -3,9 +3,22 @@ import { cleanup, configure } from '@testing-library/react'
 import { Socket } from 'node:net'
 import { env } from 'node:process'
 
-// Shared CI runners can miss the default 1-second UI wait. Keep assertions intact
-// and leave local defaults unchanged; a broken UI still fails after this bound.
-if (env.CI === 'true') configure({ asyncUtilTimeout: 10000 })
+// The default 1-second UI wait is too short on shared CI runners and on a busy
+// development PC (failures showed the page still on its loading skeleton).
+// Assertions are unchanged; a broken UI still fails after this bound.
+configure({ asyncUtilTimeout: env.CI === 'true' ? 10000 : 5000 })
+
+// JSDOM has no modal top layer. Model open/close for navigation assertions;
+// native focus trapping and Escape are verified separately in the browser.
+const dialogFocus = new WeakMap()
+if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () {
+  dialogFocus.set(this, document.activeElement)
+  this.setAttribute('open', '')
+}
+if (!HTMLDialogElement.prototype.close) HTMLDialogElement.prototype.close = function () {
+  this.removeAttribute('open')
+  dialogFocus.get(this)?.focus()
+}
 
 beforeEach(() => {
   localStorage.clear()

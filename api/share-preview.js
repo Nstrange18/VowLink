@@ -7,11 +7,50 @@ const getPublicSiteUrl = (req) => {
   return configured || `https://${req.headers.host}`;
 };
 
+const escapeHtml = (value) =>
+  String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const eventPreview = (site, token) => `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>You are invited | VowLink</title>
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Tap the link to view your personal invitation and RSVP. Powered by VowLink.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="You are invited">
+  <meta property="og:description" content="Tap the link to view your personal invitation and RSVP. Powered by VowLink.">
+  <meta property="og:image" content="${site}/vowlink-logo.png">
+</head>
+<body>
+  <p>Opening your invitation...</p>
+  <script>
+    window.location.replace("/event-invite/${token}");
+  </script>
+</body>
+</html>
+`.trim();
+
 module.exports = async (req, res) => {
-  const { slug } = req.query;
-  if (!slug) {
+  if (!req.query.slug) {
     return res.status(400).send('Slug is required');
   }
+  // Event links carry the guest's private 48-character token. Their preview is general, so
+  // the token is never sent to the wedding API or written to a log.
+  if (/^[a-f0-9]{48}$/.test(String(req.query.slug))) {
+    res.setHeader('Content-Type', 'text/html');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return res.status(200).send(eventPreview(getPublicSiteUrl(req), req.query.slug));
+  }
+
+  const slug = encodeURIComponent(String(req.query.slug));
 
   let apiBaseUrl = process.env.VITE_API_URL || process.env.API_URL;
   apiBaseUrl = apiBaseUrl ? trimTrailingSlash(apiBaseUrl) : '';
@@ -84,24 +123,24 @@ module.exports = async (req, res) => {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>${title}</title>
-  <meta name="description" content="${description}">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
   
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="${inviteUrl}">
-  <meta property="og:title" content="${title}">
-  <meta property="og:description" content="${description}">
-  <meta property="og:image" content="${imageUrl}">
+  <meta property="og:title" content="${escapeHtml(title)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:image" content="${escapeHtml(imageUrl)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
 
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
   <meta property="twitter:url" content="${inviteUrl}">
-  <meta property="twitter:title" content="${title}">
-  <meta property="twitter:description" content="${description}">
-  <meta property="twitter:image" content="${imageUrl}">
+  <meta property="twitter:title" content="${escapeHtml(title)}">
+  <meta property="twitter:description" content="${escapeHtml(description)}">
+  <meta property="twitter:image" content="${escapeHtml(imageUrl)}">
 </head>
 <body>
   <p>Redirecting to invitation...</p>

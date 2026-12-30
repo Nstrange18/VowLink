@@ -604,7 +604,7 @@ const InvitationCardPreview = () => {
     coupleOverlayOpacity,
     cardStyles,
     isFreeUser,
-    isFree,
+    guestPage,
     customTextAlign,
     userHasCustomAlignment,
     customTextSize,
@@ -1032,7 +1032,7 @@ const InvitationCardPreview = () => {
                 )}
               </div>
 
-              {isFree && (
+              {guestPage.footer === "legacy-mark" && (
                 <div className="absolute bottom-2.5 left-0 right-0 text-center select-none pointer-events-none opacity-45 z-20">
                   <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: cardStyles.color || "#000000" }}>
                     Powered by VowLink
@@ -1044,6 +1044,7 @@ const InvitationCardPreview = () => {
         </div>
         </div>
         </div>
+        {guestPage.footer === "footer" && <p className="text-center text-[11px] tracking-wide text-white/45">Guests see “Made with VowLink” at the foot of the page.</p>}
 
         {/* Quick Upload Own Card Action (Pro Only) */}
         {isPro && (

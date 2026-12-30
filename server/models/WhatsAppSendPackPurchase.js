@@ -30,6 +30,12 @@ const whatsAppSendPackPurchaseSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    // Event workspace the pack was bought from (attribution only; the
+    // credits belong to the account and stay usable wherever it can send).
+    workspaceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EventWorkspace",
+    },
     provider: {
       type: String,
       default: "paystack",
