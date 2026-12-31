@@ -236,3 +236,8 @@ html.vowlink-light .guest-music button svg { color:#96702e; }
 @media (max-width:420px) { .guest-music-label, .guest-music-bars { display:none; } .guest-music .guest-music-play { padding:0; } }
 @media (prefers-reduced-motion:reduce) { .guest-music-bars i, .guest-music .is-spinning { animation:none; } }
 html.invite-opening .guest-music { display:none; }
+
+/* The organizer's photo behind the page: blurred, darkened, with the card on top. */
+.invite-scene .scene-photo { position:absolute; inset:-24px; width:calc(100% + 48px); height:calc(100% + 48px); object-fit:cover; filter:blur(18px) saturate(1.1); }
+.invite-scene .scene-veil { position:absolute; inset:0; background:rgba(8,10,20,.45); }
+.invite-scene.has-photo > :not(.scene-photo):not(.scene-veil):not(.scene-light) { display:none; }

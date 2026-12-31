@@ -1,0 +1,28 @@
+/* Richer finish for three quieter designs: Signature Line, Paper Cut and Corporate Editorial.
+   Added only when the invitation uses the refreshed artwork (card class is-rich), so an
+   invitation that was already published keeps the look its organizer chose. */
+.is-rich:is(.event-template-signature-line, .event-template-paper-cut, .event-template-corporate-editorial) .front-face::after {
+  content:""; position:absolute; inset:0; z-index:5; pointer-events:none;
+  background:
+    radial-gradient(120% 90% at 50% 40%, transparent 58%, rgba(70, 48, 24, .2)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .2 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.is-rich.tone-dark:is(.event-template-signature-line, .event-template-corporate-editorial) .front-face::after {
+  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, .35));
+}
+/* Signature Line: a foil headline and a foil rule. */
+.is-rich.event-template-signature-line .front-face .f-names {
+  background:linear-gradient(100deg, color-mix(in oklab, var(--ac) 75%, #000) 0%, var(--ac) 30%, color-mix(in oklab, var(--ac) 62%, #fff) 48%, var(--ac) 66%, color-mix(in oklab, var(--ac) 75%, #000) 100%);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+}
+.is-rich.event-template-signature-line .front-face::before {
+  background:linear-gradient(180deg, color-mix(in oklab, var(--ac) 70%, #000), color-mix(in oklab, var(--ac) 55%, #fff), color-mix(in oklab, var(--ac) 70%, #000));
+  box-shadow:0 0 calc(10 * var(--u)) color-mix(in oklab, var(--ac) 35%, transparent);
+}
+/* Paper Cut: deeper, softer shadows between the layers. */
+.is-rich.event-template-paper-cut .front-art .pc-shadow { filter:blur(calc(5 * var(--u))); opacity:.7; }
+.is-rich.event-template-paper-cut .front-art .pc-window { filter:drop-shadow(0 calc(6 * var(--u)) calc(9 * var(--u)) rgba(10, 50, 56, .3)); }
+/* Corporate Editorial: a lit, raised plate. */
+.is-rich.event-template-corporate-editorial .f-plate { position:relative; box-shadow:0 calc(12 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .28); }
+.is-rich.event-template-corporate-editorial .f-plate::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(135deg, rgba(255, 255, 255, .2), transparent 42%, rgba(0, 0, 0, .18)); }
+.is-rich.event-template-paper-cut .f-foot { text-shadow:0 1px 3px rgba(40, 20, 10, .6); }

@@ -98,7 +98,7 @@ export async function invitationImage({ event, settings, lifecycle, size = 'card
   const root = createRoot(holder)
   try {
     flushSync(() => root.render(<div className={`invite-export is-${size}${framed ? ' is-framed' : ''}`} style={{ width, minHeight: height, '--invitation-accent': settings.accent }}>
-      {framed && <InvitationScene event={event} template={settings.template} />}
+      {framed && <InvitationScene event={event} template={settings.template} photo={settings.photoPlacement === 'backdrop' ? settings.photo?.url : ''} />}
       <div className="invite-export-card"><EventInvitationCard poster event={event} settings={settings} lifecycle={lifecycle} /></div>
     </div>))
     const node = holder.firstChild

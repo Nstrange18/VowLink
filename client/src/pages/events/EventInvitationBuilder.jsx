@@ -33,7 +33,7 @@ const LAYOUTS = [['centered', 'Centred', 'lucide:align-center'], ['left', 'Left 
 const IMAGERY = [['motif', 'Template art', 'lucide:sparkles'], ['botanical', 'Botanical', 'lucide:leaf'], ['geometric', 'Geometric', 'lucide:shapes'], ['confetti', 'Confetti', 'lucide:party-popper'], ['none', 'None', 'lucide:square']]
 const TONES = [['light', 'Light paper', 'lucide:sun'], ['dark', 'Midnight', 'lucide:moon']]
 const SAMPLE_GUEST = { guestName: 'Guest', allowedGuests: 1 }
-const PLACEMENTS = [['banner', 'Top photo', 'lucide:panel-top'], ['portrait', 'Framed portrait', 'lucide:circle-user-round']]
+const PLACEMENTS = [['banner', 'Top photo', 'lucide:panel-top'], ['portrait', 'Framed portrait', 'lucide:circle-user-round'], ['backdrop', 'Behind the page', 'lucide:image']]
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'], PHOTO_LIMIT = 12 * 1024 * 1024
 
 function Choices({ name, label, options, value, onChange, render, visual = false }) {
@@ -182,7 +182,7 @@ export default function EventInvitationBuilder({ initial }) {
                   <small className="field-meta">JPEG, PNG or WebP, up to 12 MB. Optimized and saved straight away.{front && ` ${front.photo}.`}</small>
                 </div>
               </div>
-              {savedValues.photo && !front && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}
+              {savedValues.photo && !ownArtwork && <><p className="design-sublabel">Placement</p><Choices visual name="photoPlacement" label="Photo placement" options={front ? PLACEMENTS.filter(([key]) => key === 'backdrop').concat([['banner', 'As designed', 'lucide:layout-template']]) : PLACEMENTS} value={values.photoPlacement || 'banner'} onChange={photoPlacement => change({ photoPlacement })} render={(key, title) => <><StyleThumb kind="placement" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></>}
             </div>
             {tones.length > 1 && <div className="design-group"><p className="design-label">Card tone</p><Choices visual name="tone" label="Card tone" options={tones} value={values.tone} onChange={tone => change({ tone })} render={(key, title) => <><StyleThumb kind="tone" value={key} tone={values.tone} /><span className="style-choice-label">{title}</span></>} /></div>}
           </section>
@@ -234,7 +234,7 @@ export default function EventInvitationBuilder({ initial }) {
             <label className="stage-note-toggle"><input type="checkbox" checked={sampleNote} onChange={e => setSampleNote(e.target.checked)} />Sample personal note</label>
             <div className="segmented" role="group" aria-label="Preview size">{[['desktop', 'Desktop'], ['mobile', 'Phone']].map(([key, label]) => <button key={key} type="button" aria-pressed={device === key} onClick={() => setDevice(key)}><Icon icon={key === 'desktop' ? 'lucide:monitor' : 'lucide:smartphone'} aria-hidden="true" /> {label}</button>)}</div>
           </div></div>
-        <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} /><div className={`stage-frame is-${device}`} ref={fitRef} style={fitStyle}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
+        <div className="stage" style={{ '--invitation-accent': values.accent }}><InvitationScene event={event} template={values.template} photo={values.photoPlacement === 'backdrop' ? savedValues.photo?.url : ''} /><div className={`stage-frame is-${device}`} ref={fitRef} style={fitStyle}><div className="device"><EventInvitationCard event={event} settings={values} guest={sampleGuest} /></div></div></div>
         <DownloadInvitation event={event} settings={values} />
       </section>
     </div>

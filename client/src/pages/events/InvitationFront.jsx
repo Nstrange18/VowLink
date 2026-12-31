@@ -7,6 +7,7 @@ import { LibraryExtras } from './InvitationFrontArtLibrary'
 import { Wave3Extras } from './InvitationFrontArtWave3'
 import { headlineSize, templateOf } from './invitationTemplates'
 import OriginalFront from './OriginalFront'
+import './invitationRich.css'
 import '@fontsource/pinyon-script/400.css'
 import '@fontsource/playfair-display/400.css'
 import '@fontsource/playfair-display/400-italic.css'
@@ -96,7 +97,7 @@ export default function InvitationFront({ event, settings, lifecycle }) {
   const url = settings.photo?.url
   const [broken, setBroken] = useState('')
   // A picture that cannot load never leaves a hole: the design falls back to its own art.
-  const photo = url && broken !== url ? url : ''
+  const photo = url && broken !== url && settings.photoPlacement !== 'backdrop' ? url : ''
   const { template } = settings
   const facts = factsOf(event, lifecycle)
   // Original wedding designs show their original artwork; the photo appears on the guest page.

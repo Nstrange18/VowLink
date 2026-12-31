@@ -15,7 +15,7 @@ const INVITATION_IMAGERY = Object.freeze(["motif", "botanical", "geometric", "co
 const INVITATION_TONES = Object.freeze(["light", "dark"]);
 // An optional feel the organizer picked, used only to order design suggestions.
 const INVITATION_MOODS = Object.freeze(["elegant", "modern", "romantic", "fun", "bold", "traditional", "professional", "minimal"]);
-const INVITATION_PHOTO_PLACEMENTS = Object.freeze(["banner", "portrait"]);
+const INVITATION_PHOTO_PLACEMENTS = Object.freeze(["banner", "portrait", "backdrop"]);
 // How the invitation opens for a guest. Decoration only: every style can be
 // skipped, and the invitation never depends on it.
 const INVITATION_OPENINGS = Object.freeze(["classic", "modern", "digital", "direct"]);
