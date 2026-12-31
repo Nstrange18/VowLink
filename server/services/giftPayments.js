@@ -16,9 +16,11 @@ const { splitCharge } = require("../utils/paystackAmount");
 // after Paystack's verify API confirms the reference, status, currency, mode, amount,
 // subaccount and the couple's share of the split. Anything else is held for review and
 // never shown to the couple as received. Verify, webhook and status checks are idempotent:
-// each moves a gift out of "pending" at most once.
+// each settles a gift at most once. A declined gift stays open, because Paystack lets the guest
+// try another card on the same checkout.
 const PAYMENT_TYPE = "cash_gift";
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
+const OPEN = ["pending", "failed"];
 const REFERENCE = /^vowlink-gift-[0-9a-f-]{36}$/;
 const PENDING = new Set(["ongoing", "pending", "processing", "queued", "abandoned", "send_birthday", "send_otp", "send_pin", "send_phone", "send_address", "open_url"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -134,20 +136,20 @@ function assess(gift, transaction, expectedMode) {
 
 // Always asks Paystack's verify API, so a webhook body or a guest's request is never trusted on its own.
 async function settle(gift, via) {
-  if (gift.status !== "pending") return gift;
+  if (!OPEN.includes(gift.status)) return gift;
   const client = paystack();
   const transaction = await client.verify(gift.reference);
   const verdict = assess(gift, transaction, client.mode());
   const now = new Date();
   const base = { providerStatus: String(transaction?.status || ""), lastCheckedAt: now };
-  if (verdict.outcome === "pending") return (await GiftPayment.findOneAndUpdate({ _id: gift._id, status: "pending" }, { $set: base }, { returnDocument: "after" })) || GiftPayment.findById(gift._id);
+  if (verdict.outcome === "pending") return (await GiftPayment.findOneAndUpdate({ _id: gift._id, status: { $in: OPEN } }, { $set: base }, { returnDocument: "after" })) || GiftPayment.findById(gift._id);
   const paid = verdict.outcome === "paid", taken = transaction?.status === "success";
   const update = { ...base, status: verdict.outcome, verifiedVia: via, holdReason: paid ? "" : verdict.reason || "",
     ...(taken ? { paidAt: transaction.paid_at ? new Date(transaction.paid_at) : now, paidAmountKobo: Number.isSafeInteger(transaction.amount) ? transaction.amount : undefined,
       channel: String(transaction.channel || ""), providerTransactionId: transaction.id ? String(transaction.id) : undefined } : {}),
     ...(paid ? { paystackFeeKobo: verdict.feeKobo, coupleShareKobo: verdict.coupleShareKobo, vowlinkShareKobo: verdict.vowlinkShareKobo } : {}) };
   for (const key of Object.keys(update)) if (update[key] === undefined) delete update[key];
-  const settled = await GiftPayment.findOneAndUpdate({ _id: gift._id, status: "pending" }, { $set: update }, { returnDocument: "after" });
+  const settled = await GiftPayment.findOneAndUpdate({ _id: gift._id, status: { $in: OPEN } }, { $set: update }, { returnDocument: "after" });
   if (settled?.status === "held") console.warn(`[GIFT PAYMENT] Held ${settled.reference} for review: ${settled.holdReason}`);
   return settled || GiftPayment.findById(gift._id);
 }
@@ -178,7 +180,7 @@ async function guestStatus(reference) {
   if (typeof reference !== "string" || !REFERENCE.test(reference)) throw fail(404, "Gift not found.");
   let gift = await GiftPayment.findOne({ reference });
   if (!gift) throw fail(404, "Gift not found.");
-  if (gift.status === "pending") gift = await settle(gift, "status").catch(() => gift);
+  if (OPEN.includes(gift.status)) gift = await settle(gift, "status").catch(() => gift);
   // Held gifts tell the guest the payment is being checked; the couple sees nothing yet.
   return { status: gift.status === "held" ? "checking" : gift.status, giftNgn: gift.giftKobo / 100, totalNgn: gift.quotedTotalKobo / 100 };
 }
@@ -188,7 +190,8 @@ const giftRow = (gift) => ({ id: String(gift._id), guestName: gift.guestName, hi
   paidAt: gift.paidAt || gift.createdAt, status: gift.status });
 async function listFor(ownerUserId, filter) {
   const payout = await PayoutAccount.findOne({ userId: ownerUserId, mode: paystack().configured() ? paystack().mode() : "test" }).lean();
-  const gifts = await GiftPayment.find({ ownerUserId, ...filter, status: { $in: ["paid", "refunded"] } }).sort({ paidAt: -1 }).limit(500).lean();
+  // Test and live gifts never mix in what the couple is told they received.
+  const gifts = await GiftPayment.find({ ownerUserId, ...filter, ...(paystack().configured() ? { mode: paystack().mode() } : {}), status: { $in: ["paid", "refunded"] } }).sort({ paidAt: -1 }).limit(500).lean();
   const received = gifts.filter((gift) => gift.status === "paid");
   return { enabled: onlineGiftsEnabled(), payout: payout ? { bankName: payout.bankName, last4: payout.last4 } : null,
     totalNgn: received.reduce((sum, gift) => sum + gift.giftKobo, 0) / 100, count: received.length, gifts: gifts.map(giftRow) };
@@ -228,7 +231,7 @@ async function adminReport(query = {}) {
   if (query.from && !Number.isNaN(Date.parse(query.from))) range.$gte = new Date(query.from);
   if (query.to && !Number.isNaN(Date.parse(query.to))) range.$lte = new Date(new Date(query.to).getTime() + 24 * 60 * 60 * 1000 - 1);
   if (Object.keys(range).length) match.paidAt = range;
-  const paidOnly = { ...match, status: "paid" };
+  const paidOnly = { ...match, status: "paid", ...(paystack().configured() ? { mode: paystack().mode() } : {}) };
   const sums = { gifts: { $sum: "$giftKobo" }, commission: { $sum: "$vowlinkFeeKobo" }, count: { $sum: 1 } };
   const [totals, byDay, byEvent, held, refunded] = await Promise.all([
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: null, ...sums, paystackFees: { $sum: { $ifNull: ["$paystackFeeKobo", 0] } } } }]),

@@ -110,7 +110,7 @@ before(async () => {
   invitations = require("../services/workspaceInvitations");
   await Promise.all([User, Workspace, Entitlement, Gift, Payout, Invitation, require("../models/WorkspaceInvitation"), require("../models/RSVP")].map((model) => model.init()));
   require("../services/paystackClient").setPaystackAdapter(adapter);
-  const app = express(); app.use(express.json());
+  const app = express(); app.set("trust proxy", 1); app.use(express.json()); // as in server.js
   app.use("/gifts", require("../routes/giftRoutes"));
   app.use("/public-events", require("../routes/publicEventRoutes"));
   app.use("/events", require("../routes/eventRoutes"));
@@ -242,6 +242,45 @@ test("payments that do not match are held for review, never shown to the couple 
   assert.equal(admin.totals.commissionNgn >= 500, true);
 });
 function transactionForCheckout(reference) { const c = checkouts.get(reference); return { reference, amount: c.amount, metadata: c.metadata, domain: "test", currency: "NGN" }; }
+
+test("a guest who retries after a declined card is recorded once, by webhook or on return", async () => {
+  const user = await organizer("retry@example.com");
+  const { event, token } = await paidEvent(user);
+  await withPayout(user);
+  await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+  const status = async (reference) => (await request(server).get(`/gifts/status/${reference}`)).body.status;
+  for (const via of ["webhook", "status"]) {
+    const { reference } = (await guestGift(token).set("X-Forwarded-For", "203.0.113.10")).body; // own rate limit
+    outcomes.set(reference, { status: "failed", gateway_response: "Declined" });
+    assert.equal(await status(reference), "failed");
+    outcomes.set(reference, {}); // the second card works on the same checkout
+    const paid = { reference, status: "success", metadata: { paymentType: "cash_gift" } };
+    if (via === "webhook") { await webhook(paid); await webhook(paid); }
+    assert.equal(await status(reference), "paid", via);
+    outcomes.set(reference, { status: "failed" }); // a late decline never undoes a paid gift
+    await webhook(paid);
+    const gift = await Gift.findOne({ reference }).lean();
+    assert.deepEqual([gift.status, gift.holdReason, gift.verifiedVia], ["paid", "", via]);
+  }
+  const list = (await as(request(server).get(`/gifts/events/${event._id}`), user)).body;
+  assert.deepEqual([list.totalNgn, list.count], [20000, 2]);
+});
+
+test("gifts from the other Paystack mode are left out of the couple's and admin totals", async () => {
+  const user = await organizer("modes@example.com");
+  const { event, token } = await paidEvent(user);
+  await withPayout(user);
+  await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+  const { reference } = (await guestGift(token).set("X-Forwarded-For", "203.0.113.11")).body;
+  outcomes.set(reference, {});
+  assert.equal((await request(server).get(`/gifts/status/${reference}`)).body.status, "paid");
+  const { adminReport } = require("../services/giftPayments");
+  const before = (await adminReport({})).totals.gifts;
+  await Gift.collection.updateOne({ reference }, { $set: { mode: "live" } });
+  const list = (await as(request(server).get(`/gifts/events/${event._id}`), user)).body;
+  assert.deepEqual([list.totalNgn, list.count, list.gifts.length], [0, 0, 0]);
+  assert.equal((await adminReport({})).totals.gifts, before - 1);
+});
 
 test("refunds issued in Paystack mark the gift refunded and take it out of the couple's total", async () => {
   const user = await organizer("refund@example.com");

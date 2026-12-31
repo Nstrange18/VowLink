@@ -27,7 +27,7 @@ const schema = new mongoose.Schema({
   guestEmail: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, immutable: true },
   message: { type: String, trim: true, maxlength: 500, default: "", immutable: true },
   hideName: { type: Boolean, default: false, immutable: true },
-  // pending -> paid | failed | held; paid -> refunded
+  // pending -> paid | failed | held; failed -> paid | held (retry on the same checkout); paid | held -> refunded
   status: { type: String, enum: ["pending", "paid", "failed", "held", "refunded"], default: "pending" },
   providerStatus: { type: String, default: "" },
   providerTransactionId: { type: String },
