@@ -1,0 +1,44 @@
+jest.mock("axios", () => jest.fn());
+const axios = require("axios");
+const http = require("node:http");
+const express = require("express");
+const request = require("supertest");
+const jwt = require("jsonwebtoken");
+const { allowTestServer } = require("./setup.cjs");
+const { realAdapter } = require("../services/paystackClient");
+
+const refuse = (status, message) => axios.mockImplementation(async ({ url }) => {
+  if (url.includes("/bank?")) return { data: { status: true, data: [{ name: "Zenith Bank", code: "057", active: true, currency: "NGN" }] } };
+  throw Object.assign(new Error("Request failed"), { response: { status, data: { status: false, message } } });
+});
+const LIMIT = "Test mode daily limit of 3 live bank resolves exceeded. Use test bank codes 001 or upgrade to live mode.";
+const details = { accountNumber: "0000000000", bankCode: "057" };
+
+beforeEach(() => {
+  process.env.PAYSTACK_SECRET_KEY = "sk_test_synthetic";
+  process.env.ONLINE_GIFTS_ENABLED = "true";
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => { delete process.env.PAYSTACK_SECRET_KEY; delete process.env.ONLINE_GIFTS_ENABLED; });
+
+test("Paystack's lookup limit asks to try again later, not to check the account", async () => {
+  refuse(429, LIMIT);
+  await expect(realAdapter.resolveAccount(details)).rejects.toMatchObject({ status: 429, code: "PAYSTACK_LIMIT_REACHED", message: expect.stringMatching(/try again later/i) });
+});
+test("an account Paystack does not know still asks to check the bank and number", async () => {
+  refuse(422, "Could not resolve account name");
+  await expect(realAdapter.resolveAccount(details)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/could not find that account/i) });
+});
+test("the payout form's account check passes the limit message on to the couple", async () => {
+  refuse(429, LIMIT);
+  const app = express(); app.use(express.json()); app.use("/gifts", require("../routes/giftRoutes"));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  allowTestServer(server);
+  try {
+    const token = jwt.sign({ id: "64b000000000000000000001", email: "qa@example.com", role: "user" }, process.env.JWT_SECRET);
+    const response = await request(server).post("/gifts/payout-account/check").set("Authorization", `Bearer ${token}`).send(details);
+    expect(response.status).toBe(429);
+    expect(response.body).toEqual({ message: "Paystack has reached its limit for now. Nothing was changed. Please try again later.", code: "PAYSTACK_LIMIT_REACHED" });
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});

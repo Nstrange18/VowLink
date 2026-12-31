@@ -65,6 +65,8 @@ async function call(method, path, body, failure) {
   } catch (error) {
     const status = error.response?.status;
     console.warn(`[PAYSTACK] ${method.toUpperCase()} ${path.split("?")[0]} failed (${status || "network"}).`);
+    // Over Paystack's request limit (test mode allows only a few account lookups a day): the details may be fine.
+    if (status === 429) throw fail(429, "Paystack has reached its limit for now. Nothing was changed. Please try again later.", "PAYSTACK_LIMIT_REACHED");
     throw fail(status === 400 || status === 422 ? 400 : 502, failure, status === 403 ? "PAYSTACK_FEATURE_UNAVAILABLE" : undefined);
   }
 }
