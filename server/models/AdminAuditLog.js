@@ -6,7 +6,7 @@ const schema = new mongoose.Schema({
   actorId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   actorEmail: { type: String, required: true },
   action: { type: String, required: true, index: true },
-  targetType: { type: String, enum: ["user", "event", "vendor", "case", "payment", "notification", "platform"], required: true },
+  targetType: { type: String, enum: ["user", "event", "vendor", "case", "payment", "gift", "notification", "platform"], required: true },
   targetId: { type: String, required: true, index: true },
   summary: { type: String, required: true, maxlength: 300 },
   reason: { type: String, default: "", maxlength: 1000 },

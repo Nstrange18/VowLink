@@ -6,6 +6,7 @@ import { WISHES_PAGE_SIZE } from '../../utils/invitationWishes'
 import { SchedulePreviewList } from './EventScheduleList'
 import { formatEventDate, formatWeekday, timezoneCity } from './eventFormat'
 import { entryUrl, useQrImage } from './eventQr'
+import SendGift from '../../components/gifts/SendGift'
 
 // Guest-facing Phase 4B sections for /event-invite/:token. Every section is
 // omitted when the organizer has not provided content for it.
@@ -33,7 +34,9 @@ function EntryPass({ entry, guestName }) {
     {image && <a className="event-secondary" href={image} download="entry-pass.png">Save entry pass</a>}
   </section>
 }
-export default function EventPublicSections({ data }) {
+// token: the guest's invitation link, needed to send a gift online. The open registration
+// page has none, so it shows the gift note only.
+export default function EventPublicSections({ data, token }) {
   const content = data.content
   if (!content) return null
   return <div className="event-public-sections">
@@ -44,7 +47,8 @@ export default function EventPublicSections({ data }) {
     <Gallery photos={content.gallery || []} section={content.gallerySection} />
     {content.faq && <FAQSection variant="event" title="Questions & answers" faq={{ enabled: true, items: content.faq.items }} />}
     {content.gifts && <section className="event-public-section" aria-label="Gifts"><h2>Gifts</h2>{content.gifts.note && <p className="event-gift-note">{content.gifts.note}</p>}
-      {content.gifts.accountNumber && <dl className="event-gift-account"><div><dt>Bank</dt><dd>{content.gifts.bankName}</dd></div><div><dt>Account name</dt><dd>{content.gifts.accountName}</dd></div><div><dt>Account number</dt><dd>{content.gifts.accountNumber}</dd></div></dl>}</section>}
+      {content.gifts.accountNumber && <dl className="event-gift-account"><div><dt>Bank</dt><dd>{content.gifts.bankName}</dd></div><div><dt>Account name</dt><dd>{content.gifts.accountName}</dd></div><div><dt>Account number</dt><dd>{content.gifts.accountNumber}</dd></div></dl>}
+      {content.gifts.online && token && <SendGift target={{ kind: 'event', token }} offer={content.gifts.online} recipient={data.event.type === 'wedding' ? 'the couple' : 'The host'} />}</section>}
     <Wishes wishes={content.wishes} />
   </div>
 }

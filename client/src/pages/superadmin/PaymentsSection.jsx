@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
@@ -7,17 +7,25 @@ import { useAdminData, Loading, Failed, Empty, SectionHead, SearchBox, Segmented
 import { useReasonDialog } from './adminUi'
 
 export default function PaymentsSection({ id, can }) {
-  return id ? <PaymentDetail reference={decodeURIComponent(id)} can={can} /> : <Payments />
+  return id ? <PaymentDetail reference={decodeURIComponent(id)} can={can} /> : <Payments can={can} />
 }
 
-function Payments() {
+function Payments({ can }) {
   const [params, setParams] = useSearchParams()
   const view = params.get('view') || 'ledger'
+  const [heldGifts, setHeldGifts] = useState(0)
+  const [toVerify, setToVerify] = useState(0)
+  // Only badges: if they cannot load, the page works without it.
+  useEffect(() => {
+    let current = true
+    api.get('/admin/gifts/held').then(({ data }) => { if (current) { setHeldGifts(Number(data?.held) || 0); setToVerify(Number(data?.payoutAccounts) || 0) } }).catch(() => {})
+    return () => { current = false }
+  }, [view])
   const set = useCallback((patch) => setParams(current => { const next = new URLSearchParams(current); for (const [k, v] of Object.entries(patch)) { if (v && v !== 'all') next.set(k, v); else next.delete(k) } if (!('page' in patch)) next.delete('page'); return next }, { replace: true }), [setParams])
   return <>
     <SectionHead eyebrow="Super Admin" title="Payments" intro="Read-only view of every payment. Refunds are issued in the Paystack dashboard and recorded here; nothing on this page moves money." />
-    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention']]} /></div>
-    {view === 'attention' ? <Attention /> : <Ledger params={params} set={set} />}
+    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention'], ['gifts', 'Gift commission'], ['held', 'Held gifts', heldGifts], ['payouts', 'Payout accounts', toVerify]]} /></div>
+    {view === 'attention' ? <Attention /> : view === 'gifts' ? <GiftCommission params={params} set={set} /> : view === 'held' ? <HeldGifts can={can} onCount={setHeldGifts} /> : view === 'payouts' ? <PayoutAccounts can={can} onCount={setToVerify} /> : <Ledger params={params} set={set} />}
   </>
 }
 
@@ -143,4 +151,127 @@ function PaymentDetail({ reference, can }) {
     </div>
     <section className="event-panel"><h2>Admin history</h2><AuditTrail entries={p.audit} /></section>
   </>
+}
+
+// Online cash gifts: VowLink keeps 5% on top of each gift; the couple receives the gift itself.
+function GiftCommission({ params, set }) {
+  const from = params.get('from') || '', to = params.get('to') || ''
+  const { data, error, loading, reload } = useAdminData('/admin/gifts', { from: from || undefined, to: to || undefined }, { title: 'Could not load gift commission' })
+  const owner = (row, detail) => <Link className="sa-row-link" to={`/super-admin/users/${row.ownerUserId}`}><strong>{row.kind === 'event' ? 'Event' : 'Original wedding'}</strong>{detail && <small>{detail}</small>}</Link>
+  return <>
+    <div className="list-toolbar sa-toolbar"><div className="filter-row sa-filters">
+      <label className="select-field sa-select"><span>From</span><input type="date" value={from} onChange={event => set({ from: event.target.value, view: 'gifts' })} /></label>
+      <label className="select-field sa-select"><span>To</span><input type="date" value={to} onChange={event => set({ to: event.target.value, view: 'gifts' })} /></label>
+    </div></div>
+    {!data && !error && <Loading />}
+    {!data && error && <Failed retry={reload} />}
+    {data && <div className={loading ? 'is-refreshing' : undefined} style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <p className="sa-footnote"><Icon icon="lucide:info" aria-hidden="true" />Online gifts are {data.enabled ? 'on' : 'off'}{data.mode ? ` · Paystack ${data.mode} mode` : ''}. Paystack's own fee is paid by the guest and is not VowLink income. Refunds are issued in the Paystack dashboard, only when a payment went wrong, such as a double charge or a wrong amount. A refund is recovered from VowLink's Paystack balance first; if that is short, Paystack may take the rest from the couple's payouts.</p>
+      <div className="sa-tiles is-compact">
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>VowLink commission</small><strong>{naira(data.totals.commissionNgn)}</strong><em>{number(data.totals.gifts)} paid gifts</em></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Gifts to couples</small><strong>{naira(data.totals.giftsNgn)}</strong><em>after partial refunds</em></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paystack fees (paid by guests)</small><strong>{naira(data.totals.paystackFeesNgn)}</strong></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Refunded to guests</small><strong>{naira(data.totals.refundedNgn)}</strong><em>full and partial, fees included</em></span></div>
+        <Link className="sa-tile surface" to="/super-admin/payments?view=held"><span className="sa-tile-copy"><small>Held for checking</small><strong>{number(data.heldCount ?? data.held.length)}</strong><em>Review held gifts</em></span></Link>
+      </div>
+      <h3 className="sa-group-title">By day</h3>
+      {data.byDay.length === 0 ? <Empty icon="lucide:gift">No paid gifts in this range.</Empty> : <div className="sa-table-wrap surface"><table className="sa-table">
+        <thead><tr><th scope="col">Day</th><th scope="col" className="is-num">Gifts</th><th scope="col" className="is-num">To couples</th><th scope="col" className="is-num">Commission</th></tr></thead>
+        <tbody>{data.byDay.map(row => <tr key={row.day}><td>{shortDate(row.day)}</td><td className="is-num">{number(row.gifts)}</td><td className="is-num">{naira(row.giftsNgn)}</td><td className="is-num">{naira(row.commissionNgn)}</td></tr>)}</tbody></table></div>}
+      {data.byEvent.length > 0 && <><h3 className="sa-group-title">By event</h3>
+        <div className="sa-table-wrap surface"><table className="sa-table">
+          <thead><tr><th scope="col">Event</th><th scope="col" className="is-num">Gifts</th><th scope="col" className="is-num">To couple</th><th scope="col" className="is-num">Commission</th></tr></thead>
+          <tbody>{data.byEvent.map(row => <tr key={`${row.kind}-${row.workspaceId || row.ownerUserId}`}><td>{owner(row, row.workspaceId ? `Workspace …${row.workspaceId.slice(-6)} · owner account` : 'Owner account')}</td><td className="is-num">{number(row.gifts)}</td><td className="is-num">{naira(row.giftsNgn)}</td><td className="is-num">{naira(row.commissionNgn)}</td></tr>)}</tbody></table></div></>}
+      {data.refunded.length > 0 && <><h3 className="sa-group-title">Refunded</h3>
+        <div className="sa-table-wrap surface"><table className="sa-table">
+          <thead><tr><th scope="col">Reference</th><th scope="col">Status</th><th scope="col" className="is-num">Gift</th><th scope="col" className="is-num">Refunded</th><th scope="col">Date</th></tr></thead>
+          <tbody>{data.refunded.map(row => <tr key={row.reference}><td>{row.reference}</td><td><Chip tone="is-accent">{label(row.status)}</Chip></td><td className="is-num">{naira(row.giftNgn)}</td><td className="is-num">{naira(row.refundedNgn)}</td><td>{shortDate(row.refundedAt)}</td></tr>)}</tbody></table></div></>}
+    </div>}
+  </>
+}
+
+const HELD_ACTIONS = {
+  approve: { label: 'Approve', title: 'Approve this gift?', done: 'Gift approved', reasonRequired: false, icon: 'lucide:circle-check',
+    description: 'VowLink checks the payment with Paystack again, then adds the gift to the couple’s total. No money moves: Paystack has already settled the couple’s share.' },
+  close: { label: 'Close', title: 'Close this gift?', done: 'Gift closed', tone: 'danger', icon: 'lucide:archive',
+    description: 'The gift stays out of all totals, and this cannot be undone here. No money moves: the guest is not refunded. Refunds are issued in the Paystack dashboard, only for payment errors.' },
+}
+const GIFT_STATUS = { paid: ['Approved', 'is-success'], partly_refunded: ['Approved, partly refunded', 'is-accent'], refunded: ['Refunded', 'is-accent'], closed: ['Closed', 'is-quiet'] }
+
+// Gifts Paystack took money for that did not pass VowLink's checks. A person decides.
+function HeldGifts({ can, onCount }) {
+  const { data, error, reload } = useAdminData('/admin/gifts/review', null, { title: 'Could not load held gifts' })
+  const [ask, dialog] = useReasonDialog()
+  const [busy, setBusy] = useState('')
+  async function resolve(gift, action) {
+    const { label: confirmLabel, done, ...copy } = HELD_ACTIONS[action]
+    const reason = await ask({ ...copy, confirmLabel, reasonLabel: action === 'close' ? 'Reason (saved in the gift’s history)' : 'Note (saved in the gift’s history)' })
+    if (reason === null) return
+    setBusy(gift.reference)
+    try { const response = await api.post(`/admin/gifts/${encodeURIComponent(gift.reference)}/resolve`, { action, reason }); onCount(response.data.held); toast.success(done) }
+    catch (err) { toast.error('Not saved', { description: apiError(err, 'Please try again.') }) }
+    finally { setBusy(''); reload() }
+  }
+  if (!data) return error ? <Failed retry={reload} /> : <Loading />
+  return <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+    {dialog}
+    <p className="sa-footnote"><Icon icon="lucide:info" aria-hidden="true" />Nothing on this page moves money. Paystack settled each payment when the guest paid, including any share that went to the couple. Approving adds the gift to the couple’s total; closing keeps it out. Refunds are issued in the Paystack dashboard, only when a payment went wrong, such as a double charge or a wrong amount.</p>
+    <h3 className="sa-group-title">Waiting for a decision</h3>
+    {data.held.length === 0 ? <Empty icon="lucide:circle-check">No gifts are held.</Empty> : data.held.map(gift => <HeldGift key={gift.reference} gift={gift}>
+      {can('payments.review') ? <div className="sa-actions">
+        <button type="button" className="btn is-primary" disabled={Boolean(busy)} onClick={() => resolve(gift, 'approve')}>{busy === gift.reference ? 'Saving…' : 'Approve'}</button>
+        <button type="button" className="btn is-danger-outline" disabled={Boolean(busy)} onClick={() => resolve(gift, 'close')}>Close</button>
+      </div> : <p className="event-muted">Your admin role can view held gifts but not decide on them.</p>}
+    </HeldGift>)}
+    {data.heldCount > data.held.length && <p className="event-muted">Showing the oldest {number(data.held.length)} of {number(data.heldCount)}.</p>}
+    {data.resolved.length > 0 && <><h3 className="sa-group-title">Decided</h3>{data.resolved.map(gift => <HeldGift key={gift.reference} gift={gift} />)}</>}
+  </div>
+}
+// Paystack holds the first payout to a new or changed account until someone verifies it in the
+// Paystack dashboard. There is no API for that, so this is a to-do list with a way to re-check.
+function PayoutAccounts({ can, onCount }) {
+  const { data, error, reload, setData } = useAdminData('/admin/gifts/payout-accounts', null, { title: 'Could not load payout accounts' })
+  const [busy, setBusy] = useState(false)
+  async function refresh() {
+    setBusy(true)
+    try {
+      const { data: { result, ...next } } = await api.post('/admin/gifts/payout-accounts/refresh')
+      setData(next); onCount(next.total)
+      if (result.failed) toast.error('Some accounts could not be checked', { description: 'Paystack did not answer for all of them. Please try again later.' })
+      else toast.success(result.verified ? `${result.verified} now verified` : 'Checked with Paystack. Nothing newly verified.')
+    } catch (err) { toast.error('Could not refresh', { description: apiError(err, 'Please try again.') }) }
+    finally { setBusy(false) }
+  }
+  if (!data) return error ? <Failed retry={reload} /> : <Loading />
+  return <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+    <h3 className="sa-group-title">Payout accounts to verify</h3>
+    <div className="event-panel sa-held-gift">
+      <p>Paystack holds the first payout to a new or changed account until someone verifies it. Gifts are still received in the meantime.</p>
+      <ol className="sa-steps">
+        <li>Open <a href="https://dashboard.paystack.com/#/subaccounts" target="_blank" rel="noreferrer">Subaccounts in the Paystack dashboard</a>. Your Paystack role must allow managing subaccounts.</li>
+        <li>Select the account with the same code, and check the bank and last 4 digits.</li>
+        <li>Choose <strong>Verify Subaccounts</strong>, then come back and refresh this list.</li>
+      </ol>
+      {can('payments.review') && data.total > 0 && <div className="sa-actions"><button type="button" className="btn is-primary" disabled={busy} onClick={refresh}>{busy ? 'Checking…' : 'Refresh from Paystack'}</button></div>}
+    </div>
+    {data.accounts.length === 0 ? <Empty icon="lucide:circle-check">Every payout account is verified.</Empty> : data.accounts.map(item => <section key={item.id} className="event-panel sa-held-gift" aria-label={`Payout account ${item.subaccountCode}`}>
+      <div className="sa-held-head"><h4>{item.ownerName || item.ownerEmail || 'Couple'}</h4><Chip tone="is-warning">Not verified</Chip>{item.mode === 'test' && <Chip>Test mode</Chip>}</div>
+      <Facts items={[['Account', <Link key="u" to={`/super-admin/users/${item.ownerUserId}`}>{item.ownerEmail || 'Account'}</Link>], item.events.length > 0 && ['Events taking gifts', item.events.join(', ')],
+        ['Bank', `${item.bankName}, ending ${item.last4}`], ['Paystack code', item.subaccountCode], [item.changed ? 'Changed' : 'Added', dateTime(item.at)], ['Last checked', dateTime(item.checkedAt)]]} />
+    </section>)}
+    {data.total > data.accounts.length && <p className="event-muted">Showing the oldest {number(data.accounts.length)} of {number(data.total)}.</p>}
+  </div>
+}
+function HeldGift({ gift, children }) {
+  const [status, tone] = GIFT_STATUS[gift.status] || ['Held', 'is-warning']
+  return <section className="event-panel sa-held-gift" aria-label={`Gift ${gift.reference}`}>
+    <div className="sa-held-head"><h4>{naira(gift.giftNgn)} gift</h4><Chip tone={tone}>{status}</Chip>{gift.mode === 'test' && <Chip>Test mode</Chip>}</div>
+    {gift.reason && <p><strong>Why it was held:</strong> {gift.reason}</p>}
+    <Facts items={[['Reference', gift.reference], ['Couple', <Link key="u" to={`/super-admin/users/${gift.ownerUserId}`}>{gift.ownerEmail || 'Deleted account'}</Link>],
+      ['Page', gift.kind === 'event' ? gift.eventTitle || 'Event' : 'Original wedding'], ['Guest paid', naira(gift.paidNgn)],
+      ['Couple’s share at Paystack', gift.coupleShareNgn === null ? 'Not confirmed' : naira(gift.coupleShareNgn)], gift.refundedNgn > 0 && ['Refunded so far', naira(gift.refundedNgn)], ['Paid', dateTime(gift.paidAt)]]} />
+    {children}
+    {gift.history.length > 0 && <><h5>History</h5><ol className="sa-timeline">{gift.history.map(item => <li key={item.at}><span className="sa-timeline-dot" aria-hidden="true" />
+      <div><p><strong>{item.action === 'approve' ? 'Approved' : 'Closed'}</strong></p><p className="event-muted">{dateTime(item.at)} · {item.by}</p>{item.reason && <p className="sa-reason">“{item.reason}”</p>}</div></li>)}</ol></>}
+  </section>
 }

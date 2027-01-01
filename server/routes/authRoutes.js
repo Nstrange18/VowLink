@@ -731,7 +731,12 @@ router.put("/me", protect, async (req, res) => {
     if (registryBankName !== undefined) user.registryBankName = registryBankName;
     if (registryAccountName !== undefined) user.registryAccountName = registryAccountName;
     if (registryAccountNumber !== undefined) user.registryAccountNumber = registryAccountNumber;
-    if (registryNotes !== undefined) user.registryNotes = registryNotes;
+    if (registryNotes !== undefined) {
+      // Online gifts on: the note may not carry an account number (see utils/giftNote.js).
+      const { noteHasAccountNumber, NOTE_ACCOUNT_MESSAGE } = require("../utils/giftNote");
+      if (user.registryOnlineGifts && noteHasAccountNumber(registryNotes)) return res.status(400).json({ message: NOTE_ACCOUNT_MESSAGE, code: "GIFT_NOTE_ACCOUNT_NUMBER" });
+      user.registryNotes = registryNotes;
+    }
 
     const previouslyReached = user.honeymoonFundTarget > 0 && user.honeymoonFundCurrent >= user.honeymoonFundTarget;
 
@@ -1181,97 +1186,9 @@ router.post("/upgrade/verify", protect, async (req, res) => {
   }
 });
 
-// ── POST /api/auth/registry/verify — verify guest contribution ────────────────
-// Public: guests call this. Return the gift only.
-router.post("/registry/verify", async (req, res) => {
-  try {
-    const { reference, coupleId, guestName, amount, message } = req.body;
-    if (!reference || !coupleId || !guestName || !amount) {
-      return res.status(400).json({ message: "Reference, coupleId, guestName, and amount are required." });
-    }
-
-
-
-    const secretKey = getPaystackSecretKey();
-    const response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-      },
-    });
-
-    if (response.data.status !== true || response.data.data.status !== "success") {
-      return res.status(400).json({ message: "Payment verification failed on Paystack." });
-    }
-
-    const paystackData = response.data.data;
-    if (!matchesPaystackMode(secretKey, paystackData)) {
-      return res.status(400).json({ message: "Payment mode mismatch." });
-    }
-    if (
-      paystackData.metadata?.paymentType !== "registry_gift" ||
-      String(paystackData.metadata?.coupleId) !== String(coupleId)
-    ) {
-      return res.status(400).json({ message: "Payment details do not match this gift." });
-    }
-    // The gift is the price portion only; a Paystack-reported customer-paid fee is not credited.
-    const charge = splitCharge(paystackData);
-    const paystackAmount = charge.status === "invalid" ? -1 : charge.baseKobo; // in kobo
-    const paystackCurrency = paystackData.currency;
-
-    // verify that amount matches paystackAmount (with some tolerance)
-    const expectedKobo = Number(amount) * 100;
-    if (paystackAmount <= 0 || (paystackCurrency === "NGN" && Math.abs(paystackAmount - expectedKobo) > 100)) {
-      return res.status(400).json({ message: "Payment amount mismatch." });
-    }
-
-    const couple = await User.findById(coupleId);
-    if (!couple) return res.status(404).json({ message: "Couple not found." });
-
-    const Gift = require("../models/Gift");
-    
-    // Check if reference already verified
-    const existing = await Gift.findOne({ paymentReference: reference });
-    if (existing) {
-      return res.status(200).json({
-        message: "Contribution already verified and recorded.",
-        gift: existing,
-      });
-    }
-
-    const gift = await Gift.create({
-      userId: coupleId,
-      guestName,
-      amount: Number(amount),
-      message: message || "",
-      paymentReference: reference,
-      status: "success",
-    });
-
-    const previouslyReached = couple.honeymoonFundTarget > 0 && couple.honeymoonFundCurrent >= couple.honeymoonFundTarget;
-    couple.honeymoonFundCurrent = (couple.honeymoonFundCurrent || 0) + Number(amount);
-    await couple.save();
-
-    const newlyReached = couple.honeymoonFundTarget > 0 && couple.honeymoonFundCurrent >= couple.honeymoonFundTarget;
-    if (!previouslyReached && newlyReached) {
-      sendHoneymoonGoalReachedNotification({
-        coupleEmail: couple.email,
-        coupleName: `${couple.partner1Name} & ${couple.partner2Name}`,
-        targetAmount: couple.honeymoonFundTarget,
-        currentAmount: couple.honeymoonFundCurrent,
-      }).catch((err) => console.error("Honeymoon email notification error:", err.message));
-    }
-
-    res.status(200).json({
-      message: "Contribution successfully verified and recorded! ",
-      gift,
-    });
-  } catch (error) {
-    console.error("Registry verify error:", error.response?.data || error.message);
-    res.status(500).json({ message: "Verification failed", error: error.message });
-  }
-});
-
 // ── GET /api/auth/registry/gifts — list all contributions for couple ──────────
+// History only: these gifts were paid to VowLink. New gifts go through /api/gifts, straight
+// to the couple's payout account (January 2027).
 router.get("/registry/gifts", protect, async (req, res) => {
   try {
     const Gift = require("../models/Gift");
@@ -1291,7 +1208,18 @@ router.post("/paystack/webhook", async (req, res) => {
     }
 
     const event = req.body;
+    // Online cash gifts (December 2026): refunds a person issued in the Paystack dashboard.
+    if (event.event === "refund.processed") {
+      await require("../services/giftPayments").applyRefund(event.data);
+      return res.status(200).send("Webhook received");
+    }
     if (event.event === "charge.success") {
+      // Online cash gifts: confirmed through Paystack's verify API (amount, mode, split),
+      // never from this body alone, so they are handled before anything reads it.
+      if (event.data?.metadata?.paymentType === "cash_gift") {
+        await require("../services/giftPayments").applyWebhook(event.data);
+        return res.status(200).send("Webhook received");
+      }
       // Paystack can leave the fee split out of a webhook. With a customer-paid fee the total
       // would then look like the wrong price, so ask Paystack for the full transaction.
       // Event plans, event send packs and vendor listings do this in their own handlers.
@@ -1301,7 +1229,7 @@ router.post("/paystack/webhook", async (req, res) => {
         const full = await require("../services/paystackClient").paystack().verify(event.data.reference).catch(() => null);
         if (full?.status === "success" && full.reference === event.data.reference) event.data = full;
       };
-      if (event.data?.metadata?.paymentType === "registry_gift" || (event.data?.metadata?.paymentType === "whatsapp_send_pack" && !event.data.metadata.checkoutId)) await confirmFeeSplit();
+      if (event.data?.metadata?.paymentType === "whatsapp_send_pack" && !event.data.metadata.checkoutId) await confirmFeeSplit();
       const { reference, customer, metadata } = event.data;
       const email = customer.email;
       if (!matchesPaystackMode(secretKey, event.data)) {
@@ -1370,46 +1298,9 @@ router.post("/paystack/webhook", async (req, res) => {
           }
         }
       } else if (paymentType === "registry_gift") {
-        const Gift = require("../models/Gift");
-        const existing = await Gift.findOne({ paymentReference: reference });
-        const charge = splitCharge(event.data);
-        if (!existing && charge.status !== "invalid") {
-          const coupleId = metadata?.coupleId;
-          const guestName = metadata?.guestName || "Anonymous Guest";
-          // Credit the gift itself, not a Paystack fee the guest paid on top.
-          const amount = charge.baseKobo / 100; // kobo to NGN
-          const message = metadata?.message || "";
-          
-          if (coupleId) {
-            const couple = await User.findById(coupleId);
-            if (couple) {
-              await Gift.create({
-                userId: coupleId,
-                guestName,
-                amount,
-                message,
-                paymentReference: reference,
-                status: "success",
-              });
-              
-              const previouslyReached = couple.honeymoonFundTarget > 0 && couple.honeymoonFundCurrent >= couple.honeymoonFundTarget;
-              couple.honeymoonFundCurrent = (couple.honeymoonFundCurrent || 0) + amount;
-              await couple.save();
-              
-              const newlyReached = couple.honeymoonFundTarget > 0 && couple.honeymoonFundCurrent >= couple.honeymoonFundTarget;
-              if (!previouslyReached && newlyReached) {
-                const { sendHoneymoonGoalReachedNotification } = require("../utils/email");
-                sendHoneymoonGoalReachedNotification({
-                  coupleEmail: couple.email,
-                  coupleName: `${couple.partner1Name} & ${couple.partner2Name}`,
-                  targetAmount: couple.honeymoonFundTarget,
-                  currentAmount: couple.honeymoonFundCurrent,
-                }).catch((err) => console.error("Honeymoon target notification error:", err.message));
-              }
-              console.log(`[PAYSTACK WEBHOOK] Recorded gift of ₦${amount} to couple ${couple.email}`);
-            }
-          }
-        }
+        // Retired: these payments went to VowLink, not the couple. One that still arrives is
+        // real money, so an admin is told instead of it being credited or dropped.
+        await require("../services/giftPayments").alertAdmins({ title: "Old-style gift payment needs review", reference, reason: "It was paid to VowLink through the retired gift page, so the couple has not received it." });
       }
     }
 

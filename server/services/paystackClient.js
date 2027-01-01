@@ -16,12 +16,15 @@ const realAdapter = {
   configured: () => /^sk_(test|live)_/.test(process.env.PAYSTACK_SECRET_KEY?.trim() || ""),
   mode: () => mode(secretKey()),
   secret: secretKey,
-  async initialize({ email, amount, reference, metadata, callbackUrl }) {
+  // split (online gifts only): { subaccount, transactionCharge, bearer }. The flat
+  // transaction charge goes to VowLink; the rest of the requested amount to the subaccount.
+  async initialize({ email, amount, reference, metadata, callbackUrl, split }) {
     const key = secretKey();
     let response;
     try {
       response = await axios.post("https://api.paystack.co/transaction/initialize",
-        { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl },
+        { email, amount, currency: "NGN", reference, metadata, callback_url: callbackUrl,
+          ...(split ? { subaccount: split.subaccount, transaction_charge: split.transactionCharge, bearer: split.bearer } : {}) },
         { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
     } catch (error) {
       // Paystack refuses some addresses (for example reserved domains such as .test).
@@ -44,13 +47,49 @@ const realAdapter = {
     try {
       response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
         { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
-    } catch {
-      throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
+    } catch (error) {
+      const unknown = [400, 404].includes(error.response?.status) && /reference not found/i.test(String(error.response.data?.message || ""));
+      throw fail(502, "Could not confirm the payment yet. Please check again shortly.", unknown ? "TRANSACTION_NOT_FOUND" : undefined);
     }
     if (response.data?.status !== true || !response.data.data) throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
     return response.data.data;
   },
+  // Every refund on one payment. Paystack only filters by its own transaction id.
+  async refunds(transactionId) {
+    const list = await call("get", `/refund?transaction=${encodeURIComponent(transactionId)}&perPage=100`, undefined, "Could not check the refund yet. Please check again shortly.");
+    return Array.isArray(list) ? list : [];
+  },
 };
+// Payout accounts for online gifts (Paystack subaccounts). Paystack's own messages are
+// not passed on: they can name the account holder or say why Paystack refused.
+async function call(method, path, body, failure) {
+  const key = secretKey();
+  try {
+    const response = await axios({ method, url: `https://api.paystack.co${path}`, data: body, headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
+    if (response.data?.status !== true) throw new Error("Paystack refused the request.");
+    return response.data.data;
+  } catch (error) {
+    const status = error.response?.status;
+    console.warn(`[PAYSTACK] ${method.toUpperCase()} ${path.split("?")[0]} failed (${status || "network"}).`);
+    // Over Paystack's request limit (test mode allows only a few account lookups a day): the details may be fine.
+    if (status === 429) throw fail(429, "Paystack has reached its limit for now. Nothing was changed. Please try again later.", "PAYSTACK_LIMIT_REACHED");
+    throw fail(status === 400 || status === 422 ? 400 : 502, failure, status === 403 ? "PAYSTACK_FEATURE_UNAVAILABLE" : undefined);
+  }
+}
+Object.assign(realAdapter, {
+  listBanks: () => call("get", "/bank?country=nigeria&currency=NGN&perPage=100", undefined, "Could not load the list of banks. Please retry."),
+  resolveAccount: ({ accountNumber, bankCode }) => call("get", `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+    undefined, "We could not find that account. Check the bank and the account number."),
+  createSubaccount: ({ businessName, bankCode, accountNumber, percentageCharge, description }) => call("post", "/subaccount",
+    { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber, percentage_charge: percentageCharge, description },
+    "Paystack could not set up this payout account. Nothing was changed. Please retry later."),
+  // The only way to learn is_verified later: Paystack's subaccount list leaves it out.
+  fetchSubaccount: (code) => call("get", `/subaccount/${encodeURIComponent(code)}`, undefined, "Could not check this payout account with Paystack. Please retry."),
+  // settlement_bank, as in create: checked in test mode on 1 January 2027 and in Paystack's API description.
+  updateSubaccount: (code, { businessName, bankCode, accountNumber }) => call("put", `/subaccount/${encodeURIComponent(code)}`,
+    { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber },
+    "Paystack could not change this payout account. Nothing was changed. Please retry later."),
+});
 let adapter = realAdapter;
 const paystack = () => adapter;
 const setPaystackAdapter = (replacement) => { adapter = replacement || realAdapter; };

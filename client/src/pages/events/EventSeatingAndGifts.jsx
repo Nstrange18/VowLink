@@ -9,6 +9,7 @@ import { LoadFailed, SaveBar } from './EventUi'
 import UiGlyph from './UiGlyph'
 import { useConfirm } from '../../components/ui/alert-dialog'
 import useErrorToast from '../../utils/useErrorToast'
+import OnlineGiftsPanel from '../../components/gifts/OnlineGiftsPanel'
 
 const seatLabel = count => `${count} seat${count === 1 ? '' : 's'}`
 const guestSeats = guest => guest.response === 'No' ? 'Declined' : guest.response === 'Yes' ? `${seatLabel(guest.seats)} confirmed` : `${seatLabel(guest.seats)} held (awaiting reply)`
@@ -66,6 +67,8 @@ export function SeatingManager({ id, features }) {
 }
 
 const EMPTY_GIFTS = { enabled: false, note: '', bankName: '', accountName: '', accountNumber: '' }
+// The online gifts switch has its own route, so it is kept out of the editable details.
+const editable = ({ online: _online, ...gifts }) => gifts
 export function GiftsEditor({ id, type }) {
   const isCurrent = useEventScope()
   const [state, setState] = useState(null)
@@ -74,10 +77,11 @@ export function GiftsEditor({ id, type }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [online, setOnline] = useState(false)
   useErrorToast(state ? '' : error, { title: 'Could not load gift details', retry: () => window.location.reload() })
   useEffect(() => {
     let active = true
-    api.get(`/events/${id}/content`).then(response => { if (active && isCurrent()) { setState(response.data); setValues(response.data.content.gifts); setSaved(response.data.content.gifts) } })
+    api.get(`/events/${id}/content`).then(response => { if (active && isCurrent()) { setState(response.data); setOnline(Boolean(response.data.content.gifts.online)); setValues(editable(response.data.content.gifts)); setSaved(editable(response.data.content.gifts)) } })
       .catch(err => { if (active && isCurrent()) setError(err.response?.data?.message || 'Could not load gift details.') })
     return () => { active = false }
   }, [id, isCurrent])
@@ -87,7 +91,7 @@ export function GiftsEditor({ id, type }) {
     try {
       const response = await api.put(`/events/${id}/gifts`, { revision: state.event.revision, ...values })
       if (!isCurrent()) return false
-      setState(response.data); setValues(response.data.content.gifts); setSaved(response.data.content.gifts); setNotice('Gift details saved.'); return true
+      setState(response.data); setValues(editable(response.data.content.gifts)); setSaved(editable(response.data.content.gifts)); setNotice('Gift details saved.'); return true
     } catch (err) { if (isCurrent()) setError(err.response?.data?.message || 'Save interrupted. Your edits are still here.'); return false }
     finally { if (isCurrent()) setBusy(false) }
   }, [id, state, values, isCurrent])
@@ -96,16 +100,16 @@ export function GiftsEditor({ id, type }) {
   const change = patch => { setNotice(''); setValues(current => ({ ...current, ...patch })) }
   return <>
     <form id="gifts-form" className="event-panel event-form" onSubmit={event => { event.preventDefault(); save() }}>
-      <div className="event-form-heading"><h2>Gifts</h2><p>Share a note and, if you wish, bank transfer details. Guests transfer directly to the account you enter; VowLink does not take payments, hold money or confirm transfers here.</p></div>
+      <div className="event-form-heading"><h2>Gifts</h2><p>Share a note and, if you wish, bank transfer details for guests to copy. To let guests send gifts online instead, set up Online gifts below.</p></div>
       <fieldset className="event-form-fields" disabled={busy}>
         <label className="event-check"><input type="checkbox" checked={values.enabled} onChange={e => change({ enabled: e.target.checked })} />Show gift details on invitations</label>
         <label>Note to guests<textarea maxLength={1000} rows={3} value={values.note} onChange={e => change({ note: e.target.value })} placeholder={type === 'wedding' ? 'Your love and presence mean the most to us.' : 'Your presence is the best gift.'} /></label>
         <div className="event-field-grid"><label>Bank name<input maxLength={120} value={values.bankName} onChange={e => change({ bankName: e.target.value })} /></label><label>Account name<input maxLength={160} value={values.accountName} onChange={e => change({ accountName: e.target.value })} /></label></div>
         <label>Account number<input inputMode="numeric" maxLength={20} value={values.accountNumber} onChange={e => change({ accountNumber: e.target.value })} /></label>
-        <p className="event-muted">Double-check these details. Anyone with an invitation link will see them while gifts are shown.</p>
+        <p className="event-muted">{online ? 'Online gifts are on, so guests do not see these bank details. They show again if you turn online gifts off.' : 'Double-check these details. Anyone with an invitation link will see them while gifts are shown.'}</p>
       </fieldset>
     </form>
-    {!state.content.features.giftPayments.available && <p className="event-notice">In-app cash gifts through Paystack stay with existing weddings for now. They need an approved payout owner for new events before they can be offered.</p>}
+    <OnlineGiftsPanel scope={{ kind: 'event', id }} onOnlineChange={enabled => { setOnline(enabled); api.get(`/events/${id}/content`).then(response => { if (isCurrent()) { setState(response.data); setSaved(editable(response.data.content.gifts)); setValues(current => ({ ...current, enabled: response.data.content.gifts.enabled })) } }).catch(() => {}) }} />
     <SaveBar form="gifts-form" busy={busy} dirty={dirty} notice={notice} error={error} label="Save gift details" />
     <UnsavedSetupDialog blocker={blocker} busy={busy} dirty={dirty} error={error} save={save} isCurrent={isCurrent} completed />
   </>

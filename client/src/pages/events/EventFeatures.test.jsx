@@ -250,7 +250,27 @@ test('gift details save without any payment wording that implies VowLink collect
   await user.type(screen.getByLabelText('Note to guests'), 'Your presence is enough.')
   await user.click(screen.getByRole('button', { name: 'Save gift details' }))
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/events/B1/gifts', { revision: 4, enabled: true, note: 'Your presence is enough.', bankName: '', accountName: '', accountNumber: '' }))
-  expect(screen.getByText(/In-app cash gifts through Paystack stay with existing weddings/)).toBeTruthy()
+  // Online gifts are switched off on this server, so their panel is not shown.
+  expect(screen.queryByRole('heading', { name: 'Online gifts' })).toBeNull()
+})
+
+test('with online gifts on, the switch stays out of the saved details and guests do not see the bank account', async () => {
+  const user = userEvent.setup()
+  const base = api.get.getMockImplementation()
+  api.get.mockImplementation(async path => {
+    if (path.endsWith('/content')) return { data: { event: birthday, content: content(false, { gifts: { enabled: true, online: true, note: 'Thank you', bankName: 'Test Bank', accountName: 'Test Name', accountNumber: '0000000000' } }) } }
+    if (path === '/gifts/payout-account') return { data: { enabled: true, feePercent: 5, account: { configured: true, mode: 'test', accountName: 'TEST ACCOUNT NAME', bankName: 'Test Bank', last4: '0000' } } }
+    if (path === '/gifts/events/B1') return { data: { online: true, count: 0, totalNgn: 0, payout: { last4: '0000' }, gifts: [] } }
+    return base(path)
+  })
+  api.put.mockImplementation(async (path, body) => ({ data: { event: { ...birthday, revision: 5 }, content: content(false, { gifts: { ...body, online: true, revision: undefined } }) } }))
+  mount('/events/B1/gifts')
+  expect(await screen.findByRole('heading', { name: 'Online gifts' })).toBeTruthy()
+  expect(screen.getByText(/Online gifts are on, so guests do not see these bank details/)).toBeTruthy()
+  expect(screen.getByRole('switch').checked).toBe(true)
+  await user.type(screen.getByLabelText('Note to guests'), '!')
+  await user.click(screen.getByRole('button', { name: 'Save gift details' }))
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/events/B1/gifts', { revision: 4, enabled: true, note: 'Thank you!', bankName: 'Test Bank', accountName: 'Test Name', accountNumber: '0000000000' }))
 })
 
 test('WhatsApp reminder records the share first, then opens the organizer’s own WhatsApp with the guest link', async () => {

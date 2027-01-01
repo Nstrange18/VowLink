@@ -45,7 +45,7 @@ test("persisted workspace hydrates and validates without reassigning immutable d
 });
 test.each([["GET", "/invitations/slug/example"], ["GET", "/invitations/slug/example/wishes"],
   ["POST", "/rsvps"], ["POST", "/invitations/check-in/staff/search"], ["POST", "/invitations/check-in/token/access"],
-  ["PATCH", "/invitations/check-in/staff/guest-id/undo"], ["POST", "/auth/registry/verify"], ["POST", "/analytics/visit"]])("public guest action %s %s retains its own authorization", async (method, path) => {
+  ["PATCH", "/invitations/check-in/staff/guest-id/undo"], ["POST", "/analytics/visit"]])("public guest action %s %s retains its own authorization", async (method, path) => {
   const next = jest.fn();
   await legacyEventBoundary({ method, path, headers: { authorization: "Bearer synthetic-not-a-real-token" } }, {}, next);
   expect(next).toHaveBeenCalledTimes(1);

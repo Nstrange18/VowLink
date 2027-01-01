@@ -1,0 +1,126 @@
+/* Online gifts: guest Send a gift and the couple's panel. Colours follow the page around
+   them: event pages provide --event-* (light and dark); the original wedding pages are
+   Atelier navy with champagne gold, with a light variant on the guest page. */
+.vl-gift, .vl-gifts-panel, .vl-gift-return {
+  --g-text: var(--event-text, #F5F1E8);
+  --g-muted: var(--event-muted, rgba(245, 241, 232, 0.62));
+  --g-border: var(--event-border, rgba(216, 183, 106, 0.28));
+  --g-panel: var(--event-panel, rgba(7, 10, 19, 0.92));
+  --g-input: var(--event-input, rgba(255, 255, 255, 0.05));
+  --g-gold: var(--event-gold, #D8B76A);
+  --g-on-gold: #070A13;
+  --g-danger: var(--event-danger, #f08a8a);
+  color: var(--g-text);
+  text-align: left;
+}
+/* Light theme, on guest pages and dashboards alike: event pages keep their own --event-*
+   colours, the original wedding pages get the light Atelier variant. Gold is a deeper
+   bronze in light mode, so text on it turns white. */
+html.vowlink-light .vl-gift, html.vowlink-light .vl-gifts-panel, html.vowlink-light .vl-gift-return {
+  --g-text: var(--event-text, #1d2433); --g-muted: var(--event-muted, #5b6474); --g-border: var(--event-border, rgba(150, 112, 46, 0.32));
+  --g-panel: var(--event-panel, #fffdf8); --g-input: var(--event-input, #ffffff); --g-gold: var(--event-gold, #96702e); --g-on-gold: #ffffff; --g-danger: var(--event-danger, #b42318);
+}
+.vl-gift { margin-top: 20px; }
+.vl-gift-start, .vl-gift-pay, .vl-gift-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px;
+  background: var(--g-gold); color: var(--g-on-gold); font: 600 15px/1 inherit; font-family: inherit; letter-spacing: 0.02em; cursor: pointer; transition: opacity 0.15s, transform 0.15s;
+}
+.vl-gift-start { width: 100%; }
+.vl-gift-start:hover, .vl-gift-pay:hover, .vl-gift-primary:hover { opacity: 0.92; }
+.vl-gift-start:active, .vl-gift-pay:active { transform: scale(0.99); }
+.vl-gift-primary:disabled, .vl-gift-pay:disabled { opacity: 0.45; cursor: not-allowed; }
+.vl-gift-secondary, .vl-gift-close {
+  min-height: 40px; padding: 0 16px; border: 1px solid var(--g-border); border-radius: 999px; background: transparent; color: var(--g-text); font: 500 14px/1 inherit; font-family: inherit; cursor: pointer;
+}
+.vl-gift-small { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--g-muted); }
+.vl-gift-optional { color: var(--g-muted); font-weight: 400; }
+.vl-gift-form { padding: 20px; border: 1px solid var(--g-border); border-radius: 18px; background: var(--g-panel); }
+.vl-gift-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; }
+.vl-gift-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.vl-gift-head h3 { margin: 0; font: 500 26px/1.2 'Cormorant Garamond', Georgia, serif; }
+.vl-gift-form label, .vl-payout-form label { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+.vl-gift-form input:not([type=checkbox]), .vl-gift-form textarea, .vl-payout-form input:not([type=checkbox]), .vl-payout-form select {
+  width: 100%; box-sizing: border-box; min-height: 46px; padding: 10px 14px; border: 1px solid var(--g-border); border-radius: 12px; background: var(--g-input); color: var(--g-text); font: 16px/1.4 inherit; font-family: inherit;
+}
+.vl-payout-form select option { color: #111; }
+.vl-gift-form textarea { resize: vertical; }
+.vl-gift-form input:focus-visible, .vl-gift-form textarea:focus-visible, .vl-payout-form input:focus-visible, .vl-payout-form select:focus-visible, .vl-gift-presets button:focus-visible {
+  outline: 2px solid var(--g-gold); outline-offset: 2px;
+}
+.vl-gift-form [aria-invalid=true] { border-color: var(--g-danger); }
+.vl-gift-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.vl-gift-presets button { min-height: 44px; border: 1px solid var(--g-border); border-radius: 12px; background: transparent; color: var(--g-text); font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
+.vl-gift-presets button[aria-pressed=true] { background: var(--g-gold); border-color: var(--g-gold); color: var(--g-on-gold); }
+.vl-gift-amount { position: relative; margin-top: 8px; }
+.vl-gift-amount span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--g-muted); font-size: 18px; }
+.vl-gift-amount input { padding-left: 34px !important; font-size: 20px !important; font-variant-numeric: tabular-nums; }
+.vl-gift-check { display: flex !important; align-items: flex-start; gap: 10px; font-weight: 500 !important; line-height: 1.4; cursor: pointer; }
+.vl-gift-check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--g-gold); flex-shrink: 0; }
+.vl-gift-breakdown { margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--g-border); border-radius: 14px; background: var(--g-input); display: grid; gap: 8px; }
+.vl-gift-breakdown div { display: flex; justify-content: space-between; gap: 12px; }
+.vl-gift-breakdown dt { color: var(--g-muted); }
+.vl-gift-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+.vl-gift-total { padding-top: 8px; border-top: 1px solid var(--g-border); font-weight: 700; font-size: 17px; }
+.vl-gift-total dt { color: var(--g-text) !important; }
+.vl-gift-receives { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--g-gold); font-weight: 600; }
+.vl-gift-transfer { margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--g-border); border-radius: 12px; font-size: 14px; line-height: 1.5; }
+.vl-gift-transfer summary { cursor: pointer; font-weight: 600; }
+.vl-gift-transfer p { margin: 8px 0 0; color: var(--g-muted); }
+.vl-gift-transfer b { color: var(--g-text); }
+.vl-gift-pay { width: 100%; margin-top: 16px; }
+.vl-gift-secure { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.vl-gift-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--g-danger); border-radius: 12px; color: var(--g-danger); font-size: 14px; }
+.vl-gift-error-text { margin: 4px 0 0; color: var(--g-danger); font-size: 13px; }
+/* Fixed at the top, so it shows even while the invitation's opening is still closed. */
+.vl-gift-return { display: flex; align-items: flex-start; gap: 12px; position: fixed; top: 16px; left: 16px; right: 16px; max-width: 560px; margin: 0 auto; padding: 16px 18px;
+  border: 1px solid var(--g-border); border-radius: 16px; background: var(--g-panel); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); z-index: 1000; backdrop-filter: blur(10px); }
+.vl-gift-return > svg { width: 26px; height: 26px; color: var(--g-gold); flex-shrink: 0; }
+.vl-gift-return.is-failed > svg { color: var(--g-danger); }
+.vl-gift-return p { margin: 4px 0 0; color: var(--g-muted); font-size: 14px; line-height: 1.5; }
+.vl-gift-return button { margin-left: auto; border: 0; background: transparent; color: var(--g-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+
+/* Couple panel */
+.vl-gifts-panel { margin: 24px 0; padding: 28px; border: 1px solid var(--g-border); border-radius: 18px; background: var(--g-panel); }
+.vl-gifts-panel h2 { margin: 0 0 8px; font: 500 28px/1.2 'Cormorant Garamond', Georgia, serif; }
+.vl-gifts-panel-head p { margin: 0; color: var(--g-muted); line-height: 1.6; }
+.vl-gifts-panel-head b { color: var(--g-text); }
+.vl-gifts-block { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--g-border); }
+.vl-gifts-block h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--g-gold); }
+.vl-payout-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--g-border); border-radius: 14px; background: var(--g-input); }
+.vl-payout-summary strong, .vl-payout-name strong { display: block; }
+.vl-payout-summary span, .vl-payout-name span { color: var(--g-muted); font-size: 14px; }
+.vl-gift-test { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(240, 180, 60, 0.18); color: var(--g-gold); font-size: 11px; font-style: normal; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.vl-payout-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; }
+.vl-payout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vl-payout-grid > div { display: grid; gap: 6px; }
+.vl-payout-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.vl-payout-check { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--g-gold); border-radius: 14px; display: grid; gap: 6px; }
+.vl-payout-name { margin: 0; font-size: 17px; }
+.vl-gift-switch { display: flex; align-items: flex-start; gap: 14px; cursor: pointer; }
+.vl-gift-switch input { appearance: none; flex-shrink: 0; width: 46px; height: 26px; margin: 2px 0 0; border-radius: 999px; background: var(--g-input); border: 1px solid var(--g-border); position: relative; cursor: pointer; transition: background 0.2s; }
+.vl-gift-switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--g-muted); transition: transform 0.2s, background 0.2s; }
+.vl-gift-switch input:checked { background: var(--g-gold); border-color: var(--g-gold); }
+.vl-gift-switch input:checked::after { transform: translateX(20px); background: var(--g-on-gold); }
+.vl-gift-switch input:disabled { opacity: 0.45; cursor: not-allowed; }
+.vl-gift-switch input:focus-visible { outline: 2px solid var(--g-gold); outline-offset: 2px; }
+.vl-gift-switch small { display: block; margin-top: 4px; color: var(--g-muted); font-size: 14px; line-height: 1.5; }
+.vl-gifts-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vl-gifts-total h3 { margin: 0; }
+.vl-gifts-total p { margin: 0; color: var(--g-muted); }
+.vl-gifts-total p strong { color: var(--g-text); font-size: 22px; font-variant-numeric: tabular-nums; }
+.vl-gifts-empty { margin: 14px 0 0; padding: 18px; border: 1px dashed var(--g-border); border-radius: 14px; color: var(--g-muted); text-align: center; }
+.vl-gifts-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.vl-gifts-list li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--g-border); border-radius: 14px; background: var(--g-input); }
+.vl-gifts-list li p { margin: 6px 0 0; color: var(--g-muted); font-style: italic; overflow-wrap: anywhere; }
+.vl-gifts-list li.is-refunded { opacity: 0.6; }
+.vl-gifts-amount { text-align: right; flex-shrink: 0; }
+.vl-gifts-amount strong { display: block; font-variant-numeric: tabular-nums; }
+.vl-gifts-amount small { color: var(--g-muted); }
+.vl-gift-tag { display: block; margin-top: 2px; color: var(--g-muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .vl-gift-form, .vl-gifts-panel { padding: 18px 16px; }
+  .vl-gift-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vl-payout-grid { grid-template-columns: 1fr; }
+  .vl-gifts-list li { flex-direction: column; gap: 8px; }
+  .vl-gifts-amount { text-align: left; }
+}

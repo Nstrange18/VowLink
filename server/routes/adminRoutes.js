@@ -78,6 +78,14 @@ admin.post("/moderation/:id/actions", can("moderation.manage"), handle((req) => 
 
 admin.get("/payments", can("payments.read"), handle((req) => payments.ledger(req.query)));
 admin.get("/payments/attention", can("payments.read"), handle(() => payments.attention()));
+// Online cash gifts: VowLink commission by day and event, and gifts held for review.
+admin.get("/gifts", can("payments.read"), handle((req) => require("../services/giftPayments").adminReport(req.query)));
+admin.get("/gifts/held", can("payments.read"), handle(async () => ({ ...(await require("../services/giftPayments").heldCount()), payoutAccounts: await require("../services/payoutAccounts").unverifiedCount() })));
+// Payout accounts Paystack will not pay until someone verifies them in its dashboard.
+admin.get("/gifts/payout-accounts", can("payments.read"), handle(() => require("../services/payoutAccounts").toVerify()));
+admin.post("/gifts/payout-accounts/refresh", can("payments.review"), handle(async () => { const payouts = require("../services/payoutAccounts"); return { result: await payouts.refreshVerification(), ...(await payouts.toVerify()) }; }));
+admin.get("/gifts/review", can("payments.read"), handle(() => require("../services/giftPayments").heldReview()));
+admin.post("/gifts/:reference/resolve", can("payments.review"), handle((req) => require("../services/giftPayments").resolveHeld(req.admin, String(req.params.reference), req.body)));
 admin.get("/payments/:reference", can("payments.read"), handle((req) => payments.detail(String(req.params.reference))));
 admin.post("/payments/:reference/review", can("payments.review"), handle((req) => payments.review(req.admin, String(req.params.reference), req.body)));
 

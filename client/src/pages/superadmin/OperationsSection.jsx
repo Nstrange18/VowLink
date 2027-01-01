@@ -103,7 +103,7 @@ export function AuditSection() {
   return <>
     <SectionHead eyebrow="Super Admin" title="Audit log" intro="Every admin change, who made it and why. Entries cannot be edited or deleted from the app." />
     <div className="list-toolbar sa-toolbar"><div className="filter-row sa-filters"><Select label="Record" value={targetType} onChange={value => setParams(value === 'all' ? {} : { targetType: value }, { replace: true })}
-      options={[['all', 'Everything'], ['user', 'Accounts'], ['event', 'Events'], ['vendor', 'Vendors'], ['case', 'Moderation cases'], ['payment', 'Payments'], ['notification', 'Notifications']]} /></div></div>
+      options={[['all', 'Everything'], ['user', 'Accounts'], ['event', 'Events'], ['vendor', 'Vendors'], ['case', 'Moderation cases'], ['payment', 'Payments'], ['gift', 'Gifts'], ['notification', 'Notifications']]} /></div></div>
     {!data && !error && <Loading />}
     {!data && error && <Failed retry={reload} />}
     {data && (data.entries.length === 0 ? <Empty icon="lucide:scroll-text">No admin changes recorded yet.</Empty> : <>
