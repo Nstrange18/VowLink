@@ -33,3 +33,6 @@ Gifts are refunded only when the payment itself went wrong, for example a double
 - Issue the refund in the Paystack dashboard. VowLink never sends one.
 - VowLink takes the refunded amount off the couple's total when Paystack reports it.
 - Paystack takes the money from VowLink's balance first. If that is short, it may take the rest from the couple's payouts.
+
+## Gift notes
+While online gifts are on, the note to guests (event gift note and wedding registry note) may not contain a 10-digit account number. Saving such a note, or turning online gifts on while the saved note has one, is refused with a message telling the couple to remove it or turn online gifts off. Phone numbers (11+ digits) are allowed. An older note that still holds an account number has the digits hidden on guest pages. Couples can still leave online gifts off and show their bank details.

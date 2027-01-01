@@ -4,6 +4,7 @@ const PayoutAccount = require("../models/PayoutAccount");
 const User = require("../models/User");
 const { paystack } = require("./paystackClient");
 const { onlineGiftsEnabled, requireEnabled } = require("./payoutAccounts");
+const { noteHasAccountNumber, NOTE_ACCOUNT_MESSAGE } = require("../utils/giftNote");
 const { giftQuote, quoteView, MIN_GIFT_NGN, MAX_GIFT_NGN, VOWLINK_FEE_PERCENT } = require("../utils/giftFees");
 const { splitCharge } = require("../utils/paystackAmount");
 
@@ -306,6 +307,7 @@ async function setEventOnline(accountId, id, input) {
   if (!input || typeof input !== "object" || Object.keys(input).some((key) => key !== "enabled") || typeof input.enabled !== "boolean") throw fail(400, "Choose on or off.");
   const event = await require("./workspaceInvitations").ready(accountId, id);
   if (input.enabled) { requireEnabled(); if (!await payoutFor(event.ownerUserId)) throw fail(409, "Add the bank account that receives your gifts first.", "PAYOUT_ACCOUNT_REQUIRED"); }
+  if (input.enabled && noteHasAccountNumber(event.gifts?.note)) throw fail(409, NOTE_ACCOUNT_MESSAGE, "GIFT_NOTE_ACCOUNT_NUMBER");
   const EventWorkspace = require("../models/EventWorkspace");
   const gifts = { enabled: input.enabled ? true : Boolean(event.gifts?.enabled), note: event.gifts?.note || "", bankName: event.gifts?.bankName || "",
     accountName: event.gifts?.accountName || "", accountNumber: event.gifts?.accountNumber || "", online: input.enabled };
@@ -317,6 +319,7 @@ async function setEventOnline(accountId, id, input) {
 async function setWeddingOnline(userId, input) {
   if (!input || typeof input !== "object" || Object.keys(input).some((key) => key !== "enabled") || typeof input.enabled !== "boolean") throw fail(400, "Choose on or off.");
   if (input.enabled) { requireEnabled(); if (!await payoutFor(userId)) throw fail(409, "Add the bank account that receives your gifts first.", "PAYOUT_ACCOUNT_REQUIRED"); }
+  if (input.enabled) { const owner = await User.findById(userId).select("registryNotes").lean(); if (noteHasAccountNumber(owner?.registryNotes)) throw fail(409, NOTE_ACCOUNT_MESSAGE, "GIFT_NOTE_ACCOUNT_NUMBER"); }
   await User.updateOne({ _id: userId, role: "user" }, { $set: { registryOnlineGifts: input.enabled, ...(input.enabled ? { registryEnabled: true } : {}) } });
   return { online: input.enabled };
 }

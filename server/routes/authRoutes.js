@@ -731,7 +731,12 @@ router.put("/me", protect, async (req, res) => {
     if (registryBankName !== undefined) user.registryBankName = registryBankName;
     if (registryAccountName !== undefined) user.registryAccountName = registryAccountName;
     if (registryAccountNumber !== undefined) user.registryAccountNumber = registryAccountNumber;
-    if (registryNotes !== undefined) user.registryNotes = registryNotes;
+    if (registryNotes !== undefined) {
+      // Online gifts on: the note may not carry an account number (see utils/giftNote.js).
+      const { noteHasAccountNumber, NOTE_ACCOUNT_MESSAGE } = require("../utils/giftNote");
+      if (user.registryOnlineGifts && noteHasAccountNumber(registryNotes)) return res.status(400).json({ message: NOTE_ACCOUNT_MESSAGE, code: "GIFT_NOTE_ACCOUNT_NUMBER" });
+      user.registryNotes = registryNotes;
+    }
 
     const previouslyReached = user.honeymoonFundTarget > 0 && user.honeymoonFundCurrent >= user.honeymoonFundTarget;
 

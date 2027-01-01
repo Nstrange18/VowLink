@@ -304,6 +304,7 @@ router.get("/slug/:slug", async (req, res) => {
       if (online) {
         for (const field of ["registryBankName", "registryAccountName", "registryAccountNumber"]) delete publicInvitation.userId[field];
         publicInvitation.userId.onlineGifts = gifts.guestOffer();
+        if (publicInvitation.userId.registryNotes) publicInvitation.userId.registryNotes = require("../utils/giftNote").guestNote(publicInvitation.userId.registryNotes, true);
       }
     }
     res.status(200).json({ ...publicInvitation, hasRSVPed: Boolean(rsvp),

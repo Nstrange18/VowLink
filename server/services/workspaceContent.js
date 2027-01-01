@@ -10,6 +10,7 @@ const keepEntitlement = (from, to) => { if (to) to.$locals = { ...(to.$locals ||
 const { mediaStorage, prepareGalleryPhoto } = require("./mediaStorage");
 const { workspacePublic } = require("./eventSetup");
 
+const { noteHasAccountNumber, guestNote, NOTE_ACCOUNT_MESSAGE } = require("../utils/giftNote");
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 const only = (body, allowed) => {
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !allowed.includes(key))) throw fail(400, "Unexpected request fields.");
@@ -66,6 +67,7 @@ async function saveGifts(accountId, id, input) {
   const event = await ready(accountId, id);
   const online = Boolean(event.gifts?.online);
   const gifts = parseGifts(values, { online });
+  if (online && noteHasAccountNumber(gifts.note)) throw fail(400, NOTE_ACCOUNT_MESSAGE, "GIFT_NOTE_ACCOUNT_NUMBER");
   requireFeature(event, "gifts");
   // The online switch is kept; it changes only through its own route.
   event.gifts = { ...gifts, ...(online ? { online } : {}) };
@@ -125,7 +127,7 @@ async function publicWishes(event) {
 async function publicGifts(event) {
   if (!event.gifts?.enabled) return null;
   const gifts = require("./giftPayments");
-  if (await gifts.eventOnline(event)) return { note: event.gifts.note || "", online: gifts.guestOffer() };
+  if (await gifts.eventOnline(event)) return { note: guestNote(event.gifts.note, true), online: gifts.guestOffer() };
   if (!event.gifts.note && !event.gifts.accountNumber) return null; // online gifts only, and they are not available now
   return { note: event.gifts.note || "", ...(event.gifts.accountNumber ? { bankName: event.gifts.bankName, accountName: event.gifts.accountName, accountNumber: event.gifts.accountNumber } : {}) };
 }
