@@ -39,6 +39,7 @@ test('a guest sees Gift / Service fee / Total and goes to Paystack checkout', as
   expect(within(breakdown).getByText('₦761.43')).toBeTruthy()
   expect(within(breakdown).getByText('₦10,761.43')).toBeTruthy()
   expect(screen.getByText(/The couple receives the full ₦10,000/)).toBeTruthy()
+  expect(screen.getByText('Gifts can’t be refunded, except when the payment itself went wrong, such as a double charge or a wrong amount.')).toBeTruthy()
   expect(screen.getByText(/expires after 30 minutes/)).toBeTruthy()
   expect(screen.getByText(/not the couple/)).toBeTruthy()
 
@@ -115,6 +116,23 @@ test('the couple sets up the payout account, confirming the name Paystack found'
   expect(screen.queryByLabelText('Your VowLink password')).toBeNull()
 })
 
+test.each([[false, /Paystack is checking your payout account before it makes the first payout/, /settlement schedule/], [true, /settlement schedule/, /Paystack is checking your payout account/]])('the couple is told about payouts truthfully (account verified: %s)', async (verified, shown, hidden) => {
+  api.get.mockImplementation(async path => ({ data: path === '/gifts/payout-account' ? { enabled: true, feePercent: 5, account: { ...account, verified } } : { ...giftList, online: true } }))
+  render(<OnlineGiftsPanel scope={{ kind: 'wedding' }} />)
+  expect(await screen.findByText(shown)).toBeTruthy()
+  expect(screen.queryByText(hidden)).toBeNull()
+})
+
+test('a partly refunded gift shows what is left and what was refunded', async () => {
+  const gift = giftList.gifts[0]
+  api.get.mockImplementation(async path => ({ data: path === '/gifts/payout-account' ? { enabled: true, feePercent: 5, account: { configured: true, bankName: 'Zenith Bank', accountName: 'TEST ACCOUNT NAME', last4: '0000', mode: 'test' } }
+    : { ...giftList, online: true, count: 1, totalNgn: 7000, gifts: [{ ...gift, status: 'partly_refunded', refundedNgn: 3000, leftNgn: 7000 }, { ...gift, id: 'g2', status: 'refunded' }] } }))
+  render(<OnlineGiftsPanel scope={{ kind: 'event', id: 'E1' }} />)
+  expect(await screen.findByText('Partly refunded: ₦3,000 of ₦10,000')).toBeTruthy()
+  expect(screen.getAllByText('₦7,000')).toHaveLength(2) // the total and what is left of the gift
+  expect(screen.getByText('Refunded')).toBeTruthy()
+})
+
 test('changing the account needs the password, and turning gifts off asks first', async () => {
   const user = userEvent.setup()
   const onOnlineChange = vi.fn()
@@ -128,7 +146,7 @@ test('changing the account needs the password, and turning gifts off asks first'
   expect(screen.getByText('Test Bank · account ending 0000')).toBeTruthy()
   // Fees never come out of gifts, but a refund may (Paystack recovers it from VowLink first).
   expect(screen.getByText(/so fees are never taken from your gifts/)).toBeTruthy()
-  expect(screen.getByText('If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts.')).toBeTruthy()
+  expect(screen.getByText('If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts. Refunds happen only when a payment went wrong, such as a double charge or a wrong amount.')).toBeTruthy()
 
   await user.click(screen.getByRole('switch'))
   expect(await screen.findByText('Turn off online gifts?')).toBeTruthy()

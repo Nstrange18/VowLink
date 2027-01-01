@@ -30,6 +30,13 @@ test("an account Paystack does not know still asks to check the bank and number"
   refuse(422, "Could not resolve account name");
   await expect(realAdapter.resolveAccount(details)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/could not find that account/i) });
 });
+test("changing a payout account sends the bank as settlement_bank, and verification is read from the account itself", async () => {
+  axios.mockImplementation(async () => ({ data: { status: true, data: { subaccount_code: "ACCT_x1", is_verified: false } } }));
+  await expect(realAdapter.updateSubaccount("ACCT_x1", { businessName: "Ada & Tobi", ...details })).resolves.toMatchObject({ is_verified: false });
+  expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ method: "put", url: "https://api.paystack.co/subaccount/ACCT_x1", data: { business_name: "Ada & Tobi", settlement_bank: "057", account_number: "0000000000" } }));
+  await realAdapter.fetchSubaccount("ACCT_x1");
+  expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ method: "get", url: "https://api.paystack.co/subaccount/ACCT_x1", data: undefined }));
+});
 test("only a payment Paystack has never heard of is marked as not found", async () => {
   axios.get = jest.fn().mockRejectedValue(Object.assign(new Error("x"), { response: { status: 400, data: { status: false, message: "Transaction reference not found." } } }));
   await expect(realAdapter.verify("vowlink-gift-x")).rejects.toMatchObject({ status: 502, code: "TRANSACTION_NOT_FOUND" });

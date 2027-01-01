@@ -73,6 +73,7 @@ export default function SendGift({ target, offer, recipient = 'the couple' }) {
       </dl>
       {breakdown && <p className="vl-gift-receives"><Icon icon="lucide:heart-handshake" aria-hidden="true" />{recipient === 'the couple' ? 'The couple receives' : `${recipient} receives`} the full {formatNaira(breakdown.giftNgn)}.</p>}
       <p className="vl-gift-small">The service fee covers VowLink and Paystack’s card and transfer charges.</p>
+      <p className="vl-gift-small">Gifts can’t be refunded, except when the payment itself went wrong, such as a double charge or a wrong amount.</p>
 
       <details className="vl-gift-transfer">
         <summary>Paying by bank transfer?</summary>
@@ -117,6 +118,8 @@ export function GiftReturnNotice() {
     checking: ['lucide:hourglass', 'Checking your payment…', 'We are confirming your gift with Paystack. If you were charged, nothing more is needed from you.'],
     failed: ['lucide:circle-x', 'The payment did not go through.', 'Nothing was charged. You can try again with another card or by bank transfer.'],
     refunded: ['lucide:undo-2', 'This gift was refunded.', 'Paystack has returned the payment.'],
+    partly_refunded: ['lucide:undo-2', 'Part of this gift was refunded.', `Paystack has returned ${formatNaira(state.refundedNgn || 0)} of your payment.`],
+    closed: ['lucide:info', 'This gift is not on the couple’s list.', 'Your payment went through, but the gift was not added. Please contact the couple or VowLink if you have a question.'],
     unknown: ['lucide:info', 'We could not check your gift right now.', 'If you were charged, Paystack has emailed your receipt and the gift will reach the couple.'],
   }[state.status] || ['lucide:info', 'Thank you.', '']
   return <div className={`vl-gift-return is-${state.status}`} role="status">

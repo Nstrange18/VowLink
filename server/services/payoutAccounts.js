@@ -49,7 +49,7 @@ async function resolve({ accountNumber, bankCode }) {
 }
 
 const view = (account) => account ? { configured: true, bankName: account.bankName, accountName: account.accountName, last4: account.last4,
-  mode: account.mode, updatedAt: account.updatedAt } : { configured: false };
+  mode: account.mode, verified: account.verified === true, updatedAt: account.updatedAt } : { configured: false };
 async function current(userId) {
   return PayoutAccount.findOne({ userId, mode: paystack().mode() });
 }
@@ -77,6 +77,15 @@ async function notifyChange(user, account) {
   }
 }
 
+// Paystack holds the first payout until a person verifies the account in its dashboard (there is
+// no API for that), so admins hear about every new or changed account. Last 4 digits only.
+async function alertAdmins(account) {
+  const changed = account.changes.length > 0;
+  await require("./giftPayments").alertAdmins({ title: changed ? "Gift payout account changed" : "New gift payout account", reference: account.subaccountCode,
+    reason: `${account.bankName}, account ending ${account.last4}${account.mode === "test" ? " (test mode)" : ""}. ${account.verified ? "Paystack shows it as verified." : "Paystack holds the first payout until someone verifies it in the Paystack dashboard, under Subaccounts."}`,
+    link: "/super-admin/payments?view=payouts", dedupeKey: `payout-account:${account.subaccountCode}:${account.changes.length}`, where: "Payout accounts to verify" });
+}
+
 // Step 2: the couple confirms the name. Creates the Paystack subaccount the first time,
 // and updates it (password required, owner emailed) every time after that.
 async function save(userId, input) {
@@ -96,23 +105,74 @@ async function save(userId, input) {
   const details = { bankCode: bank.code, bankName: bank.name, accountName, last4: values.accountNumber.slice(-4) };
   const client = paystack();
   if (existing) {
-    await client.updateSubaccount(existing.subaccountCode, { businessName, bankCode: bank.code, accountNumber: values.accountNumber });
-    Object.assign(existing, details);
+    const updated = await client.updateSubaccount(existing.subaccountCode, { businessName, bankCode: bank.code, accountNumber: values.accountNumber });
+    Object.assign(existing, details, { verified: updated?.is_verified === true, verificationCheckedAt: new Date() });
+    existing.markModified("verified"); // always written, so a check running at the same time cannot leave the old answer
     existing.changes.push({ at: new Date(), bankName: bank.name, last4: details.last4 });
     await existing.save();
-    await notifyChange(user, existing);
+    await Promise.all([notifyChange(user, existing), alertAdmins(existing)]);
     return view(existing);
   }
   const created = await client.createSubaccount({ businessName, bankCode: bank.code, accountNumber: values.accountNumber,
     percentageCharge: VOWLINK_FEE_PERCENT, description: `VowLink gifts for account ${userId}` });
   if (!/^ACCT_[A-Za-z0-9]+$/.test(created?.subaccount_code || "")) throw fail(502, "Paystack could not set up this payout account. Nothing was changed. Please retry later.");
+  let account;
   try {
-    return view(await PayoutAccount.create({ userId, mode: client.mode(), subaccountCode: created.subaccount_code, ...details }));
+    account = await PayoutAccount.create({ userId, mode: client.mode(), subaccountCode: created.subaccount_code, ...details, verified: created.is_verified === true, verificationCheckedAt: new Date() });
   } catch (error) {
     // Two saves at once: keep the first, so gifts never go to an account the couple did not see.
     if (error.code === 11000) throw fail(409, "A payout account was just added in another tab. Reload to see it.", "PAYOUT_ACCOUNT_EXISTS");
     throw error;
   }
+  await alertAdmins(account);
+  return view(account);
 }
 
-module.exports = { onlineGiftsEnabled, requireEnabled, banks, resetBankCache, check, save, overview, current };
+// --- Accounts waiting for verification in the Paystack dashboard --------------------------
+const unverified = () => ({ mode: paystack().mode(), verified: { $ne: true } });
+const unverifiedCount = async () => (paystack().configured() ? PayoutAccount.countDocuments(unverified()) : 0);
+async function toVerify() {
+  if (!paystack().configured()) return { total: 0, accounts: [] };
+  const [total, accounts] = await Promise.all([unverifiedCount(), PayoutAccount.find(unverified()).sort({ createdAt: 1 }).limit(100).lean()]);
+  const ids = accounts.map((account) => account.userId);
+  const [owners, events] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select("email displayName partner1Name partner2Name").lean(),
+    require("../models/EventWorkspace").find({ ownerUserId: { $in: ids }, "gifts.online": true }).select("ownerUserId shared.title").lean(),
+  ]);
+  const ownerBy = new Map(owners.map((user) => [String(user._id), user]));
+  return { total, accounts: accounts.map((account) => {
+    const owner = ownerBy.get(String(account.userId)) || {}, change = account.changes?.at(-1);
+    return { id: String(account._id), subaccountCode: account.subaccountCode, mode: account.mode, ownerUserId: String(account.userId), ownerEmail: owner.email || "",
+      ownerName: owner.displayName || [owner.partner1Name, owner.partner2Name].filter(Boolean).join(" & "),
+      events: events.filter((event) => String(event.ownerUserId) === String(account.userId)).map((event) => event.shared?.title).filter(Boolean),
+      bankName: account.bankName, last4: account.last4, changed: Boolean(change), at: change?.at || account.createdAt, checkedAt: account.verificationCheckedAt || null };
+  }) };
+}
+// Asks Paystack about the unverified accounts only, the longest unchecked first.
+async function refreshVerification({ limit = 50 } = {}) {
+  const result = { checked: 0, verified: 0, failed: 0 };
+  if (!paystack().configured()) return result;
+  for (const account of await PayoutAccount.find(unverified()).sort({ verificationCheckedAt: 1, createdAt: 1 }).limit(limit).lean()) {
+    try {
+      const verified = (await paystack().fetchSubaccount(account.subaccountCode))?.is_verified === true;
+      // Skipped if the couple changed the account meanwhile: this answer was about the old one.
+      const saved = await PayoutAccount.updateOne({ _id: account._id, changes: { $size: account.changes?.length || 0 } }, { $set: { verified, verificationCheckedAt: new Date() } });
+      result.checked += 1;
+      if (verified && saved.matchedCount) result.verified += 1;
+    } catch (error) {
+      result.failed += 1;
+      if (error.code === "PAYSTACK_LIMIT_REACHED") break;
+    }
+  }
+  return result;
+}
+let verificationTimer = null;
+// Four times a day, so a couple's page catches up even if nobody presses Refresh. Reads only.
+function startVerificationChecks() {
+  if (!onlineGiftsEnabled() || verificationTimer) return false;
+  const tick = () => refreshVerification().catch((error) => console.warn("[PAYOUT ACCOUNT] Verification check failed:", error.message));
+  verificationTimer = setInterval(tick, 6 * 60 * 60 * 1000); verificationTimer.unref?.();
+  return true;
+}
+
+module.exports = { toVerify, unverifiedCount, refreshVerification, startVerificationChecks, onlineGiftsEnabled, requireEnabled, banks, resetBankCache, check, save, overview, current };

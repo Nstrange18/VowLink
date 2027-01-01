@@ -27,8 +27,9 @@ const schema = new mongoose.Schema({
   guestEmail: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, immutable: true },
   message: { type: String, trim: true, maxlength: 500, default: "", immutable: true },
   hideName: { type: Boolean, default: false, immutable: true },
-  // pending -> paid | failed | held; failed -> paid | held (retry on the same checkout); paid | held -> refunded
-  status: { type: String, enum: ["pending", "paid", "failed", "held", "refunded"], default: "pending" },
+  // pending -> paid | failed | held; failed -> paid | held (retry on the same checkout); paid -> partly_refunded -> refunded;
+  // held -> paid | partly_refunded (approved by an admin) | closed (kept out of totals by an admin) | refunded
+  status: { type: String, enum: ["pending", "paid", "failed", "held", "partly_refunded", "refunded", "closed"], default: "pending" },
   providerStatus: { type: String, default: "" },
   providerTransactionId: { type: String },
   channel: { type: String, default: "" },
@@ -40,9 +41,19 @@ const schema = new mongoose.Schema({
   coupleShareKobo: kobo,
   vowlinkShareKobo: kobo,
   holdReason: { type: String, default: "" },
+  // Everything Paystack has refunded to the guest so far, in what the guest paid (fees included).
   refundedKobo: kobo,
   refundedAt: { type: Date },
   lastCheckedAt: { type: Date },
+  // Who approved or closed a held gift, when and why. Saved in the same write as the change.
+  resolutions: { type: [new mongoose.Schema({
+    at: { type: Date, required: true },
+    adminId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    adminEmail: { type: String, required: true },
+    action: { type: String, enum: ["approve", "close"], required: true },
+    reason: { type: String, default: "", maxlength: 500 },
+    holdReason: { type: String, default: "" },
+  }, { _id: false, strict: "throw" })], default: [] },
 }, { timestamps: true, strict: "throw" });
 schema.index({ ownerUserId: 1, kind: 1, workspaceId: 1, status: 1, paidAt: -1 });
 schema.index({ status: 1, paidAt: -1 });

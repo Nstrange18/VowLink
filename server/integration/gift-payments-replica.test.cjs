@@ -36,7 +36,8 @@ const { startLocalReplica } = require("../scripts/local-replica.cjs");
 let replica, server, User, Workspace, Entitlement, Gift, Payout, Invitation, invitations;
 
 // --- Synthetic Paystack ---------------------------------------------------------------
-const checkouts = new Map(), outcomes = new Map(), subaccounts = new Map(), calls = [];
+const checkouts = new Map(), outcomes = new Map(), subaccounts = new Map(), refunds = new Map(), ids = new Map(), verifiedCodes = new Map(), calls = [];
+const idOf = (reference) => { if (!ids.has(reference)) ids.set(reference, 7000000 + ids.size); return ids.get(reference); };
 const BANKS = [{ name: "Zenith Bank", code: "057", active: true, currency: "NGN" }, { name: "Access Bank", code: "044", active: true, currency: "NGN" }, { name: "Zenith Bank", code: "057", active: true, currency: "NGN" }];
 const NAMES = { "0123456789": "ADA OKAFOR TOBI", "0987654321": "ADA OKAFOR" };
 // Paystack with "Pass fees to customers": the guest pays request + fee; the subaccount gets
@@ -45,7 +46,7 @@ const feeOn = (request) => { let total = Math.floor((request * 1000 + 984) / 985
 const transactionFor = (reference, overrides = {}) => {
   const c = checkouts.get(reference);
   const fee = feeOn(c.amount);
-  return { id: Math.floor(Math.random() * 1e9), reference, status: "success", domain: "test", currency: "NGN", channel: "card", paid_at: new Date().toISOString(),
+  return { id: idOf(reference), reference, status: "success", domain: "test", currency: "NGN", channel: "card", paid_at: new Date().toISOString(),
     amount: c.amount + fee, requested_amount: c.amount, fees: fee, customer: { email: c.email }, metadata: { ...c.metadata },
     subaccount: { subaccount_code: c.split.subaccount }, // Shape seen on a real Paystack test split, 22 December 2026: integration arrives as text and
     // the bearer is reported as "customer" because the account passes fees to customers.
@@ -63,13 +64,16 @@ const adapter = {
     const outcome = outcomes.get(reference);
     return typeof outcome === "function" ? outcome() : transactionFor(reference, outcome || { status: "ongoing" });
   },
+  // Like GET /refund?transaction=<id>: every refund on that payment, whatever its status.
+  async refunds(id) { const reference = [...ids].find(([, value]) => String(value) === String(id))?.[0]; return (refunds.get(reference) || []).map((item) => ({ transaction_reference: reference, ...item })); },
   async listBanks() { calls.push(["banks"]); return BANKS; },
   async resolveAccount({ accountNumber, bankCode }) {
     if (!NAMES[accountNumber] || !["057", "044"].includes(bankCode)) throw Object.assign(new Error("We could not find that account."), { status: 400 });
     return { account_number: accountNumber, account_name: NAMES[accountNumber] };
   },
-  async createSubaccount(input) { const code = `ACCT_synthetic${subaccounts.size + 1}`; subaccounts.set(code, input); calls.push(["create", code]); return { subaccount_code: code }; },
-  async updateSubaccount(code, input) { subaccounts.set(code, { ...subaccounts.get(code), ...input }); calls.push(["update", code, input.accountNumber]); return { subaccount_code: code }; },
+  async createSubaccount(input) { const code = `ACCT_synthetic${subaccounts.size + 1}`; subaccounts.set(code, input); calls.push(["create", code]); return { subaccount_code: code, is_verified: false }; },
+  async fetchSubaccount(code) { calls.push(["fetch", code]); if (verifiedCodes.get(code) === "down") throw Object.assign(new Error("Paystack is down."), { status: 502 }); return { subaccount_code: code, is_verified: verifiedCodes.get(code) === true }; },
+  async updateSubaccount(code, input) { subaccounts.set(code, { ...subaccounts.get(code), ...input }); calls.push(["update", code, input.accountNumber]); verifiedCodes.delete(code); return { subaccount_code: code, is_verified: false }; },
 };
 
 // --- Helpers ------------------------------------------------------------------------------
@@ -138,7 +142,7 @@ test("payout account: confirm the name Paystack returns, keep only the last 4 di
   assert.equal(wrongName.status, 409);
   assert.equal(await Payout.countDocuments({ userId: user._id }), 0);
   const saved = await withPayout(user);
-  assert.deepEqual({ ...saved, updatedAt: undefined }, { configured: true, bankName: "Zenith Bank", accountName: "ADA OKAFOR TOBI", last4: "6789", mode: "test", updatedAt: undefined });
+  assert.deepEqual({ ...saved, updatedAt: undefined }, { configured: true, bankName: "Zenith Bank", accountName: "ADA OKAFOR TOBI", last4: "6789", mode: "test", verified: false, updatedAt: undefined });
   const stored = await Payout.findOne({ userId: user._id }).lean();
   assert.equal(JSON.stringify(stored).includes("0123456789"), false, "the full account number is not stored");
   assert.deepEqual(subaccounts.get(stored.subaccountCode), { businessName: "Ada & Tobi", bankCode: "057", accountNumber: "0123456789", percentageCharge: 5, description: `VowLink gifts for account ${user._id}` });
@@ -152,6 +156,65 @@ test("payout account: confirm the name Paystack returns, keep only the last 4 di
   assert.equal(after.subaccountCode, stored.subaccountCode, "the same Paystack subaccount is updated");
   assert.equal(after.changes.length, 1);
   assert.deepEqual(calls.filter((c) => c[1] === stored.subaccountCode).map((c) => c[0]), ["create", "update"]);
+});
+
+test("new and changed payout accounts wait on the admin list until Paystack says they are verified", async () => {
+  const Notification = require("../models/Notification");
+  const staff = async (email, adminRoles) => { const user = await User.create({ email, password: "x", role: "admin", adminRoles }); return (req) => req.set("Authorization", `Bearer ${jwt.sign({ id: user._id, email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" })}`); };
+  const finance = await staff("verify-finance@example.com", ["finance"]), support = await staff("verify-support@example.com", ["support"]);
+  const couple = await organizer("verify-couple@example.com"), other = await organizer("verify-other@example.com");
+  await paidEvent(couple, { enabled: true, online: true });
+  await withPayout(couple); await withPayout(other);
+  const { subaccountCode: code } = await Payout.findOne({ userId: couple._id }), { subaccountCode: otherCode } = await Payout.findOne({ userId: other._id });
+  const list = async () => (await finance(request(server).get("/admin/gifts/payout-accounts"))).body;
+  const row = async () => (await list()).accounts.find((item) => item.subaccountCode === code);
+  const alerts = async () => (await Notification.find({ body: new RegExp(`^${code}:`) }).lean()).filter((item) => item.dedupeKey.includes("payout-account"));
+  const refresh = async () => (await finance(request(server).post("/admin/gifts/payout-accounts/refresh"))).body;
+  const coupleView = async () => (await as(request(server).get("/gifts/payout-account"), couple)).body.account.verified;
+
+  const listed = await row();
+  assert.deepEqual([listed.ownerName, listed.ownerEmail, listed.events, listed.bankName, listed.last4, listed.changed], ["Ada & Tobi", "verify-couple@example.com", ["Ada & Tobi"], "Zenith Bank", "6789", false]);
+  assert.equal(JSON.stringify(await list()).includes("0123456789"), false, "no full account number");
+  const first = await alerts();
+  assert.ok(first.length >= 1); assert.match(first[0].body, /Zenith Bank, account ending 6789/); assert.equal(first[0].link, "/super-admin/payments?view=payouts");
+  assert.equal(JSON.stringify(first).includes("0123456789"), false);
+
+  // Support can look, only the payment reviewers can refresh, and couples can do neither.
+  assert.equal((await support(request(server).get("/admin/gifts/payout-accounts"))).status, 200);
+  assert.equal((await support(request(server).post("/admin/gifts/payout-accounts/refresh"))).status, 403);
+  assert.equal((await as(request(server).get("/admin/gifts/payout-accounts"), couple)).status, 403);
+
+  // Still unverified, then one is verified while Paystack does not answer for the other.
+  assert.equal((await refresh()).result.verified, 0); assert.equal(await coupleView(), false);
+  verifiedCodes.set(code, true); verifiedCodes.set(otherCode, "down");
+  const after = await refresh();
+  assert.deepEqual([after.result.verified, after.result.failed], [1, 1]);
+  assert.equal(await row(), undefined); assert.equal(await coupleView(), true);
+  assert.ok((await list()).accounts.some((item) => item.subaccountCode === otherCode), "a failed check changes nothing");
+  assert.equal((await finance(request(server).get("/admin/gifts/held"))).body.payoutAccounts, (await list()).total);
+  // Verified accounts are not asked about again.
+  const asked = () => calls.filter((call) => call[0] === "fetch" && call[1] === code).length, before = asked();
+  await refresh(); assert.equal(asked(), before);
+
+  // Changing the bank account starts it over, with a new alert.
+  const changed = await as(request(server).put("/gifts/payout-account"), couple).send({ bankCode: "057", accountNumber: "0987654321", confirmedName: "ADA OKAFOR", password: PASSWORD });
+  assert.equal(changed.body.verified, false);
+  assert.deepEqual([(await row()).changed, (await row()).last4], [true, "4321"]);
+  assert.equal((await alerts()).length, first.length * 2);
+});
+
+test("a verification answer about the old bank account is not kept when the couple changes it meanwhile", async () => {
+  const couple = await organizer("verify-race@example.com");
+  await withPayout(couple);
+  const { subaccountCode: code } = await Payout.findOne({ userId: couple._id });
+  const normal = adapter.fetchSubaccount;
+  adapter.fetchSubaccount = async (asked) => {
+    if (asked !== code) return normal(asked);
+    await Payout.updateOne({ subaccountCode: code }, { $set: { last4: "4321" }, $push: { changes: { at: new Date(), bankName: "Zenith Bank", last4: "4321" } } });
+    return { subaccount_code: code, is_verified: true };
+  };
+  try { await require("../services/payoutAccounts").refreshVerification({ limit: 500 }); } finally { adapter.fetchSubaccount = normal; }
+  assert.equal((await Payout.findOne({ subaccountCode: code })).verified, false);
 });
 
 // --- Guest page and checkout ----------------------------------------------------------------
@@ -321,7 +384,7 @@ test("a checkout left open after gifts close: the payment is recorded and held, 
     // Paid, but the record is gone: still reported, never dropped.
     const lost = `vowlink-gift-${crypto.randomUUID()}`;
     assert.equal((await webhook({ reference: lost, status: "success", metadata: { paymentType: "cash_gift" } })).status, 200);
-    assert.equal(await Notification.countDocuments({ dedupeKey: new RegExp(lost) }), 1);
+    assert.equal(await Notification.countDocuments({ userId: admin._id, dedupeKey: new RegExp(lost) }), 1);
     // The badge count, for admins only.
     const token = jwt.sign({ id: admin._id, email: admin.email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
     const badge = await request(server).get("/admin/gifts/held").set("Authorization", `Bearer ${token}`);
@@ -378,11 +441,130 @@ test("refunds issued in Paystack mark the gift refunded and take it out of the c
   const started = await guestGift(token);
   outcomes.set(started.body.reference, {});
   assert.equal((await request(server).get(`/gifts/status/${started.body.reference}`)).body.status, "paid");
+  refunds.set(started.body.reference, [{ id: 1, amount: 1076143, status: "processed" }]);
   assert.equal((await webhook({ transaction_reference: started.body.reference, amount: 1076143, status: "processed" }, "refund.processed")).status, 200);
   const gift = await Gift.findOne({ reference: started.body.reference }).lean();
   assert.deepEqual([gift.status, gift.refundedKobo], ["refunded", 1076143]);
   const list = (await as(request(server).get(`/gifts/events/${event._id}`), user)).body;
   assert.deepEqual([list.totalNgn, list.count, list.gifts[0].status], [0, 0, "refunded"]);
+});
+
+test("partial refunds come off the couple's total, add up, and are never counted twice", async () => {
+  const user = await organizer("partial@example.com");
+  const { event, token } = await paidEvent(user);
+  await withPayout(user);
+  await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+  const { adminReport } = require("../services/giftPayments");
+  const reference = (await guestGift(token).set("X-Forwarded-For", "203.0.113.40")).body.reference;
+  outcomes.set(reference, {});
+  await request(server).get(`/gifts/status/${reference}`);
+  const before = (await adminReport({})).totals;
+  const refund = () => webhook({ transaction_reference: reference, amount: "300000", status: "processed" }, "refund.processed");
+  const view = async () => { const { totalNgn, count, gifts } = (await as(request(server).get(`/gifts/events/${event._id}`), user)).body; return [totalNgn, count, gifts[0].status, gifts[0].refundedNgn, gifts[0].leftNgn]; };
+
+  // Not listed by Paystack yet, or not finished: nothing changes and Paystack is asked to send it again.
+  refunds.set(reference, [{ id: 1, amount: 300000, status: "pending" }]);
+  assert.equal((await refund()).status, 500);
+  assert.deepEqual(await view(), [10000, 1, "paid", undefined, undefined]);
+
+  refunds.set(reference, [{ id: 1, amount: "300000", status: "processed" }]);
+  assert.equal((await refund()).status, 200); assert.equal((await refund()).status, 200); // repeated webhook
+  assert.deepEqual(await view(), [7000, 1, "partly_refunded", 3000, 7000]);
+  assert.deepEqual((await request(server).get(`/gifts/status/${reference}`)).body, { status: "partly_refunded", giftNgn: 10000, totalNgn: 10761.43, refundedNgn: 3000 });
+  const report = await adminReport({});
+  assert.deepEqual([before.giftsNgn - report.totals.giftsNgn, before.gifts - report.totals.gifts, report.totals.refundedNgn - before.refundedNgn], [3000, 0, 3000]);
+  assert.equal(report.refunded.find((row) => row.reference === reference).status, "partly_refunded");
+
+  refunds.get(reference).push({ id: 2, amount: 200000, status: "processed" }, { id: 3, amount: 999999, status: "failed" });
+  await refund();
+  assert.deepEqual(await view(), [5000, 1, "partly_refunded", 5000, 5000]);
+  // More than the gift but less than the guest paid (fees): nothing left for the couple, still partial.
+  refunds.get(reference).push({ id: 4, amount: 550000, status: "processed" });
+  await refund();
+  assert.deepEqual(await view(), [0, 1, "partly_refunded", 10000, 0]);
+  refunds.get(reference).push({ id: 5, amount: 26143, status: "processed" });
+  await refund();
+  assert.deepEqual((await view()).slice(0, 3), [0, 0, "refunded"]);
+  // An older answer arriving late never lowers the refund.
+  refunds.set(reference, [{ id: 1, amount: 300000, status: "processed" }]);
+  await refund();
+  assert.deepEqual((await view()).slice(0, 3), [0, 0, "refunded"]);
+});
+
+test("held gifts: an admin approves or closes them, with Paystack checked first and the history kept", async () => {
+  const AuditLog = require("../models/AdminAuditLog");
+  const staff = async (role) => { const admin = await User.create({ email: `${role}-gifts@example.com`, password: await bcrypt.hash(PASSWORD, 4), role: "admin", adminRoles: [role] });
+    const token = jwt.sign({ id: admin._id, email: admin.email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    return (req) => req.set("Authorization", `Bearer ${token}`); };
+  const finance = await staff("finance"), support = await staff("support");
+  const user = await organizer("held-review@example.com");
+  const { event, token } = await paidEvent(user);
+  await withPayout(user);
+  const online = (enabled) => as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled });
+  const held = async (outcome = {}) => {
+    await online(true);
+    const { reference } = (await guestGift(token).set("X-Forwarded-For", "203.0.113.41")).body;
+    await online(false);
+    outcomes.set(reference, outcome);
+    await webhook({ reference, status: "success", metadata: { paymentType: "cash_gift" } });
+    assert.equal((await Gift.findOne({ reference })).status, "held");
+    return reference;
+  };
+  const resolve = (reference, body, who = finance) => who(request(server).post(`/admin/gifts/${reference}/resolve`)).send(body);
+  const total = async () => (await as(request(server).get(`/gifts/events/${event._id}`), user)).body.totalNgn;
+
+  // Who may see it and who may decide.
+  const first = await held();
+  assert.equal((await support(request(server).get("/admin/gifts/review"))).status, 200);
+  assert.equal((await resolve(first, { action: "approve" }, support)).status, 403);
+  assert.equal((await as(request(server).get("/admin/gifts/review"), user)).status, 403);
+  assert.equal((await as(request(server).post(`/admin/gifts/${first}/resolve`), user).send({ action: "approve" })).status, 403);
+  assert.equal((await resolve(first, { action: "pay" })).status, 400);
+  assert.equal((await resolve(`vowlink-gift-${crypto.randomUUID()}`, { action: "approve" })).status, 404);
+  const listed = (await finance(request(server).get("/admin/gifts/review"))).body;
+  const row = listed.held.find((gift) => gift.reference === first);
+  assert.deepEqual([row.giftNgn, row.coupleShareNgn, row.ownerEmail], [10000, 10000, "held-review@example.com"]);
+  assert.match(row.reason, /turned off/);
+  assert.doesNotMatch(JSON.stringify(listed), /kemi/i, "no guest details");
+
+  // Approve: counted once, recorded on the gift and in the audit log.
+  assert.equal(await total(), 0);
+  const both = await Promise.all([resolve(first, { action: "approve", reason: "Checked with the couple" }), resolve(first, { action: "approve" })]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], "two admins at once: one decision");
+  assert.equal(await total(), 10000);
+  const saved = await Gift.findOne({ reference: first }).lean();
+  assert.deepEqual([saved.status, saved.holdReason, saved.resolutions.length, saved.resolutions[0].adminEmail, saved.resolutions[0].action], ["paid", "", 1, "finance-gifts@example.com", "approve"]);
+  assert.match(saved.resolutions[0].holdReason, /turned off/);
+  assert.equal(await AuditLog.countDocuments({ targetType: "gift", targetId: first, action: "gift.approve" }), 1);
+  assert.equal((await resolve(first, { action: "close", reason: "Changed my mind" })).status, 409);
+
+  // Paystack disagrees: it stays held and nothing is recorded as decided.
+  const wrong = await held({ fees_split: { paystack: 26143, integration: 150000, subaccount: 900000 } });
+  const refused = await resolve(wrong, { action: "approve" });
+  assert.deepEqual([refused.status, refused.body.code], [409, "GIFT_NOT_CONFIRMED"]); assert.match(refused.body.message, /couple's share/);
+  outcomes.set(wrong, () => { throw Object.assign(new Error("Could not confirm the payment yet."), { status: 502 }); });
+  assert.equal((await resolve(wrong, { action: "approve" })).status, 502);
+  assert.deepEqual([(await Gift.findOne({ reference: wrong })).status, (await Gift.findOne({ reference: wrong })).resolutions.length], ["held", 0]);
+
+  // Close: a reason is required, and it stays out of totals for good.
+  assert.equal((await resolve(wrong, { action: "close" })).status, 400);
+  assert.equal((await resolve(wrong, { action: "close", reason: "  " })).status, 400);
+  const closed = await resolve(wrong, { action: "close", reason: "Split was wrong, refunding in Paystack" });
+  assert.deepEqual([closed.status, closed.body.gift.status, closed.body.gift.history[0].reason, closed.body.gift.history[0].by], [200, "closed", "Split was wrong, refunding in Paystack", "finance-gifts@example.com"]);
+  assert.equal(await total(), 10000);
+  await webhook({ reference: wrong, status: "success", metadata: { paymentType: "cash_gift" } });
+  assert.equal((await Gift.findOne({ reference: wrong })).status, "closed");
+  assert.equal((await request(server).get(`/gifts/status/${wrong}`)).body.status, "closed");
+
+  // Partly refunded while held: still needs a decision, and counts only what is left.
+  const partial = await held();
+  refunds.set(partial, [{ id: 9, amount: 400000, status: "processed" }]);
+  await webhook({ transaction_reference: partial, amount: 400000 }, "refund.processed");
+  assert.equal((await Gift.findOne({ reference: partial })).status, "held");
+  assert.equal((await resolve(partial, { action: "approve" })).body.gift.status, "partly_refunded");
+  assert.equal(await total(), 16000);
+  const after = (await finance(request(server).get("/admin/gifts/review"))).body;
+  assert.deepEqual([first, wrong, partial].every((reference) => after.resolved.some((gift) => gift.reference === reference && gift.history.length === 1)), true);
 });
 
 test("turning online gifts off shows the bank details again; a cancelled event takes no gifts", async () => {

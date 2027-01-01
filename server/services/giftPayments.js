@@ -21,6 +21,9 @@ const { splitCharge } = require("../utils/paystackAmount");
 const PAYMENT_TYPE = "cash_gift";
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 const OPEN = ["pending", "failed"];
+// Gifts that count towards what a couple received. A partly refunded gift counts for what is left.
+const COUNTED = ["paid", "partly_refunded"];
+const leftKobo = (gift) => Math.max(0, gift.giftKobo - (gift.refundedKobo || 0));
 const REFERENCE = /^vowlink-gift-[0-9a-f-]{36}$/;
 const PENDING = new Set(["ongoing", "pending", "processing", "queued", "abandoned", "send_birthday", "send_otp", "send_pin", "send_phone", "send_address", "open_url"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -137,15 +140,15 @@ function assess(gift, transaction, expectedMode) {
 // Money Paystack took that a person must look at: an in-app alert for admins who can see
 // payments, and an email to EMAIL_ADMIN_ADDRESS when it is set. No guest details in either.
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-async function alertAdmins({ title, reference, reason }) {
+async function alertAdmins({ title, reference, reason, link = "/super-admin/payments?view=held", dedupeKey = `gift-review:${reference}`, where = "Held gifts" }) {
   console.warn(`[GIFT PAYMENT] ${title}: ${reference}. ${reason}`);
   try {
-    await require("./notifications").notifyAdmins({ title, body: `${reference}: ${reason}`, link: "/super-admin/payments?view=gifts", dedupeKey: `gift-review:${reference}`, permission: "payments.read" });
+    await require("./notifications").notifyAdmins({ title, body: `${reference}: ${reason}`, link, dedupeKey, permission: "payments.read" });
   } catch (error) { console.error("[GIFT PAYMENT] Admin alert not saved:", error.message); }
   const to = process.env.EMAIL_ADMIN_ADDRESS?.trim();
   // Not awaited: a slow email provider must not delay the answer to Paystack or the guest.
   if (to) require("./transactionalEmail").sendTransactionalEmail({ to, subject: `VowLink: ${title}`,
-    html: `<p>${escapeHtml(title)}.</p><p>Reference: <b>${escapeHtml(reference)}</b><br>Reason: ${escapeHtml(reason)}</p><p>See Super Admin, Payments, Gift commission.</p>` })
+    html: `<p>${escapeHtml(title)}.</p><p>Reference: <b>${escapeHtml(reference)}</b><br>Reason: ${escapeHtml(reason)}</p><p>See Super Admin, Payments, ${escapeHtml(where)}.</p>` })
     .catch((error) => console.warn("[GIFT PAYMENT] Admin email not sent:", error.code || error.message));
 }
 // Why a page no longer takes gifts, or "" when it still does. New checkouts are refused by
@@ -202,11 +205,28 @@ async function applyWebhook(data) {
 // Paystack recovers a refund from VowLink's main balance first; if that is not enough it may
 // deduct the rest from the couple's subaccount settlements (Paystack support, December 2026).
 // Keep VowLink's balance topped up so refunds do not reach the couple.
+//
+// The amount always comes from Paystack's list of refunds on that payment, so several partial
+// refunds add up and a repeated webhook changes nothing.
+const wholeKobo = (value) => (Number.isSafeInteger(value) ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : 0);
+const isFullRefund = (gift, refundedKobo) => refundedKobo >= (gift.paidAmountKobo || gift.quotedTotalKobo);
 async function applyRefund(data) {
   const reference = data?.transaction_reference || data?.transaction?.reference;
   if (typeof reference !== "string" || !REFERENCE.test(reference)) return false;
-  const amount = Number.isSafeInteger(data.amount) ? data.amount : undefined;
-  await GiftPayment.updateOne({ reference, status: { $in: ["paid", "held"] } }, { $set: { status: "refunded", refundedAt: new Date(), ...(amount ? { refundedKobo: amount } : {}) } });
+  const gift = await GiftPayment.findOne({ reference });
+  if (!gift) return true;
+  const client = paystack();
+  const transactionId = gift.providerTransactionId || (await client.verify(reference))?.id;
+  const refunds = (await client.refunds(transactionId)).filter((refund) => refund?.status === "processed" && (!refund.transaction_reference || refund.transaction_reference === reference));
+  const refundedKobo = refunds.reduce((sum, refund) => sum + wholeKobo(refund.amount), 0);
+  // Paystack said a refund went through but does not list it yet: an error makes it send the webhook again.
+  if (!refundedKobo) throw fail(502, "Could not check the refund yet. Please check again shortly.");
+  const full = isFullRefund(gift, refundedKobo);
+  const money = { refundedKobo, refundedAt: new Date() };
+  const more = { $or: [{ refundedKobo: { $exists: false } }, { refundedKobo: { $lt: refundedKobo } }] }; // never goes backwards
+  await GiftPayment.updateOne({ reference, status: { $in: full ? [...COUNTED, "held"] : COUNTED }, ...more }, { $set: { ...money, status: full ? "refunded" : "partly_refunded" } });
+  // A held gift still needs a decision after a partial refund, and a closed one stays closed.
+  await GiftPayment.updateOne({ reference, status: { $in: ["held", "closed"] }, ...more }, { $set: money });
   return true;
 }
 
@@ -256,19 +276,22 @@ async function guestStatus(reference) {
   if (!gift) throw fail(404, "Gift not found.");
   if (OPEN.includes(gift.status)) gift = await settle(gift, "status").catch(() => gift);
   // Held gifts tell the guest the payment is being checked; the couple sees nothing yet.
-  return { status: gift.status === "held" ? "checking" : gift.status, giftNgn: gift.giftKobo / 100, totalNgn: gift.quotedTotalKobo / 100 };
+  return { status: gift.status === "held" ? "checking" : gift.status, giftNgn: gift.giftKobo / 100, totalNgn: gift.quotedTotalKobo / 100,
+    ...(gift.status === "partly_refunded" ? { refundedNgn: gift.refundedKobo / 100 } : {}) };
 }
 
 // --- Couple and admin views ---------------------------------------------------------------
+// For a refund the couple sees what came off the gift itself, not the guest's fees.
 const giftRow = (gift) => ({ id: String(gift._id), guestName: gift.guestName, hideName: gift.hideName, amountNgn: gift.giftKobo / 100, message: gift.message,
-  paidAt: gift.paidAt || gift.createdAt, status: gift.status });
+  paidAt: gift.paidAt || gift.createdAt, status: gift.status,
+  ...(gift.status === "partly_refunded" ? { refundedNgn: (gift.giftKobo - leftKobo(gift)) / 100, leftNgn: leftKobo(gift) / 100 } : {}) });
 async function listFor(ownerUserId, filter) {
   const payout = await PayoutAccount.findOne({ userId: ownerUserId, mode: paystack().configured() ? paystack().mode() : "test" }).lean();
   // Test and live gifts never mix in what the couple is told they received.
-  const gifts = await GiftPayment.find({ ownerUserId, ...filter, ...(paystack().configured() ? { mode: paystack().mode() } : {}), status: { $in: ["paid", "refunded"] } }).sort({ paidAt: -1 }).limit(500).lean();
-  const received = gifts.filter((gift) => gift.status === "paid");
+  const gifts = await GiftPayment.find({ ownerUserId, ...filter, ...(paystack().configured() ? { mode: paystack().mode() } : {}), status: { $in: [...COUNTED, "refunded"] } }).sort({ paidAt: -1 }).limit(500).lean();
+  const received = gifts.filter((gift) => COUNTED.includes(gift.status));
   return { enabled: onlineGiftsEnabled(), payout: payout ? { bankName: payout.bankName, last4: payout.last4 } : null,
-    totalNgn: received.reduce((sum, gift) => sum + gift.giftKobo, 0) / 100, count: received.length, gifts: gifts.map(giftRow) };
+    totalNgn: received.reduce((sum, gift) => sum + leftKobo(gift), 0) / 100, count: received.length, gifts: gifts.map(giftRow) };
 }
 async function eventGifts(accountId, id) {
   const event = await require("./workspaceInvitations").ready(accountId, id);
@@ -302,35 +325,96 @@ async function setWeddingOnline(userId, input) {
 const heldCount = async () => ({ held: await GiftPayment.countDocuments({ status: "held" }) });
 // Super admin: commission earned, gifts held for review, and totals to check against Paystack.
 async function adminReport(query = {}) {
-  const match = { status: { $in: ["paid", "refunded", "held"] } };
+  const match = {};
   const range = {};
   if (query.from && !Number.isNaN(Date.parse(query.from))) range.$gte = new Date(query.from);
   if (query.to && !Number.isNaN(Date.parse(query.to))) range.$lte = new Date(new Date(query.to).getTime() + 24 * 60 * 60 * 1000 - 1);
   if (Object.keys(range).length) match.paidAt = range;
-  const paidOnly = { ...match, status: "paid", ...(paystack().configured() ? { mode: paystack().mode() } : {}) };
-  const sums = { gifts: { $sum: "$giftKobo" }, commission: { $sum: "$vowlinkFeeKobo" }, count: { $sum: 1 } };
-  const [totals, byDay, byEvent, held, refunded, waiting] = await Promise.all([
+  const sameMode = paystack().configured() ? { mode: paystack().mode() } : {};
+  const paidOnly = { ...match, status: { $in: COUNTED }, ...sameMode };
+  const REFUNDED = ["refunded", "partly_refunded"];
+  // Same rule as leftKobo: a partial refund comes off the gift, never below zero.
+  const left = { $max: [0, { $subtract: ["$giftKobo", { $ifNull: ["$refundedKobo", 0] }] }] };
+  const sums = { gifts: { $sum: left }, commission: { $sum: "$vowlinkFeeKobo" }, count: { $sum: 1 } };
+  const [totals, byDay, byEvent, held, refunded, waiting, refundTotal] = await Promise.all([
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: null, ...sums, paystackFees: { $sum: { $ifNull: ["$paystackFeeKobo", 0] } } } }]),
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$paidAt", timezone: "Africa/Lagos" } }, ...sums } }, { $sort: { _id: -1 } }, { $limit: 90 }]),
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: { kind: "$kind", workspaceId: "$workspaceId", ownerUserId: "$ownerUserId" }, ...sums } }, { $sort: { commission: -1 } }, { $limit: 100 }]),
     GiftPayment.find({ status: "held" }).sort({ updatedAt: -1 }).limit(100).select("reference kind ownerUserId workspaceId giftKobo paidAmountKobo holdReason paidAt mode").lean(),
-    GiftPayment.find({ status: "refunded" }).sort({ refundedAt: -1 }).limit(50).select("reference giftKobo refundedKobo refundedAt").lean(),
+    GiftPayment.find({ status: { $in: REFUNDED } }).sort({ refundedAt: -1 }).limit(50).select("reference status giftKobo refundedKobo refundedAt").lean(),
     heldCount(),
+    GiftPayment.aggregate([{ $match: { ...match, status: { $in: REFUNDED }, ...sameMode } }, { $group: { _id: null, refunded: { $sum: { $ifNull: ["$refundedKobo", 0] } } } }]),
   ]);
   const naira = (k) => (k || 0) / 100;
   const t = totals[0] || {};
   return {
     enabled: onlineGiftsEnabled(), mode: paystack().configured() ? paystack().mode() : null,
-    totals: { gifts: t.count || 0, giftsNgn: naira(t.gifts), commissionNgn: naira(t.commission), paystackFeesNgn: naira(t.paystackFees) },
+    totals: { gifts: t.count || 0, giftsNgn: naira(t.gifts), commissionNgn: naira(t.commission), paystackFeesNgn: naira(t.paystackFees), refundedNgn: naira(refundTotal[0]?.refunded) },
     heldCount: waiting.held,
     byDay: byDay.map((row) => ({ day: row._id, gifts: row.count, giftsNgn: naira(row.gifts), commissionNgn: naira(row.commission) })),
     byEvent: byEvent.map((row) => ({ kind: row._id.kind, workspaceId: row._id.workspaceId ? String(row._id.workspaceId) : null, ownerUserId: String(row._id.ownerUserId),
       gifts: row.count, giftsNgn: naira(row.gifts), commissionNgn: naira(row.commission) })),
     held: held.map((gift) => ({ reference: gift.reference, kind: gift.kind, ownerUserId: String(gift.ownerUserId), workspaceId: gift.workspaceId ? String(gift.workspaceId) : null,
       giftNgn: naira(gift.giftKobo), paidNgn: naira(gift.paidAmountKobo), reason: gift.holdReason, paidAt: gift.paidAt, mode: gift.mode })),
-    refunded: refunded.map((gift) => ({ reference: gift.reference, giftNgn: naira(gift.giftKobo), refundedNgn: naira(gift.refundedKobo), refundedAt: gift.refundedAt })),
+    refunded: refunded.map((gift) => ({ reference: gift.reference, status: gift.status, giftNgn: naira(gift.giftKobo), refundedNgn: naira(gift.refundedKobo), refundedAt: gift.refundedAt })),
   };
 }
 
-module.exports = { PAYMENT_TYPE, quote, start, assess, settle, applyWebhook, applyRefund, guestStatus, eventGifts, weddingGifts, setEventOnline, setWeddingOnline,
+// --- Resolving held gifts -----------------------------------------------------------------
+// Held means VowLink has not counted the gift. Paystack settled the money when the guest paid,
+// so neither answer here moves any: approving counts the gift, closing keeps it out of totals.
+const ACTIONS = ["approve", "close"];
+const reviewRow = (gift, owners, events) => ({ reference: gift.reference, status: gift.status, kind: gift.kind, mode: gift.mode, ownerUserId: String(gift.ownerUserId),
+  ownerEmail: owners.get(String(gift.ownerUserId)) || "", eventTitle: gift.workspaceId ? events.get(String(gift.workspaceId)) || "" : "",
+  giftNgn: gift.giftKobo / 100, paidNgn: (gift.paidAmountKobo || 0) / 100, coupleShareNgn: gift.coupleShareKobo === undefined ? null : gift.coupleShareKobo / 100,
+  refundedNgn: (gift.refundedKobo || 0) / 100, reason: gift.holdReason || gift.resolutions?.at(-1)?.holdReason || "", paidAt: gift.paidAt || null,
+  history: [...(gift.resolutions || [])].reverse().map((item) => ({ at: item.at, by: item.adminEmail, action: item.action, reason: item.reason })) });
+async function reviewRows(gifts) {
+  const [owners, events] = await Promise.all([
+    User.find({ _id: { $in: gifts.map((gift) => gift.ownerUserId) } }).select("email").lean(),
+    require("../models/EventWorkspace").find({ _id: { $in: gifts.map((gift) => gift.workspaceId).filter(Boolean) } }).select("shared.title").lean(),
+  ]);
+  const ownerBy = new Map(owners.map((user) => [String(user._id), user.email])), eventBy = new Map(events.map((event) => [String(event._id), event.shared?.title]));
+  return gifts.map((gift) => reviewRow(gift, ownerBy, eventBy));
+}
+async function heldReview() {
+  const [held, resolved, waiting] = await Promise.all([
+    GiftPayment.find({ status: "held" }).sort({ paidAt: 1 }).limit(100).lean(),
+    GiftPayment.find({ "resolutions.0": { $exists: true }, status: { $ne: "held" } }).sort({ "resolutions.at": -1 }).limit(50).lean(),
+    heldCount(),
+  ]);
+  return { heldCount: waiting.held, held: await reviewRows(held), resolved: await reviewRows(resolved) };
+}
+async function resolveHeld(admin, reference, input) {
+  if (typeof reference !== "string" || !REFERENCE.test(reference)) throw fail(404, "Gift not found.");
+  if (!input || typeof input !== "object" || Array.isArray(input) || !ACTIONS.includes(input.action)) throw fail(400, "Choose approve or close.");
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (reason.length > 500) throw fail(400, "Keep the reason under 500 characters.");
+  if (input.action === "close" && reason.length < 3) throw fail(400, "Give a reason for closing this gift.");
+  const gift = await GiftPayment.findOne({ reference });
+  if (!gift) throw fail(404, "Gift not found.");
+  const already = () => fail(409, "This gift is no longer held. Reload to see what changed.", "GIFT_NOT_HELD");
+  if (gift.status !== "held") throw already();
+  const entry = { at: new Date(), adminId: admin.id, adminEmail: admin.email, action: input.action, reason, holdReason: gift.holdReason };
+  let update = { status: "closed" };
+  if (input.action === "approve") {
+    // Ask Paystack again: only a payment that is right in every detail can count as received.
+    const client = paystack();
+    const transaction = await client.verify(reference);
+    const verdict = assess(gift, transaction, client.mode());
+    if (verdict.outcome !== "paid") throw fail(409, `Paystack's record does not confirm this gift, so it cannot be approved. ${verdict.reason}`, "GIFT_NOT_CONFIRMED");
+    update = { holdReason: "", providerStatus: "success", lastCheckedAt: entry.at, paystackFeeKobo: verdict.feeKobo, coupleShareKobo: verdict.coupleShareKobo, vowlinkShareKobo: verdict.vowlinkShareKobo };
+    for (const key of Object.keys(update)) if (update[key] === undefined) delete update[key];
+  }
+  // A refund can arrive in between, so the amount is matched as well as the status.
+  const refunded = gift.refundedKobo ? { refundedKobo: gift.refundedKobo } : { refundedKobo: { $exists: false } };
+  if (input.action === "approve") update.status = gift.refundedKobo ? "partly_refunded" : "paid";
+  const saved = await GiftPayment.findOneAndUpdate({ _id: gift._id, status: "held", ...refunded }, { $set: update, $push: { resolutions: entry } }, { returnDocument: "after" }).lean();
+  if (!saved) throw already();
+  await require("./adminAudit").record(admin, { action: `gift.${input.action}`, targetType: "gift", targetId: reference, summary: `${input.action === "approve" ? "Approved" : "Closed"} held gift ${reference}`,
+    reason, before: { status: "held", holdReason: gift.holdReason }, after: { status: saved.status } });
+  return { gift: (await reviewRows([saved]))[0], ...(await heldCount()) };
+}
+
+module.exports = { heldReview, resolveHeld, PAYMENT_TYPE, quote, start, assess, settle, applyWebhook, applyRefund, guestStatus, eventGifts, weddingGifts, setEventOnline, setWeddingOnline,
   adminReport, heldCount, alertAdmins, deleteUnpaidGifts, startGiftCleanup, eventOnline, weddingOnline, guestOffer, payoutFor };

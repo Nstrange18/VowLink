@@ -278,14 +278,16 @@ async function main() {
         throw Object.assign(new Error("Unknown reference"), { status: 404 });
       return transaction(reference);
     },
+    async refunds() { return []; },
     async listBanks() { return qaBanks; },
     async resolveAccount({ accountNumber, bankCode }) {
       if (accountNumber !== "0000000000" || !qaBanks.some((bank) => bank.code === bankCode))
         throw Object.assign(new Error("Could not resolve account name. Use the test account 0000000000."), { status: 422 });
       return { account_number: accountNumber, account_name: "QA TEST COUPLE" };
     },
-    async createSubaccount(input) { const code = `ACCT_qasynthetic${qaSubaccounts.size + 1}`; qaSubaccounts.set(code, input); return { subaccount_code: code }; },
-    async updateSubaccount(code, input) { qaSubaccounts.set(code, { ...qaSubaccounts.get(code), ...input }); return { subaccount_code: code }; },
+    async createSubaccount(input) { const code = `ACCT_qasynthetic${qaSubaccounts.size + 1}`; qaSubaccounts.set(code, input); return { subaccount_code: code, is_verified: false }; },
+    async updateSubaccount(code, input) { qaSubaccounts.set(code, { ...qaSubaccounts.get(code), ...input }); return { subaccount_code: code, is_verified: false }; },
+    async fetchSubaccount(code) { return { subaccount_code: code, is_verified: false }; },
   });
   app.get("/qa-paystack/:reference", (req, res) => {
     const c = qaCheckouts.get(req.params.reference);

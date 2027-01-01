@@ -54,6 +54,11 @@ const realAdapter = {
     if (response.data?.status !== true || !response.data.data) throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
     return response.data.data;
   },
+  // Every refund on one payment. Paystack only filters by its own transaction id.
+  async refunds(transactionId) {
+    const list = await call("get", `/refund?transaction=${encodeURIComponent(transactionId)}&perPage=100`, undefined, "Could not check the refund yet. Please check again shortly.");
+    return Array.isArray(list) ? list : [];
+  },
 };
 // Payout accounts for online gifts (Paystack subaccounts). Paystack's own messages are
 // not passed on: they can name the account holder or say why Paystack refused.
@@ -78,6 +83,9 @@ Object.assign(realAdapter, {
   createSubaccount: ({ businessName, bankCode, accountNumber, percentageCharge, description }) => call("post", "/subaccount",
     { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber, percentage_charge: percentageCharge, description },
     "Paystack could not set up this payout account. Nothing was changed. Please retry later."),
+  // The only way to learn is_verified later: Paystack's subaccount list leaves it out.
+  fetchSubaccount: (code) => call("get", `/subaccount/${encodeURIComponent(code)}`, undefined, "Could not check this payout account with Paystack. Please retry."),
+  // settlement_bank, as in create: checked in test mode on 1 January 2027 and in Paystack's API description.
   updateSubaccount: (code, { businessName, bankCode, accountNumber }) => call("put", `/subaccount/${encodeURIComponent(code)}`,
     { business_name: businessName, settlement_bank: bankCode, account_number: accountNumber },
     "Paystack could not change this payout account. Nothing was changed. Please retry later."),

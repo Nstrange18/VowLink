@@ -12,6 +12,10 @@ const schema = new mongoose.Schema({
   bankName: { type: String, required: true, maxlength: 120 },
   accountName: { type: String, required: true, maxlength: 160 },
   last4: { type: String, required: true, match: /^\d{4}$/ },
+  // Paystack holds the first payout to a new or changed account until someone verifies it in
+  // the Paystack dashboard. This copies Paystack's is_verified; nothing here can set it.
+  verified: { type: Boolean, default: false },
+  verificationCheckedAt: { type: Date },
   changes: { type: [new mongoose.Schema({
     at: { type: Date, required: true },
     bankName: { type: String, maxlength: 120 },

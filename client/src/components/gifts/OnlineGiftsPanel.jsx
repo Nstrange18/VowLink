@@ -53,7 +53,7 @@ export default function OnlineGiftsPanel({ scope, onOnlineChange }) {
     <div className="vl-gifts-panel-head">
       <div><h2 id="online-gifts-title">Online gifts</h2>
         <p>Guests send cash gifts by card or bank transfer through Paystack. Paystack pays <b>the full gift</b> straight into your bank account. Guests pay a small service fee on top ({overview.feePercent}% for VowLink plus Paystack’s charge), so fees are never taken from your gifts.</p>
-          <p className="vl-gift-small">If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts.</p></div>
+          <p className="vl-gift-small">If a gift is ever refunded, VowLink covers it first. If that is not enough, Paystack may recover it from your payouts. Refunds happen only when a payment went wrong, such as a double charge or a wrong amount.</p></div>
     </div>
 
     <div className="vl-gifts-block">
@@ -76,11 +76,12 @@ export default function OnlineGiftsPanel({ scope, onOnlineChange }) {
 
     <div className="vl-gifts-block">
       <div className="vl-gifts-total"><h3><Icon icon="lucide:gift" aria-hidden="true" />Gifts received</h3><p><strong>{formatNaira(gifts.totalNgn)}</strong> from {gifts.count} {gifts.count === 1 ? 'gift' : 'gifts'}</p></div>
-      {gifts.payout && <p className="vl-gift-small">Paystack pays these to your account ending {gifts.payout.last4} on its usual settlement schedule.</p>}
+      {account.configured && !account.verified ? <p className="vl-gift-small">Gifts are being received. Paystack is checking your payout account before it makes the first payout.</p> : gifts.payout && <p className="vl-gift-small">Paystack pays these to your account ending {gifts.payout.last4} on its usual settlement schedule.</p>}
       {gifts.gifts.length === 0 ? <p className="vl-gifts-empty">No online gifts yet. They appear here as soon as Paystack confirms them.</p> :
         <ul className="vl-gifts-list">{gifts.gifts.map(gift => <li key={gift.id} className={gift.status === 'refunded' ? 'is-refunded' : ''}>
           <div><strong>{gift.guestName}</strong>{gift.hideName && <small className="vl-gift-tag">Name hidden from guests</small>}{gift.message && <p>“{gift.message}”</p>}</div>
-          <div className="vl-gifts-amount"><strong>{formatNaira(gift.amountNgn)}</strong><small>{gift.status === 'refunded' ? 'Refunded' : shortDate(gift.paidAt)}</small></div>
+          <div className="vl-gifts-amount"><strong>{formatNaira(gift.status === 'partly_refunded' ? gift.leftNgn : gift.amountNgn)}</strong>
+            <small>{gift.status === 'refunded' ? 'Refunded' : gift.status === 'partly_refunded' ? `Partly refunded: ${formatNaira(gift.refundedNgn)} of ${formatNaira(gift.amountNgn)}` : shortDate(gift.paidAt)}</small></div>
         </li>)}</ul>}
     </div>
   </section>

@@ -67,13 +67,14 @@ What the code does:
   - For an activation, the event's plan is removed. The event becomes unpaid, and its data is kept.
   - For an upgrade, the plan reverts to the previous tier.
   - This is refused while the event is published, and while a later upgrade still applies (refund the latest first).
-- **Gifts** (registry/honeymoon) are separate. Nothing here touches them. They need their own written policy.
+- **Online gifts** are separate. **Decided by the owner, 1 January 2027:** a gift is refunded only when the payment itself went wrong, for example a double charge or a wrong amount.
+  - Guests see this before they pay, and couples see it in their Online gifts panel.
+  - The code does not enforce it. A person issues the refund in the Paystack dashboard, and VowLink updates the couple's total from Paystack's refund notice. See [online-gifts-launch.md](online-gifts-launch.md).
 
 **Needs approval:**
 - Does the 7-day rule apply to upgrades as well as activations? The code treats each payment on its own date.
 - Is the customer-paid Paystack fee refunded? Paystack refunds the transaction amount you choose. Decide whether this is the plan price or the full charge.
 - The legal wording above, and where it is shown (pricing page, terms, receipt email).
-- A wording for gift refunds.
 
 ## 5. Processing fees
 
