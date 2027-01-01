@@ -61,6 +61,20 @@ test('a support role only sees the areas its permissions allow', async () => {
   expect(api.get).not.toHaveBeenCalledWith('/admin/payments', expect.anything())
 })
 
+test.each([[3, 'Gift commission3'], [0, 'Gift commission']])('the Gift commission tab shows how many gifts are held (%i)', async (held, text) => {
+  me = { email: 'money-qa@example.test', roles: [{ key: 'super_admin', label: 'Super Admin' }], permissions: ['payments.read'] }
+  api.get.mockImplementation(async (path) => {
+    if (path === '/admin/me') return { data: me }
+    if (path === '/admin/gifts/held') return { data: { held } }
+    if (path === '/admin/gifts') return { data: { enabled: true, mode: 'test', totals: { gifts: 0, giftsNgn: 0, commissionNgn: 0, paystackFeesNgn: 0 }, heldCount: held, byDay: [], byEvent: [], held: [], refunded: [] } }
+    throw new Error(`unexpected GET ${path}`)
+  })
+  mount('/super-admin/payments?view=gifts')
+  const tab = await screen.findByRole('button', { name: /Gift commission/ })
+  await screen.findByText('No paid gifts in this range.')
+  await waitFor(() => expect(tab.textContent.replace(/\s/g, '')).toBe(text.replace(/\s/g, '')))
+})
+
 test('a read-only role cannot see the suspend button', async () => {
   mount('/super-admin/users/u1')
   expect(await screen.findByRole('heading', { name: 'Synthetic Organizer' })).toBeTruthy()

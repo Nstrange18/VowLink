@@ -134,6 +134,35 @@ function assess(gift, transaction, expectedMode) {
   return { outcome: "paid", feeKobo: share(split.paystack) ?? share(transaction.fees), vowlinkShareKobo: share(split.integration), coupleShareKobo: couple };
 }
 
+// Money Paystack took that a person must look at: an in-app alert for admins who can see
+// payments, and an email to EMAIL_ADMIN_ADDRESS when it is set. No guest details in either.
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+async function alertAdmins({ title, reference, reason }) {
+  console.warn(`[GIFT PAYMENT] ${title}: ${reference}. ${reason}`);
+  try {
+    await require("./notifications").notifyAdmins({ title, body: `${reference}: ${reason}`, link: "/super-admin/payments?view=gifts", dedupeKey: `gift-review:${reference}`, permission: "payments.read" });
+  } catch (error) { console.error("[GIFT PAYMENT] Admin alert not saved:", error.message); }
+  const to = process.env.EMAIL_ADMIN_ADDRESS?.trim();
+  // Not awaited: a slow email provider must not delay the answer to Paystack or the guest.
+  if (to) require("./transactionalEmail").sendTransactionalEmail({ to, subject: `VowLink: ${title}`,
+    html: `<p>${escapeHtml(title)}.</p><p>Reference: <b>${escapeHtml(reference)}</b><br>Reason: ${escapeHtml(reason)}</p><p>See Super Admin, Payments, Gift commission.</p>` })
+    .catch((error) => console.warn("[GIFT PAYMENT] Admin email not sent:", error.code || error.message));
+}
+// Why a page no longer takes gifts, or "" when it still does. New checkouts are refused by
+// eventTarget and weddingTarget; this is for a checkout the guest already had open.
+async function closedReason(gift) {
+  const owner = await User.findById(gift.ownerUserId).select("registryEnabled registryOnlineGifts weddingLifecycle").lean();
+  if (!owner) return "The guest paid after the couple's account was deleted.";
+  if (gift.kind === "wedding") {
+    if (require("../utils/weddingLifecycle").isCancelled(owner)) return "The guest paid after the wedding was cancelled.";
+    return owner.registryEnabled && owner.registryOnlineGifts ? "" : "The guest paid after online gifts were turned off.";
+  }
+  const event = await require("../models/EventWorkspace").findById(gift.workspaceId).lean();
+  if (!event) return "The guest paid after the event was deleted.";
+  if (require("../utils/eventLifecycle").stateOf(event) === "cancelled") return "The guest paid after the event was cancelled.";
+  return event.gifts?.enabled && event.gifts?.online ? "" : "The guest paid after online gifts were turned off.";
+}
+
 // Always asks Paystack's verify API, so a webhook body or a guest's request is never trusted on its own.
 async function settle(gift, via) {
   if (!OPEN.includes(gift.status)) return gift;
@@ -143,14 +172,17 @@ async function settle(gift, via) {
   const now = new Date();
   const base = { providerStatus: String(transaction?.status || ""), lastCheckedAt: now };
   if (verdict.outcome === "pending") return (await GiftPayment.findOneAndUpdate({ _id: gift._id, status: { $in: OPEN } }, { $set: base }, { returnDocument: "after" })) || GiftPayment.findById(gift._id);
+  const splitOk = verdict.outcome === "paid";
+  const closed = splitOk ? await closedReason(gift) : "";
+  if (closed) Object.assign(verdict, { outcome: "held", reason: closed });
   const paid = verdict.outcome === "paid", taken = transaction?.status === "success";
   const update = { ...base, status: verdict.outcome, verifiedVia: via, holdReason: paid ? "" : verdict.reason || "",
     ...(taken ? { paidAt: transaction.paid_at ? new Date(transaction.paid_at) : now, paidAmountKobo: Number.isSafeInteger(transaction.amount) ? transaction.amount : undefined,
       channel: String(transaction.channel || ""), providerTransactionId: transaction.id ? String(transaction.id) : undefined } : {}),
-    ...(paid ? { paystackFeeKobo: verdict.feeKobo, coupleShareKobo: verdict.coupleShareKobo, vowlinkShareKobo: verdict.vowlinkShareKobo } : {}) };
+    ...(splitOk ? { paystackFeeKobo: verdict.feeKobo, coupleShareKobo: verdict.coupleShareKobo, vowlinkShareKobo: verdict.vowlinkShareKobo } : {}) };
   for (const key of Object.keys(update)) if (update[key] === undefined) delete update[key];
   const settled = await GiftPayment.findOneAndUpdate({ _id: gift._id, status: { $in: OPEN } }, { $set: update }, { returnDocument: "after" });
-  if (settled?.status === "held") console.warn(`[GIFT PAYMENT] Held ${settled.reference} for review: ${settled.holdReason}`);
+  if (settled?.status === "held") await alertAdmins({ title: "Online gift held for review", reference: settled.reference, reason: settled.holdReason });
   return settled || GiftPayment.findById(gift._id);
 }
 
@@ -159,7 +191,10 @@ async function applyWebhook(data) {
   const metadata = typeof data?.metadata === "string" ? (() => { try { return JSON.parse(data.metadata); } catch { return {}; } })() : data?.metadata;
   if (metadata?.paymentType !== PAYMENT_TYPE) return false;
   const gift = typeof data.reference === "string" && REFERENCE.test(data.reference) && await GiftPayment.findOne({ reference: data.reference });
-  if (!gift) { console.warn("[GIFT PAYMENT] Webhook for an unknown gift reference"); return true; }
+  if (!gift) {
+    await alertAdmins({ title: "Gift payment without a record", reference: String(data.reference || "unknown").slice(0, 100), reason: "Paystack reported a paid gift that VowLink has no record of." });
+    return true;
+  }
   await settle(gift, "webhook");
   return true;
 }
@@ -172,6 +207,45 @@ async function applyRefund(data) {
   if (typeof reference !== "string" || !REFERENCE.test(reference)) return false;
   const amount = Number.isSafeInteger(data.amount) ? data.amount : undefined;
   await GiftPayment.updateOne({ reference, status: { $in: ["paid", "held"] } }, { $set: { status: "refunded", refundedAt: new Date(), ...(amount ? { refundedKobo: amount } : {}) } });
+  return true;
+}
+
+// Unpaid attempts keep a guest's name and email for no reason after a while, so they are deleted
+// after 30 days. Paystack is asked about each one first: a paid gift whose webhook was missed is
+// recorded instead of deleted, and one Paystack cannot answer for is left for the next run.
+const UNPAID_DAYS = 30, DAY_MS = 24 * 60 * 60 * 1000;
+async function deleteUnpaidGifts({ now = new Date(), limit = 500 } = {}) {
+  const result = { checked: 0, deleted: 0, settled: 0, skipped: 0 };
+  if (!paystack().configured()) return result;
+  const mode = paystack().mode();
+  // A live gift can only be checked with a live key; a test gift is never real money.
+  const old = await GiftPayment.find({ status: { $in: OPEN }, createdAt: { $lt: new Date(now.getTime() - UNPAID_DAYS * DAY_MS) }, mode: { $in: ["test", mode] } })
+    .sort({ lastCheckedAt: 1, createdAt: 1 }).limit(limit);
+  for (const gift of old) {
+    result.checked += 1;
+    if (gift.mode === mode) {
+      try {
+        if (!OPEN.includes((await settle(gift, "verify")).status)) { result.settled += 1; continue; }
+      } catch (error) {
+        if (error.code !== "TRANSACTION_NOT_FOUND") {
+          result.skipped += 1;
+          await GiftPayment.updateOne({ _id: gift._id }, { $set: { lastCheckedAt: new Date() } }); // others go first next time
+          continue;
+        }
+      }
+    }
+    result.deleted += (await GiftPayment.deleteOne({ _id: gift._id, status: { $in: OPEN } })).deletedCount;
+  }
+  return result;
+}
+let cleanupTimer = null;
+// Off unless GIFT_CLEANUP_ENABLED=true, because it deletes records.
+function startGiftCleanup() {
+  if (!/^(true|1|yes|on)$/i.test(String(process.env.GIFT_CLEANUP_ENABLED ?? "").trim()) || cleanupTimer) return false;
+  const tick = () => deleteUnpaidGifts().then((r) => console.log(`[GIFT CLEANUP] ${r.checked} old unpaid attempts: ${r.deleted} deleted, ${r.settled} settled, ${r.skipped} left.`))
+    .catch((error) => console.warn("[GIFT CLEANUP] Failed:", error.message));
+  cleanupTimer = setInterval(tick, DAY_MS); cleanupTimer.unref?.();
+  setTimeout(tick, 60 * 1000).unref?.();
   return true;
 }
 
@@ -224,6 +298,8 @@ async function setWeddingOnline(userId, input) {
   return { online: input.enabled };
 }
 
+// For the badge in the admin Payments view.
+const heldCount = async () => ({ held: await GiftPayment.countDocuments({ status: "held" }) });
 // Super admin: commission earned, gifts held for review, and totals to check against Paystack.
 async function adminReport(query = {}) {
   const match = { status: { $in: ["paid", "refunded", "held"] } };
@@ -233,18 +309,20 @@ async function adminReport(query = {}) {
   if (Object.keys(range).length) match.paidAt = range;
   const paidOnly = { ...match, status: "paid", ...(paystack().configured() ? { mode: paystack().mode() } : {}) };
   const sums = { gifts: { $sum: "$giftKobo" }, commission: { $sum: "$vowlinkFeeKobo" }, count: { $sum: 1 } };
-  const [totals, byDay, byEvent, held, refunded] = await Promise.all([
+  const [totals, byDay, byEvent, held, refunded, waiting] = await Promise.all([
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: null, ...sums, paystackFees: { $sum: { $ifNull: ["$paystackFeeKobo", 0] } } } }]),
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$paidAt", timezone: "Africa/Lagos" } }, ...sums } }, { $sort: { _id: -1 } }, { $limit: 90 }]),
     GiftPayment.aggregate([{ $match: paidOnly }, { $group: { _id: { kind: "$kind", workspaceId: "$workspaceId", ownerUserId: "$ownerUserId" }, ...sums } }, { $sort: { commission: -1 } }, { $limit: 100 }]),
     GiftPayment.find({ status: "held" }).sort({ updatedAt: -1 }).limit(100).select("reference kind ownerUserId workspaceId giftKobo paidAmountKobo holdReason paidAt mode").lean(),
     GiftPayment.find({ status: "refunded" }).sort({ refundedAt: -1 }).limit(50).select("reference giftKobo refundedKobo refundedAt").lean(),
+    heldCount(),
   ]);
   const naira = (k) => (k || 0) / 100;
   const t = totals[0] || {};
   return {
     enabled: onlineGiftsEnabled(), mode: paystack().configured() ? paystack().mode() : null,
     totals: { gifts: t.count || 0, giftsNgn: naira(t.gifts), commissionNgn: naira(t.commission), paystackFeesNgn: naira(t.paystackFees) },
+    heldCount: waiting.held,
     byDay: byDay.map((row) => ({ day: row._id, gifts: row.count, giftsNgn: naira(row.gifts), commissionNgn: naira(row.commission) })),
     byEvent: byEvent.map((row) => ({ kind: row._id.kind, workspaceId: row._id.workspaceId ? String(row._id.workspaceId) : null, ownerUserId: String(row._id.ownerUserId),
       gifts: row.count, giftsNgn: naira(row.gifts), commissionNgn: naira(row.commission) })),
@@ -255,4 +333,4 @@ async function adminReport(query = {}) {
 }
 
 module.exports = { PAYMENT_TYPE, quote, start, assess, settle, applyWebhook, applyRefund, guestStatus, eventGifts, weddingGifts, setEventOnline, setWeddingOnline,
-  adminReport, eventOnline, weddingOnline, guestOffer, payoutFor };
+  adminReport, heldCount, alertAdmins, deleteUnpaidGifts, startGiftCleanup, eventOnline, weddingOnline, guestOffer, payoutFor };

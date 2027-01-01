@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import api from '../../utils/api'
@@ -13,10 +13,17 @@ export default function PaymentsSection({ id, can }) {
 function Payments() {
   const [params, setParams] = useSearchParams()
   const view = params.get('view') || 'ledger'
+  const [heldGifts, setHeldGifts] = useState(0)
+  // Only a badge: if it cannot load, the page works without it.
+  useEffect(() => {
+    let current = true
+    api.get('/admin/gifts/held').then(({ data }) => { if (current) setHeldGifts(Number(data?.held) || 0) }).catch(() => {})
+    return () => { current = false }
+  }, [view])
   const set = useCallback((patch) => setParams(current => { const next = new URLSearchParams(current); for (const [k, v] of Object.entries(patch)) { if (v && v !== 'all') next.set(k, v); else next.delete(k) } if (!('page' in patch)) next.delete('page'); return next }, { replace: true }), [setParams])
   return <>
     <SectionHead eyebrow="Super Admin" title="Payments" intro="Read-only view of every payment. Refunds are issued in the Paystack dashboard and recorded here; nothing on this page moves money." />
-    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention'], ['gifts', 'Gift commission']]} /></div>
+    <div className="list-toolbar sa-toolbar"><Segmented label="View" value={view} onChange={value => setParams({ view: value }, { replace: true })} options={[['ledger', 'All payments'], ['attention', 'Needs attention'], ['gifts', 'Gift commission', heldGifts]]} /></div>
     {view === 'attention' ? <Attention /> : view === 'gifts' ? <GiftCommission params={params} set={set} /> : <Ledger params={params} set={set} />}
   </>
 }
@@ -163,7 +170,7 @@ function GiftCommission({ params, set }) {
         <div className="sa-tile surface"><span className="sa-tile-copy"><small>VowLink commission</small><strong>{naira(data.totals.commissionNgn)}</strong><em>{number(data.totals.gifts)} paid gifts</em></span></div>
         <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paid to couples</small><strong>{naira(data.totals.giftsNgn)}</strong></span></div>
         <div className="sa-tile surface"><span className="sa-tile-copy"><small>Paystack fees (paid by guests)</small><strong>{naira(data.totals.paystackFeesNgn)}</strong></span></div>
-        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Held for checking</small><strong>{number(data.held.length)}</strong></span></div>
+        <div className="sa-tile surface"><span className="sa-tile-copy"><small>Held for checking</small><strong>{number(data.heldCount ?? data.held.length)}</strong></span></div>
       </div>
       {data.held.length > 0 && <><h3 className="sa-group-title">Held for checking</h3>
         <div className="sa-table-wrap surface"><table className="sa-table">

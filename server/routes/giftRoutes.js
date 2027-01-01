@@ -21,7 +21,8 @@ const byUser = (req) => String(req.user?.id || ipKeyGenerator(req.ip));
 // Looking up account names is limited, so the form cannot be used to search other people's accounts.
 const lookupLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byUser, standardHeaders: true, legacyHeaders: false, message: { message: "Too many account checks. Please wait 15 minutes and try again." } });
 const coupleLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 200, keyGenerator: byUser, standardHeaders: true, legacyHeaders: false });
-const guestLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { message: "Too many attempts. Please try again later." } });
+// Per connection, so it allows for a venue where every guest shares one Wi-Fi address.
+const guestLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { message: "Too many attempts. Please try again later." } });
 const readLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
 const ownerOnly = (req, res, next) => (req.user?.type ? res.status(403).json({ message: "Sign in as the account owner." }) : next());
 

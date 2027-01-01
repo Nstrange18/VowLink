@@ -150,7 +150,7 @@ let schedulerStarted = false;
 const connected = (label) => {
   console.log(`MongoDB connected successfully (${label})`);
   // Wedding-day emails run only where scheduled emails are switched on (production by default).
-  if (!schedulerStarted) { schedulerStarted = true; startWeddingDayScheduler(); require("./services/eventLifecycle").startLifecycleScheduler(); }
+  if (!schedulerStarted) { schedulerStarted = true; startWeddingDayScheduler(); require("./services/eventLifecycle").startLifecycleScheduler(); require("./services/giftPayments").startGiftCleanup(); }
 };
 async function connectDatabase(attempt = 1) {
   try {

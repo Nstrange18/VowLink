@@ -6,6 +6,7 @@ const request = require("supertest");
 const jwt = require("jsonwebtoken");
 const { allowTestServer } = require("./setup.cjs");
 const { realAdapter } = require("../services/paystackClient");
+const giftRoutes = require("../routes/giftRoutes");
 
 const refuse = (status, message) => axios.mockImplementation(async ({ url }) => {
   if (url.includes("/bank?")) return { data: { status: true, data: [{ name: "Zenith Bank", code: "057", active: true, currency: "NGN" }] } };
@@ -29,9 +30,15 @@ test("an account Paystack does not know still asks to check the bank and number"
   refuse(422, "Could not resolve account name");
   await expect(realAdapter.resolveAccount(details)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/could not find that account/i) });
 });
+test("only a payment Paystack has never heard of is marked as not found", async () => {
+  axios.get = jest.fn().mockRejectedValue(Object.assign(new Error("x"), { response: { status: 400, data: { status: false, message: "Transaction reference not found." } } }));
+  await expect(realAdapter.verify("vowlink-gift-x")).rejects.toMatchObject({ status: 502, code: "TRANSACTION_NOT_FOUND" });
+  axios.get.mockRejectedValue(Object.assign(new Error("x"), { response: { status: 500, data: {} } }));
+  expect((await realAdapter.verify("vowlink-gift-x").catch((error) => error)).code).toBeUndefined();
+});
 test("the payout form's account check passes the limit message on to the couple", async () => {
   refuse(429, LIMIT);
-  const app = express(); app.use(express.json()); app.use("/gifts", require("../routes/giftRoutes"));
+  const app = express(); app.use(express.json()); app.use("/gifts", giftRoutes);
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   allowTestServer(server);

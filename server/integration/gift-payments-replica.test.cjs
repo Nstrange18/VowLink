@@ -116,6 +116,7 @@ before(async () => {
   app.use("/events", require("../routes/eventRoutes"));
   app.use("/invitations", require("../routes/invitationRoutes"));
   app.use("/auth", require("../routes/authRoutes"));
+  app.use("/admin", require("../routes/adminRoutes").admin);
   server = http.createServer(app);
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
 }, { timeout: 60000 });
@@ -280,6 +281,93 @@ test("gifts from the other Paystack mode are left out of the couple's and admin 
   const list = (await as(request(server).get(`/gifts/events/${event._id}`), user)).body;
   assert.deepEqual([list.totalNgn, list.count, list.gifts.length], [0, 0, 0]);
   assert.equal((await adminReport({})).totals.gifts, before - 1);
+});
+
+test("a checkout left open after gifts close: the payment is recorded and held, and admins are told once", async () => {
+  const Notification = require("../models/Notification"), email = require("../services/transactionalEmail");
+  const admin = await User.create({ email: "money@example.com", password: await bcrypt.hash(PASSWORD, 4), role: "admin", adminRoles: ["super_admin"] });
+  const sent = [], send = email.sendTransactionalEmail;
+  email.sendTransactionalEmail = async (message) => { sent.push(message); };
+  process.env.EMAIL_ADMIN_ADDRESS = "platform-admin@example.com";
+  const open = async (label, ip) => {
+    const user = await organizer(`${label}@example.com`);
+    const { event, token } = await paidEvent(user);
+    await withPayout(user);
+    await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+    return { user, event, token, ip, reference: (await guestGift(token).set("X-Forwarded-For", ip)).body.reference };
+  };
+  try {
+    const cases = [
+      ["closed-off", /turned off/, 404, ({ user, event }) => as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: false })],
+      ["closed-cancelled", /cancelled/, 409, ({ event }) => Workspace.updateOne({ _id: event._id }, { $set: { "lifecycle.status": "cancelled", "lifecycle.cancelledAt": new Date() } })],
+      ["closed-deleted", /account was deleted/, 404, ({ user }) => require("../services/accountDeletion").eraseAccount(user._id)],
+    ];
+    for (const [i, [label, reason, refused, close]] of cases.entries()) {
+      const gift = await open(label, `203.0.113.${20 + i}`);
+      await close(gift);
+      assert.equal((await guestGift(gift.token).set("X-Forwarded-For", gift.ip)).status, refused, `${label}: no new checkout`);
+      outcomes.set(gift.reference, {});
+      const paid = { reference: gift.reference, status: "success", metadata: { paymentType: "cash_gift" } };
+      await webhook(paid); await webhook(paid);
+      const saved = await Gift.findOne({ reference: gift.reference }).lean();
+      assert.equal(saved.status, "held", label); assert.match(saved.holdReason, reason, label);
+      assert.equal(saved.coupleShareKobo, 1000000, "where the money went is kept");
+      const alerts = await Notification.find({ userId: admin._id, dedupeKey: new RegExp(gift.reference) }).lean();
+      assert.equal(alerts.length, 1, label); assert.match(alerts[0].body, reason);
+      const mails = sent.filter((m) => m.html.includes(gift.reference));
+      assert.equal(mails.length, 1, label); assert.equal(mails[0].to, "platform-admin@example.com");
+      assert.doesNotMatch(JSON.stringify([alerts[0], mails[0]]), /kemi/i, "no guest details in alerts");
+    }
+    // Paid, but the record is gone: still reported, never dropped.
+    const lost = `vowlink-gift-${crypto.randomUUID()}`;
+    assert.equal((await webhook({ reference: lost, status: "success", metadata: { paymentType: "cash_gift" } })).status, 200);
+    assert.equal(await Notification.countDocuments({ dedupeKey: new RegExp(lost) }), 1);
+    // The badge count, for admins only.
+    const token = jwt.sign({ id: admin._id, email: admin.email, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const badge = await request(server).get("/admin/gifts/held").set("Authorization", `Bearer ${token}`);
+    assert.equal(badge.status, 200, JSON.stringify(badge.body));
+    assert.equal(badge.body.held, await Gift.countDocuments({ status: "held" }));
+    assert.equal((await as(request(server).get("/admin/gifts/held"), await organizer("nosy@example.com"))).status, 403);
+  } finally { email.sendTransactionalEmail = send; delete process.env.EMAIL_ADMIN_ADDRESS; }
+});
+
+test("unpaid attempts are deleted after 30 days, but only once Paystack confirms nothing was paid", async () => {
+  const user = await organizer("cleanup@example.com");
+  const { event, token } = await paidEvent(user);
+  await withPayout(user);
+  await as(request(server).put(`/gifts/events/${event._id}/online`), user).send({ enabled: true });
+  const service = require("../services/giftPayments");
+  const attempt = async (days, outcome, set = {}) => {
+    const { reference } = await service.start("event", token, { amount: 10000, guestName: "Kemi", guestEmail: "kemi@example.com" });
+    outcomes.set(reference, outcome);
+    await Gift.collection.updateOne({ reference }, { $set: { createdAt: new Date(Date.now() - days * 24 * 60 * 60 * 1000), ...set } });
+    return reference;
+  };
+  const abandoned = await attempt(31, { status: "abandoned" });
+  const declined = await attempt(31, { status: "failed" }, { status: "failed" });
+  const neverOpened = await attempt(31, () => { throw Object.assign(new Error("not found"), { status: 502, code: "TRANSACTION_NOT_FOUND" }); });
+  const recent = await attempt(29, { status: "abandoned" });
+  const missedWebhook = await attempt(31, {});
+  const paystackDown = await attempt(31, () => { throw Object.assign(new Error("down"), { status: 502 }); });
+  const live = await attempt(31, { status: "abandoned" }, { mode: "live" });
+  const alreadyPaid = await attempt(31, {}, { status: "paid" });
+  const result = await service.deleteUnpaidGifts();
+  const statusOf = async (reference) => (await Gift.findOne({ reference }).lean())?.status;
+  for (const reference of [abandoned, declined, neverOpened]) assert.equal(await statusOf(reference), undefined);
+  assert.equal(await statusOf(recent), "pending");
+  assert.equal(await statusOf(missedWebhook), "paid", "a paid gift is recorded, not deleted");
+  assert.equal(await statusOf(paystackDown), "pending");
+  assert.equal(await statusOf(live), "pending", "a live gift cannot be checked with a test key");
+  assert.equal(await statusOf(alreadyPaid), "paid");
+  assert.deepEqual(result, { checked: 5, deleted: 3, settled: 1, skipped: 1 });
+  // Off by default: deleting needs the switch.
+  assert.equal(service.startGiftCleanup(), false);
+});
+
+test("sixty guests on one venue connection can start a gift before the limit", async () => {
+  const send = () => request(server).post("/gifts/event/not-a-guest-link").set("X-Forwarded-For", "203.0.113.99").send({});
+  for (let i = 0; i < 60; i += 1) assert.equal((await send()).status, 400);
+  assert.equal((await send()).status, 429);
 });
 
 test("refunds issued in Paystack mark the gift refunded and take it out of the couple's total", async () => {

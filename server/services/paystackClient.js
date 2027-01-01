@@ -47,8 +47,9 @@ const realAdapter = {
     try {
       response = await axios.get(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
         { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 });
-    } catch {
-      throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
+    } catch (error) {
+      const unknown = [400, 404].includes(error.response?.status) && /reference not found/i.test(String(error.response.data?.message || ""));
+      throw fail(502, "Could not confirm the payment yet. Please check again shortly.", unknown ? "TRANSACTION_NOT_FOUND" : undefined);
     }
     if (response.data?.status !== true || !response.data.data) throw fail(502, "Could not confirm the payment yet. Please check again shortly.");
     return response.data.data;

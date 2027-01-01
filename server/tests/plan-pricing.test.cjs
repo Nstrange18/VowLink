@@ -91,18 +91,16 @@ test("an extra amount the Paystack fee does not explain is refused", async () =>
   expect((await request(server).post("/api/auth/upgrade/verify").send({ tier: "pro", reference: wrong.reference })).status).toBe(400);
   await webhook(wrong); expect(user.tier).toBe("plus"); expect(User.findOneAndUpdate).not.toHaveBeenCalled();
 });
-test("the gift check returns the gift only", async () => {
-  const Gift = require("../models/Gift");
-  const find = jest.spyOn(Gift, "findOne").mockResolvedValue(null), create = jest.spyOn(Gift, "create").mockImplementation(async (doc) => doc);
-  Object.assign(user, { password: "synthetic-hash", resetPasswordToken: "synthetic-reset" });
-  axios.get.mockResolvedValue({ data: { status: true, data: { reference: "gift", status: "success", domain: "test", amount: 500000, currency: "NGN", metadata: { paymentType: "registry_gift", coupleId: user._id } } } });
-  const send = () => request(server).post("/api/auth/registry/verify").send({ reference: "gift", coupleId: user._id, guestName: "Guest", amount: 5000 });
-  const first = await send(); find.mockResolvedValue({ paymentReference: "gift" }); const again = await send();
-  for (const response of [first, again]) {
-    expect(response.status).toBe(200); expect(response.body).not.toHaveProperty("couple");
-    expect(JSON.stringify(response.body)).not.toMatch(/synthetic-hash|synthetic-reset|owner@example/);
-  }
-  find.mockRestore(); create.mockRestore();
+test("the retired gift page is gone: its payments are never credited, and an admin is told", async () => {
+  const Gift = require("../models/Gift"), notifications = require("../services/notifications");
+  const create = jest.spyOn(Gift, "create"), alert = jest.spyOn(notifications, "notifyAdmins").mockResolvedValue(1);
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  expect((await request(server).post("/api/auth/registry/verify").send({ reference: "gift", coupleId: user._id, guestName: "Guest", amount: 5000 })).status).toBe(404);
+  expect((await webhook({ reference: "old-gift", status: "success", domain: "test", amount: 500000, currency: "NGN", customer: { email: "guest@example.test" }, metadata: { paymentType: "registry_gift", coupleId: user._id } })).status).toBe(200);
+  expect(create).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert.mock.calls[0][0]).toMatchObject({ permission: "payments.read", dedupeKey: "gift-review:old-gift" });
+  create.mockRestore(); alert.mockRestore();
 });
 test("historical successful amount is not rewritten and an existing Pro user remains Pro", async () => {
   user.tier = "pro";

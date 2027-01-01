@@ -7,8 +7,7 @@ async function legacyEventBoundary(req, res, next) {
   if ((req.method === "GET" && /^\/invitations\/slug\/[^/]+(?:\/wishes)?\/?$/.test(path)) ||
       (["GET", "POST", "PATCH"].includes(req.method) && path.startsWith("/invitations/check-in/")) ||
       (req.method === "POST" && /^\/rsvps\/?$/.test(path)) ||
-      (req.method === "POST" && path === "/analytics/visit") ||
-      (req.method === "POST" && path === "/auth/registry/verify")) return next();
+      (req.method === "POST" && path === "/analytics/visit")) return next();
   if (/^\/auth\/(login|signup|refresh|forgot-password|reset-password(?:\/[^/]+)?|change-password)$/.test(path) ||
       (path === "/auth/me" && req.method === "GET")) return next();
   const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
